@@ -1,0 +1,66 @@
+"""The API application factory.
+
+A factory, not a module-level `app = FastAPI()`, so tests can build an
+instance with different settings and a different engine instead of
+monkeypatching globals. `uvicorn app.api.main:create_app --factory` is the
+production entry point.
+"""
+
+from __future__ import annotations
+
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+
+from app.api.errors import register_exception_handlers
+from app.api.middleware import CorrelationIdMiddleware
+from app.api.routes import health
+from app.config import Settings, get_settings
+from app.infrastructure.db.engine import create_db_engine
+from app.infrastructure.logging import configure_logging, get_logger
+
+_log = get_logger("app.api.main")
+
+
+def create_app(settings: Settings | None = None) -> FastAPI:
+    resolved = settings or get_settings()
+    configure_logging(level=resolved.log_level, log_format=resolved.log_format)
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        # Creating the engine does not open a connection — the pool is lazy.
+        # That is deliberate: the API must start even when Postgres is down,
+        # so it can report 503 on /readyz rather than crash-looping and
+        # taking its own logs and health endpoint down with it.
+        engine = create_db_engine(resolved)
+        app.state.engine = engine
+        _log.info(
+            "api.startup",
+            environment=resolved.environment,
+            db_pool_size=resolved.db_pool_size,
+            db_max_overflow=resolved.db_max_overflow,
+        )
+        try:
+            yield
+        finally:
+            # Returns every pooled connection to Postgres. Skipping this
+            # leaves backends held open until they time out server-side.
+            engine.dispose()
+            _log.info("api.shutdown")
+
+    app = FastAPI(
+        title="Evidence-Driven ML",
+        version="0.1.0",
+        lifespan=lifespan,
+        # The full API surface is a map for an attacker; publish it
+        # everywhere except production.
+        docs_url=None if resolved.environment == "production" else "/docs",
+        redoc_url=None,
+        openapi_url=None if resolved.environment == "production" else "/openapi.json",
+    )
+
+    app.add_middleware(CorrelationIdMiddleware)
+    register_exception_handlers(app)
+    app.include_router(health.router)
+    return app
