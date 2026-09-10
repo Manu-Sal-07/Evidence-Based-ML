@@ -1,0 +1,147 @@
+[project]
+name = "evidence-driven-ml"
+version = "0.1.0"
+description = "Production-oriented multi-agent system for trustworthy ML decisions"
+requires-python = ">=3.12"
+readme = "CONTEXT.md"
+license = { text = "MIT" }
+dependencies = [
+    "sqlalchemy>=2.0,<3.0",
+    "alembic>=1.13,<2.0",
+    "psycopg[binary]>=3.1,<4.0",
+    "fastapi>=0.115,<1.0",
+    "uvicorn[standard]>=0.30,<1.0",
+    "pydantic>=2.9,<3.0",
+    "pydantic-settings>=2.5,<3.0",
+    "structlog>=24.4,<26.0",
+]
+
+[dependency-groups]
+dev = [
+    "ruff>=0.6,<1.0",
+    "mypy>=1.11,<2.0",
+    "pytest>=8.3,<9.0",
+    "pytest-cov>=5.0,<6.0",
+    "pre-commit>=3.8,<4.0",
+    "import-linter>=2.1,<3.0",
+    # pandas/numpy: only used by scripts/ (synthetic dataset generation) and
+    # tests/ so far — nothing in app/ imports them at runtime yet. Promote to
+    # core `dependencies` once `app/ml` (profiling/leakage/training) actually
+    # does; until then they don't belong in a production install.
+    "pandas>=2.2,<3.0",
+    "numpy>=1.26,<2.1",
+    # httpx backs starlette's TestClient; testcontainers gives integration
+    # tests a real, throwaway Postgres instead of a mock or a shared dev DB.
+    "httpx>=0.27,<1.0",
+    "testcontainers[postgres]>=4.8,<5.0",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/app"]
+
+# --- ruff: lint + format in one tool -----------------------------------------
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+src = ["src"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "S", "C4", "SIM"]
+# S101 (assert used): asserts are the point of a test; re-enabled for non-test code below.
+ignore = ["S101"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**/*.py" = ["S101"]
+
+# --- mypy: strict where invariants live, looser where third-party stubs live -
+[tool.mypy]
+python_version = "3.12"
+mypy_path = "src"
+namespace_packages = true
+explicit_package_bases = true
+warn_unused_ignores = true
+warn_redundant_casts = true
+warn_unused_configs = true
+
+[[tool.mypy.overrides]]
+# NOTE: per-module `strict = true` does not scope cleanly in mypy's TOML
+# overrides (verified empirically — it leaked into non-listed modules).
+# Expanding it into its constituent flags is what actually scopes correctly.
+module = ["app.domain.*", "app.application.*"]
+disallow_untyped_defs = true
+disallow_incomplete_defs = true
+disallow_untyped_decorators = true
+disallow_any_generics = true
+disallow_subclassing_any = true
+disallow_untyped_calls = true
+check_untyped_defs = true
+no_implicit_reexport = true
+warn_return_any = true
+strict_equality = true
+
+# --- import-linter: enforces domain/application purity (CLAUDE.md §6) --------
+[tool.importlinter]
+root_package = "app"
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Dependencies point inward: api -> application -> domain"
+type = "layers"
+layers = ["api", "application", "domain"]
+containers = ["app"]
+
+[[tool.importlinter.contracts]]
+name = "domain/ stays pure: no infrastructure, no frameworks"
+type = "forbidden"
+source_modules = ["app.domain"]
+forbidden_modules = [
+    "app.infrastructure",
+    "app.api",
+    "fastapi",
+    "sqlalchemy",
+    "alembic",
+    "psycopg",
+    "redis",
+]
+
+[[tool.importlinter.contracts]]
+name = "application/ talks to infrastructure only through domain ports"
+type = "forbidden"
+source_modules = ["app.application"]
+forbidden_modules = ["app.infrastructure", "fastapi"]
+
+# Nothing under app/ may import a package that a production install
+# (`uv sync --no-dev`) does not include. Without this, promoting a package
+# from the dev group to `dependencies` is a step someone has to *remember*,
+# and forgetting it fails only when the production image runs — never in CI,
+# which installs every group. Promoting a package means deleting it from this
+# list, which makes the promotion a visible, reviewed line in the diff.
+[[tool.importlinter.contracts]]
+name = "app/ must not import dev-only packages"
+type = "forbidden"
+source_modules = ["app"]
+forbidden_modules = [
+    "pandas",
+    "numpy",
+    "pytest",
+    "testcontainers",
+    "httpx",
+]
+
+# --- pytest -------------------------------------------------------------------
+[tool.pytest.ini_options]
+# Deliberately NOT setting `pythonpath = ["src"]` here: that would let pytest
+# find `app` via sys.path even if the package was never installed, which is
+# exactly the accidental-import problem src-layout exists to prevent. `app`
+# must be importable because `uv sync` installed it, not because pytest added
+# a path.
+testpaths = ["tests"]
+markers = [
+    "integration: requires Postgres/Redis/MinIO (testcontainers)",
+    "security: tests/security first-class package (see docs/security/threat-model.md)",
+    "acceptance: end-to-end golden path (docs/architecture/hld.md §4) — deliberately red until V1 is done",
+]

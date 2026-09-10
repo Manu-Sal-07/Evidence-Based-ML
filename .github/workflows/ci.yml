@@ -1,0 +1,63 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# A new push to the same PR cancels the previous run — no point finishing a
+# lint pass against code that's already been superseded.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v3
+        with:
+          enable-cache: true
+
+      - name: Install dependencies (incl. dev group)
+        run: uv sync --locked --all-groups
+
+      - name: ruff check
+        run: uv run ruff check .
+
+      - name: ruff format --check
+        run: uv run ruff format --check .
+
+      - name: mypy (domain/ + application/ run strict via pyproject overrides)
+        run: uv run mypy src/app
+
+      - name: import-linter (domain/ purity contract)
+        run: uv run lint-imports
+
+      - name: pytest (unit + acceptance)
+        # Integration tests run in their own job below: they need Docker and
+        # are an order of magnitude slower, and a lint or unit failure should
+        # report without waiting on a container pull.
+        run: uv run pytest -q -m "not integration"
+
+  integration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v3
+        with:
+          enable-cache: true
+
+      - name: Install dependencies (incl. dev group)
+        run: uv sync --locked --all-groups
+
+      - name: pytest (integration)
+        # testcontainers talks to the Docker daemon that ubuntu-latest
+        # runners already provide — no `services:` block needed, since each
+        # test owns the lifecycle of its own Postgres.
+        run: uv run pytest -q -m integration
