@@ -216,13 +216,19 @@ planted temporal leakage, golden-path acceptance test (red on purpose until V1 i
   verified.
 
   Registered `acceptance` as a pytest marker (alongside `integration`,
-  `security`) and left it in the default `pytest`/CI run rather than
-  filtering it out — **this means `uv run pytest` and the GitHub Actions job
-  both show one intentional failure until V1 is done.** That's the explicit
-  point of the test per `CLAUDE.md`/`hld.md`, not an oversight; flagging it
-  here since it's an unusual choice (most projects want CI fully green) and
-  it's easy to reverse (`-m "not acceptance"`) if that stops being the
-  right trade-off.
+  `security`). A bare `uv run pytest` still shows the one intentional
+  failure — that's the point of the test.
+
+  **Revised once the repo went public (Sri's call):** in CI the acceptance
+  test now runs in its own job marked `continue-on-error: true`. It still
+  runs on every push and its red is fully visible in the checks list; the
+  flag only stops a known, deliberate failure from marking the whole run
+  failed. Two reasons: a permanently red badge on a public repo reads as
+  "broken project" to anyone skimming, and — the real engineering argument —
+  if red is the normal state, nobody notices a *genuine* CI failure.
+  When the golden path finally passes, deleting that one
+  `continue-on-error` line turns it into a hard gate, and that deletion is
+  the moment V1 is done.
 
   ```
   uv run pytest tests/acceptance -q   # 1 failed — expected

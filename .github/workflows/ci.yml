@@ -37,11 +37,39 @@ jobs:
       - name: import-linter (domain/ purity contract)
         run: uv run lint-imports
 
-      - name: pytest (unit + acceptance)
-        # Integration tests run in their own job below: they need Docker and
-        # are an order of magnitude slower, and a lint or unit failure should
-        # report without waiting on a container pull.
-        run: uv run pytest -q -m "not integration"
+      - name: pytest (unit)
+        # Integration and acceptance tests run in their own jobs below:
+        # integration needs Docker and is an order of magnitude slower, and
+        # acceptance is expected to fail. A lint or unit failure should report
+        # without waiting on a container pull, and must not be drowned out by
+        # a red that everyone already knows about.
+        run: uv run pytest -q -m "not integration and not acceptance"
+
+  acceptance:
+    runs-on: ubuntu-latest
+    # EXPECTED TO FAIL until V1 is complete (hld.md §4: "the week-0 acceptance
+    # test asserts exactly this and stays red until V1 is done"). It runs on
+    # every push and its failure is visible here in full — this flag only stops
+    # a known, deliberate red from marking the whole run failed, which would
+    # train everyone to ignore CI.
+    #
+    # When the golden path finally passes, DELETE the continue-on-error line.
+    # That single deletion turns this into a hard gate and is the moment V1 is
+    # done.
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v3
+        with:
+          enable-cache: true
+
+      - name: Install dependencies (incl. dev group)
+        run: uv sync --locked --all-groups
+
+      - name: pytest (acceptance — red until V1)
+        run: uv run pytest -q -m acceptance
 
   integration:
     runs-on: ubuntu-latest
