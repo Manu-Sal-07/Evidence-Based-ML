@@ -85,6 +85,12 @@ planted temporal leakage, golden-path acceptance test (red on purpose until V1 i
   (pre-commit resolves `--all-files` via `git ls-files`, which is empty pre-commit).
   Will re-verify once the initial commit lands.
 
+  **Re-verified (see "Repository published" below).** The hooks ran for real on
+  every commit of the initial import and passed — ruff, ruff-format, mypy and
+  import-linter. On commits touching no `.py` files the local hooks correctly
+  report "no files to check" (they declare `types: [python]`), which is the
+  configured behaviour rather than a silent skip.
+
 - [X] **`docker-compose.yml` (postgres, redis, minio)**
 
   Three services, each with a healthcheck: `postgres:16` (ADR-002), `redis:7-alpine`
@@ -151,6 +157,10 @@ planted temporal leakage, golden-path acceptance test (red on purpose until V1 i
   `ruff format --check .`, plus the ruff/mypy/import-linter/pytest checks
   already re-run after the Alembic step above. First real verification is the
   first push.
+
+  **Now verified — see "Repository published" below.** The workflow was also
+  restructured after week 1 into three jobs (lint+unit, acceptance,
+  integration).
 
 - [X] **Synthetic churn dataset with planted temporal leakage**
   (`scripts/generate_synthetic_churn_dataset.py`)
@@ -394,6 +404,72 @@ week 12 measures it; if it saturates, the fix is confined to the upload endpoint
   pool-exhaustion behaviour on a real endpoint (there are no repositories yet — week
   3), the `worker` process entry point (week 8), and a production-image `--no-dev`
   smoke test (the new import-linter contract covers the common case cheaply).
+
+---
+
+## Repository published — first commits, remote, CI verified
+
+Until this point the repo had **zero commits**: two sessions of work sitting
+untracked. Two consequences that had been noted and left open above are now closed.
+
+- [X] **Branch renamed `master` → `main`**
+
+  ```
+  git branch -m master main
+  ```
+
+  Not cosmetic: `.github/workflows/ci.yml` triggers on `push: branches: [main]`,
+  so on `master` the workflow would have existed and never once run.
+
+- [X] **Initial import as 7 conventional commits, split by concern**
+
+  Reviewed before staging rather than after: confirmed `.env`, `data/generated/`
+  and `.venv/` are all correctly ignored, and grepped every
+  about-to-be-committed file for credential-shaped strings. Only hits were the
+  documented local-dev defaults in `.env.example` and `docker-compose.yml`
+  (`app` / `minioadmin`), which are placeholders by design.
+
+  ```
+  git add -A --dry-run                        # 66 files, reviewed
+  git check-ignore -v .env data/generated/customer_churn.csv .venv/pyvenv.cfg
+  git remote add origin https://github.com/Manu-Sal-07/Evidence-Based-ML.git
+  git push -u origin main
+  ```
+
+  `chore:` tooling/infra/CI · `docs:` phase-0 spec + ADRs · `feat:` package
+  skeleton + contracts · `feat(ml):` synthetic dataset · `test:` acceptance
+  test · `feat(api):` week-1 foundation · `docs:` progress + learning notes.
+
+- [X] **Pre-commit hooks executed for the first time — and passed.**
+  Closes the open note in the week-0 import-linter entry.
+
+- [X] **CI ran for the first time.** First run: `lint-and-test` ✅,
+  `integration` ✅, `pytest (unit + acceptance)` ❌ — the intentional red.
+
+  What it actually proved, beyond "the YAML is valid": ruff, mypy, all four
+  import-linter contracts and 29 unit tests pass **on Linux**, so none of week 0
+  or week 1 was Windows-only luck; and testcontainers successfully started a
+  real Postgres on GitHub's runner, so the integration suite doesn't depend on
+  a local Docker Desktop.
+
+- [X] **CI restructured into three jobs** (Sri's call, once the repo was public)
+
+  `lint-and-test` (`-m "not integration and not acceptance"`), `acceptance`
+  (`continue-on-error: true`), `integration`. Rationale is recorded in the
+  acceptance-test entry above; the short version is that a permanently red badge
+  both misrepresents the project and trains everyone to ignore CI.
+
+  Verified after pushing: overall run **success**, with the `acceptance` job
+  still visibly failing in the checks list.
+
+  ```
+  uv run pytest -q -m "not integration and not acceptance"   # 29 passed
+  uv run pytest -q -m acceptance                             # 1 failed — expected
+  ```
+
+**Known gap:** the repo is public with no `README.md`, so its GitHub landing page
+is blank. Week 12 plans a proper one (README + demo GIF); a stub may be worth it
+sooner if the link is being shared.
 
 ---
 
