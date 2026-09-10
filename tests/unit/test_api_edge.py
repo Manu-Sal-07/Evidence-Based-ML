@@ -14,6 +14,7 @@ from app.api.main import create_app
 from app.config import Settings
 
 UNREACHABLE_DB = "postgresql+psycopg://user:pw@127.0.0.1:1/db"
+JWT_SECRET = "unit-test-signing-key-that-is-at-least-32-chars"
 
 
 @pytest.fixture
@@ -23,6 +24,7 @@ def client():
         database_url=UNREACHABLE_DB,
         environment="ci",
         log_format="json",
+        jwt_secret=JWT_SECRET,
     )
     with TestClient(create_app(settings)) as test_client:
         yield test_client
@@ -78,7 +80,12 @@ def test_unknown_route_uses_the_error_envelope(client):
 
 
 def test_unhandled_exception_returns_a_generic_500_without_leaking_details():
-    settings = Settings(_env_file=None, database_url=UNREACHABLE_DB, environment="ci")
+    settings = Settings(
+        _env_file=None,
+        database_url=UNREACHABLE_DB,
+        environment="ci",
+        jwt_secret=JWT_SECRET,
+    )
     app = create_app(settings)
 
     @app.get("/boom")

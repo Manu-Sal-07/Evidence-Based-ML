@@ -26,6 +26,8 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.domain.errors import (
     AppError,
+    AuthenticationError,
+    AuthorizationError,
     ConflictError,
     InvalidInputError,
     NotFoundError,
@@ -34,6 +36,8 @@ from app.domain.errors import (
 from app.infrastructure.logging import get_logger
 
 _STATUS_BY_ERROR_TYPE: dict[type[AppError], int] = {
+    AuthenticationError: 401,
+    AuthorizationError: 403,
     NotFoundError: 404,
     ConflictError: 409,
     InvalidInputError: 422,
@@ -83,7 +87,12 @@ def _render(
             correlation_id=_correlation_id(request),
         )
     )
-    headers = {"Retry-After": _RETRY_AFTER_SECONDS} if status_code == 503 else None
+    headers: dict[str, str] | None = None
+    if status_code == 503:
+        headers = {"Retry-After": _RETRY_AFTER_SECONDS}
+    elif status_code == 401:
+        # RFC 9110 §11.6.1: a 401 without this is not a well-formed challenge.
+        headers = {"WWW-Authenticate": "Bearer"}
     return JSONResponse(status_code=status_code, content=body.model_dump(), headers=headers)
 
 

@@ -57,6 +57,20 @@ class Settings(BaseSettings):
     log_level: LogLevel = "INFO"
     log_format: Literal["json", "console"] = "json"
 
+    # --- auth (ADR-008) --------------------------------------------------
+    # No default, for the same reason database_url has none: a fallback
+    # signing key means every deployment that forgot to set one shares a
+    # publicly-known secret, and anyone can mint valid tokens.
+    jwt_secret: str = Field(min_length=32)
+    # Checked on every decode. Without them a token minted by some *other*
+    # service that happens to share this secret would be accepted here.
+    jwt_issuer: str = "evidence-driven-ml"
+    jwt_audience: str = "evidence-driven-ml-api"
+    # Short by design: an access token cannot be revoked once minted, so this
+    # window is exactly how long a stolen one stays useful (ADR-008).
+    access_token_ttl_seconds: int = Field(default=15 * 60, gt=0)
+    refresh_token_ttl_seconds: int = Field(default=30 * 24 * 60 * 60, gt=0)
+
     @field_validator("database_url")
     @classmethod
     def _must_be_postgres_via_psycopg(cls, value: str) -> str:

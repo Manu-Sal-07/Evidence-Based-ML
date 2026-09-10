@@ -8,8 +8,11 @@ from pydantic import ValidationError
 
 from app.config import Settings, get_settings
 
+VALID_JWT_SECRET = "unit-test-signing-key-that-is-at-least-32-chars"
+
 
 def _settings(**overrides):
+    overrides.setdefault("jwt_secret", VALID_JWT_SECRET)
     return Settings(_env_file=None, **overrides)
 
 
@@ -17,6 +20,19 @@ def test_database_url_is_required(monkeypatch):
     monkeypatch.delenv("DATABASE_URL", raising=False)
     with pytest.raises(ValidationError):
         _settings()
+
+
+def test_jwt_secret_is_required(monkeypatch):
+    # No fallback signing key: a process without one must refuse to start
+    # rather than share a publicly-known secret with every other deployment.
+    monkeypatch.delenv("JWT_SECRET", raising=False)
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, database_url="postgresql://x/y")
+
+
+def test_short_jwt_secret_is_rejected():
+    with pytest.raises(ValidationError):
+        _settings(database_url="postgresql://x/y", jwt_secret="too-short")
 
 
 def test_bare_postgresql_url_is_normalised_to_psycopg():
@@ -51,6 +67,7 @@ def test_pool_timeout_must_be_positive():
 
 def test_get_settings_returns_one_cached_instance(monkeypatch):
     monkeypatch.setenv("DATABASE_URL", "postgresql://user:pw@localhost:5432/db")
+    monkeypatch.setenv("JWT_SECRET", VALID_JWT_SECRET)
     get_settings.cache_clear()
     try:
         assert get_settings() is get_settings()

@@ -473,8 +473,129 @@ sooner if the link is being shared.
 
 ---
 
-## Week 2 onward
+## Week 2 — Auth, resource authorization, security tests
 
-Not started. Next: auth, RBAC, resource authorization, security tests (IDOR,
-expired/forged JWT) — ADR-008 is decided, but `hld.md` §9 still lists the auth
-mechanism as open at the route level.
+Target (`00 scope and plan.md` row 2): auth, RBAC, resource authorization, security
+tests (IDOR, expired/forged JWT). CS-core theme: security, hashing.
+
+**Two decisions taken (Sri, this session):**
+
+1. **Identity is loaded from the database on every request**, not read from JWT
+   claims. The token proves identity only and deliberately carries no `role` or
+   `is_active` claim. Cost: one indexed PK lookup per authenticated request, and auth
+   is no longer "stateless". Benefit: revocation is immediate — proven by
+   `test_deleted_user_loses_access_immediately`, where a still-unexpired token stops
+   working the moment `is_active` flips. With claims-based auth that user would have
+   kept full access for up to 15 minutes.
+2. **Week 2 includes a minimal `projects` resource.** "Resource authorization" with no
+   resource to guard is untestable — the same objection that deferred the session
+   factory and the 24 unused tables. `projects.owner_id` is the root of the ownership
+   tree every later check resolves against. Week 3 keeps datasets, upload, MinIO and
+   rate limiting.
+
+- [X] **UUIDv7** (`src/app/domain/ids.py`) — deferred from week 1, needed now.
+
+  ~15 lines implementing RFC 9562 §5.7 rather than taking a dependency. Generated
+  application-side because the ID is needed *before* the INSERT (storage URIs embed
+  it, children are inserted with their parent in one transaction), and PG16 has no
+  `uuidv7()` anyway. Documented limitation: no monotonic counter within a
+  millisecond, which is what a library would buy and is irrelevant at our insert rate.
+  Tested for version/variant bits, uniqueness, time-ordering, and that the embedded
+  timestamp tracks wall-clock.
+
+- [X] **argon2id passwords** (`src/app/security/passwords.py`)
+
+  Memory-hard, so GPU cracking is expensive rather than merely slow. `verify_password`
+  returns `False` for a corrupt hash rather than raising — a 500 there would be
+  distinguishable from a wrong password. `verify_dummy_password()` exists purely to
+  burn the same work factor on the no-such-user path, closing the timing oracle that
+  otherwise turns login into a user-enumeration endpoint.
+
+- [X] **Access tokens (JWT) and refresh tokens (opaque)** (`src/app/security/tokens.py`)
+
+  HS256 with `algorithms=["HS256"]` pinned on every decode — a list of exactly one,
+  which is the defence against both `alg: none` and algorithm confusion. Refresh
+  tokens are *not* JWTs: 256 bits of entropy whose authority is a database row, so
+  they can be revoked instantly. Stored SHA-256 hashed, not argon2 — machine-generated
+  entropy has no dictionary to attack, so paying a memory-hard work factor on every
+  refresh would be cost without benefit.
+
+  `jwt_secret` has no default and a 32-char minimum: a fallback signing key means every
+  deployment that forgot to set one shares a publicly-known secret.
+
+- [X] **Migration 0002** — `users`, `refresh_tokens`, `projects`.
+
+  Functional unique index on `lower(email)`; `role` as TEXT + CHECK; `token_hash` as
+  BYTEA with a unique index; `projects (id, owner_id)` composite unique so later
+  tables can carry a denormalised owner and have the database enforce agreement.
+  `updated_at` triggers attached to the shared function from migration 0001.
+
+- [X] **Layered wiring** — domain entities and ports, Postgres adapters, application
+  services, API edge.
+
+  `domain/entities.py` are frozen dataclasses, not ORM rows, so application logic is
+  testable without a database and ORM behaviour cannot leak upward. Ports are
+  `Protocol`s. `UnitOfWork` exists for one concrete reason: on reuse detection the
+  family revocation must be **committed** while the request still fails — if the edge
+  simply rolled back on exception, the attacker would trip the alarm and undo it in
+  the same breath.
+
+  `SqlAlchemyUnitOfWork.commit()` translates `IntegrityError` into `ConflictError`.
+  Registration therefore does *not* check "does this email exist" first: that is a
+  TOCTOU race two concurrent registrations lose. The unique index is the arbiter.
+
+- [X] **Auth endpoints** — `POST /api/v1/auth/{register,login,refresh,logout}`,
+  `GET /api/v1/auth/me`.
+
+  Refresh token never appears in a response body: `httpOnly; Secure; SameSite=Lax`
+  cookie scoped to `/api/v1/auth`, so the browser won't attach it to any other path.
+  Logout is idempotent and always 204 — whether a session existed is not something an
+  unauthenticated caller gets to learn.
+
+- [X] **Projects resource + the structural IDOR defence**
+
+  Every read goes through `ProjectService.get_owned_project`, which loads the row and
+  checks its owner in one step, raising `NotFoundError` — never `403` — when the
+  project is missing *or* foreign. A route cannot obtain a project without that check
+  having happened. `CreateProjectRequest` has no `owner_id` field: ownership comes
+  from the authenticated identity.
+
+- [X] **Security test suite** — `tests/security/` is now real.
+
+  `test_auth_tokens.py` (14): forged signature, `alg: none`, stripped signature,
+  algorithm off the allow-list, expired, wrong audience, wrong issuer, missing claims,
+  unparseable subject, garbage input, and that **all failure messages are identical**
+  so no oracle exists. `test_idor.py` (8): foreign resource returns 404 and is
+  byte-identical to a missing one, listings never leak, body-supplied `owner_id` is
+  ignored, every route requires auth, deactivation is immediate.
+
+  ```
+  uv run pytest -q                 # 85 passed, 1 failed (the intentional acceptance test)
+  uv run pytest -q -m security     # 22 passed
+  ```
+
+**Three bugs found by running things, not reading them:**
+
+1. **Secure cookies aren't sent over http.** The refresh tests failed with 401 until
+   the TestClient was pointed at `https://testserver`. Not a test artifact — the
+   cookie policy was correct and the *test* was exercising a different one. Testing
+   over http would have silently validated a weaker configuration than ships.
+2. **A destructive test was destroying shared state.** `test_migrations.py` ends with
+   `downgrade base`, dropping every table — and it shared the session-scoped
+   container, so whatever ran afterwards found no schema. Passed in isolation, failed
+   in the full suite. Migration tests now own their own container.
+3. **The new required `jwt_secret` stopped `alembic upgrade` at boot** — which is the
+   fail-closed config behaving exactly as designed, on its first real encounter with a
+   missing value.
+
+**Deliberately not built:** a `require_role` dependency. The `role` column and CHECK
+exist, but no admin-only endpoint does, and a permission helper with no caller is a
+pattern added to demonstrate knowledge — which §7 explicitly warns against. It lands
+with the first endpoint that needs it.
+
+---
+
+## Week 3 onward
+
+Not started. Next: projects (full CRUD), datasets, upload validation, MinIO,
+versions + checksums, rate limiting.

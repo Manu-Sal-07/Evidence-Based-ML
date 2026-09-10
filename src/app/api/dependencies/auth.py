@@ -1,0 +1,112 @@
+"""Request-scoped wiring for identity and the services that need it.
+
+This module is where the infrastructure adapters are injected into the
+application services — `api/` is the only layer allowed to know about both.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from typing import Annotated
+
+from fastapi import Depends, Request
+from sqlalchemy.orm import Session
+
+from app.application.auth import AuthService, TokenPolicy
+from app.application.projects import ProjectService
+from app.config import Settings
+from app.domain.entities import User
+from app.domain.errors import AuthenticationError
+from app.infrastructure.db.repositories import (
+    SqlAlchemyProjectRepository,
+    SqlAlchemyRefreshTokenRepository,
+    SqlAlchemyUnitOfWork,
+    SqlAlchemyUserRepository,
+)
+from app.security.tokens import verify_access_token
+
+BEARER_PREFIX = "Bearer "
+
+
+def get_settings_from_app(request: Request) -> Settings:
+    settings: Settings = request.app.state.settings
+    return settings
+
+
+def get_session(request: Request) -> Iterator[Session]:
+    """One session per request, always closed.
+
+    Rollback on the way out is a safety net, not the commit path: services
+    commit explicitly through the unit of work. Anything still uncommitted
+    when the request ends was not meant to be written.
+    """
+    session_factory = request.app.state.session_factory
+    session = session_factory()
+    try:
+        yield session
+    finally:
+        session.rollback()
+        session.close()
+
+
+SessionDep = Annotated[Session, Depends(get_session)]
+SettingsDep = Annotated[Settings, Depends(get_settings_from_app)]
+
+
+def get_auth_service(session: SessionDep, settings: SettingsDep) -> AuthService:
+    return AuthService(
+        users=SqlAlchemyUserRepository(session),
+        refresh_tokens=SqlAlchemyRefreshTokenRepository(session),
+        uow=SqlAlchemyUnitOfWork(session),
+        policy=TokenPolicy(
+            secret=settings.jwt_secret,
+            issuer=settings.jwt_issuer,
+            audience=settings.jwt_audience,
+            access_ttl_seconds=settings.access_token_ttl_seconds,
+            refresh_ttl_seconds=settings.refresh_token_ttl_seconds,
+        ),
+    )
+
+
+def get_project_service(session: SessionDep) -> ProjectService:
+    return ProjectService(
+        projects=SqlAlchemyProjectRepository(session),
+        uow=SqlAlchemyUnitOfWork(session),
+    )
+
+
+def get_current_user(
+    request: Request,
+    session: SessionDep,
+    settings: SettingsDep,
+) -> User:
+    """Verify the bearer token, then load the user from the database.
+
+    The token proves *identity only* — it deliberately carries no role or
+    is_active claim. Reading those from the database on every request costs
+    one indexed primary-key lookup and buys immediate revocation: a
+    deactivated user loses access on their next request rather than whenever
+    their 15-minute token happens to expire.
+    """
+    header = request.headers.get("Authorization", "")
+    if not header.startswith(BEARER_PREFIX):
+        raise AuthenticationError("invalid credentials")
+
+    claims = verify_access_token(
+        header[len(BEARER_PREFIX) :],
+        secret=settings.jwt_secret,
+        issuer=settings.jwt_issuer,
+        audience=settings.jwt_audience,
+    )
+
+    user = SqlAlchemyUserRepository(session).get_by_id(claims.user_id)
+    if user is None or not user.is_active:
+        # Same error as a bad token: whether the subject still exists is not
+        # the caller's business.
+        raise AuthenticationError("invalid credentials")
+    return user
+
+
+CurrentUser = Annotated[User, Depends(get_current_user)]
+AuthServiceDep = Annotated[AuthService, Depends(get_auth_service)]
+ProjectServiceDep = Annotated[ProjectService, Depends(get_project_service)]

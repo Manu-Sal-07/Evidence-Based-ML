@@ -45,6 +45,28 @@ class NotFoundError(AppError):
     code: ClassVar[str] = "not_found"
 
 
+class AuthenticationError(AppError):
+    """The caller's identity could not be established.
+
+    Deliberately carries no detail about *why*: distinguishing "no such user"
+    from "wrong password", or "expired" from "forged", hands an attacker a
+    free oracle.
+    """
+
+    code: ClassVar[str] = "authentication_failed"
+
+
+class AuthorizationError(AppError):
+    """The caller is known but not permitted to perform this action.
+
+    Only for operations where the resource's existence is already known to
+    the caller. Attempting to reach *another user's* resource must raise
+    `NotFoundError` instead — see the note there.
+    """
+
+    code: ClassVar[str] = "forbidden"
+
+
 class ConflictError(AppError):
     """The request collides with existing state (duplicate name, replayed
     idempotency key, concurrent update)."""

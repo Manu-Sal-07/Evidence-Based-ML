@@ -3,6 +3,12 @@
 A migration that has only ever been run forward, once, on one machine is an
 untested migration — and the first time you need `downgrade` it is usually
 during an incident.
+
+These tests own a **separate Postgres container** rather than sharing the
+session-scoped one. They are deliberately destructive: `downgrade base` drops
+every table, which silently pulled the schema out from under every other test
+that happened to run afterwards. A test that destroys shared state has to own
+that state.
 """
 
 from pathlib import Path
@@ -11,12 +17,27 @@ import pytest
 from alembic import command
 from alembic.config import Config
 from sqlalchemy import create_engine, text
+from testcontainers.postgres import PostgresContainer
 
 from app.config import get_settings
 
 pytestmark = pytest.mark.integration
 
 ALEMBIC_INI = Path(__file__).parents[2] / "alembic.ini"
+
+
+@pytest.fixture(scope="module")
+def migration_postgres_url():
+    """A throwaway database these tests are free to tear down entirely."""
+    with PostgresContainer("postgres:16", driver="psycopg") as container:
+        yield container.get_connection_url()
+
+
+@pytest.fixture
+def postgres_url(migration_postgres_url):
+    # Shadows the session-scoped fixture of the same name, so nothing in this
+    # module can reach the database the rest of the suite depends on.
+    return migration_postgres_url
 
 
 @pytest.fixture

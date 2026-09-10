@@ -15,9 +15,9 @@ from fastapi import FastAPI
 
 from app.api.errors import register_exception_handlers
 from app.api.middleware import CorrelationIdMiddleware
-from app.api.routes import health
+from app.api.routes import auth, health, projects
 from app.config import Settings, get_settings
-from app.infrastructure.db.engine import create_db_engine
+from app.infrastructure.db.engine import create_db_engine, create_session_factory
 from app.infrastructure.logging import configure_logging, get_logger
 
 _log = get_logger("app.api.main")
@@ -35,6 +35,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         # taking its own logs and health endpoint down with it.
         engine = create_db_engine(resolved)
         app.state.engine = engine
+        app.state.session_factory = create_session_factory(engine)
+        app.state.settings = resolved
         _log.info(
             "api.startup",
             environment=resolved.environment,
@@ -63,4 +65,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.add_middleware(CorrelationIdMiddleware)
     register_exception_handlers(app)
     app.include_router(health.router)
+    app.include_router(auth.router)
+    app.include_router(projects.router)
     return app

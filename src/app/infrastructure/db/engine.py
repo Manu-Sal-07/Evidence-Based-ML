@@ -15,6 +15,7 @@ from __future__ import annotations
 
 from sqlalchemy import Engine, create_engine, text
 from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session, sessionmaker
 
 from app.config import Settings
 from app.domain.errors import ServiceUnavailableError
@@ -30,6 +31,13 @@ def create_db_engine(settings: Settings) -> Engine:
         pool_pre_ping=settings.db_pool_pre_ping,
         connect_args={"connect_timeout": settings.db_connect_timeout_seconds},
     )
+
+
+def create_session_factory(engine: Engine) -> sessionmaker[Session]:
+    # expire_on_commit=False: with it on, touching any attribute after a
+    # commit silently emits another SELECT, turning one logical write into an
+    # unpredictable number of round-trips inside a request.
+    return sessionmaker(bind=engine, expire_on_commit=False)
 
 
 def check_database_connection(engine: Engine) -> None:
