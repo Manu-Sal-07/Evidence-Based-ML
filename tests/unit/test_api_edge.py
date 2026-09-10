@@ -15,6 +15,8 @@ from app.config import Settings
 
 UNREACHABLE_DB = "postgresql+psycopg://user:pw@127.0.0.1:1/db"
 JWT_SECRET = "unit-test-signing-key-that-is-at-least-32-chars"
+# Required settings with no defaults, so every constructed Settings needs them.
+S3_CREDS = {"s3_access_key": "unit-test-key", "s3_secret_key": "unit-test-secret"}
 
 
 @pytest.fixture
@@ -25,6 +27,7 @@ def client():
         environment="ci",
         log_format="json",
         jwt_secret=JWT_SECRET,
+        **S3_CREDS,
     )
     with TestClient(create_app(settings)) as test_client:
         yield test_client
@@ -85,6 +88,7 @@ def test_unhandled_exception_returns_a_generic_500_without_leaking_details():
         database_url=UNREACHABLE_DB,
         environment="ci",
         jwt_secret=JWT_SECRET,
+        **S3_CREDS,
     )
     app = create_app(settings)
 

@@ -595,7 +595,133 @@ with the first endpoint that needs it.
 
 ---
 
-## Week 3 onward
+## Week 3 — Datasets, upload validation, MinIO, checksums, rate limiting
 
-Not started. Next: projects (full CRUD), datasets, upload validation, MinIO,
-versions + checksums, rate limiting.
+Target (`00 scope and plan.md` row 3): projects, datasets, upload validation, MinIO,
+versions + checksums, rate limiting. CS-core theme: DBMS transactions; CN: TLS, uploads.
+
+**Assumptions taken (stated rather than asked — all reversible):**
+
+- **Uploads stay sync** (`def` + `UploadFile`), per ADR-011. Its revisit trigger is a
+  *measured* threadpool saturation, and nothing has been measured — switching now
+  would be exactly the unmeasured optimisation the ADR forbids. Honest cost: Starlette
+  spools the multipart body to a temp file before the handler runs, so memory stays
+  constant but bytes touch local disk on the way to MinIO.
+- **`.csv` only — no `.gz`.** That *removes* the decompression-bomb vector
+  (threat-model §89) rather than mitigating it. When compressed upload lands, the
+  cap-during-decompression mitigation lands in the same change.
+- **No CSV parsing this week.** §90 puts structural parsing inside the sandbox
+  (week 9); `row_count`/`column_count` are filled by profiling (week 4). Week 3
+  validates bytes and stores them.
+- **boto3, not the `minio` package** — ADR-007 says S3-compatible in production.
+- **Fixed-window rate limiting**, with the 2x-across-a-boundary burst named in the
+  module docstring rather than papered over.
+
+- [X] **Upload validation** (`src/app/security/upload_validation.py`)
+
+  The awkward part, stated in the module docstring rather than implied: **CSV has no
+  magic bytes.** There is no signature to allow-list, so the check is inverted — deny
+  known signatures of other formats (zip, gzip, ELF, MZ, PDF, PNG, SQLite, and pickle
+  protocols 2-5), plus reject any NUL byte in the head. That is genuinely weaker than
+  an allow-list, and saying so is better than implying the check is stronger than it
+  is. Validation runs on the **first chunk**, so a disguised binary costs one chunk,
+  not 100 MB.
+
+- [X] **Migration 0003** — `datasets`, `dataset_versions`.
+
+  `dataset_versions` is immutable and content-addressed: `checksum_sha256` as BYTEA
+  (32 raw bytes, and no chance of two hex encodings comparing unequal), `size_bytes`
+  with a `CHECK > 0` so a zero-byte dataset is unrepresentable, and a unique index on
+  `(dataset_id, version)` so two concurrent uploads racing for version N produce a
+  constraint violation rather than two version 1s.
+
+  **Bug caught before running it:** the first draft attached the shared
+  `set_updated_at` trigger to `datasets`, which has no `updated_at` column — it would
+  have raised on the first UPDATE. Comment left in the migration explaining why that
+  table deliberately has no trigger.
+
+- [X] **Object store** (`src/app/infrastructure/storage/object_store.py`)
+
+  Single-pass streaming: `_HashingLimitedReader` wraps the stream so boto3's chunk
+  reads are hashed, counted and size-checked *on the way past*. Reading twice — once
+  to hash, once to upload — would double the I/O and open a gap where the bytes hashed
+  aren't the bytes stored. The cap is enforced against the running total because
+  `Content-Length` is a claim by the client, not a fact.
+
+  `ensure_bucket()` runs at startup but its failure is caught and logged: object
+  storage being down must not stop the process from starting, exactly like Postgres in
+  week 1. Uploads 503 until it returns, which is a working error path rather than a
+  crash-loop.
+
+- [X] **Dataset upload** (`application/datasets.py`, `api/routes/datasets.py`)
+
+  Order is deliberate: ownership → extension → first-chunk content → stream to storage
+  → **one transaction** for both rows. Storage before the row on purpose: an object
+  with no row is an orphan the reconciliation job sweeps (ADR-007 — "deleting the row
+  is the source of truth"), whereas a row with no object is corruption a sweeper
+  cannot fix.
+
+  The storage key is built entirely from UUIDs we generated (§93), so a filename of
+  `../../../etc/passwd.csv` is just a string in a column — asserted directly in
+  `test_storage_key_never_contains_the_client_filename`.
+
+  Returns `status: "STORED"`, not `PROFILING` as in `hld.md` §4.1 — the profiling job
+  it would enqueue is week 8's queue.
+
+- [X] **Rate limiting** (`infrastructure/redis/rate_limiter.py`, `api/dependencies/rate_limit.py`)
+
+  Counter and TTL live inside a **Lua script**, because `INCR` then `EXPIRE` is two
+  round-trips and a process dying between them leaves a key with no TTL — a counter
+  that never resets and locks the caller out permanently. Redis runs a script to
+  completion without interleaving, so the pair is atomic.
+
+  The fail-open/fail-closed split is per endpoint class (`hld.md` §6), exposed as two
+  explicit factories rather than a boolean parameter so the choice is visible in the
+  route signature. Auth and upload endpoints fail **closed**; the fail-open path logs
+  an alarm rather than passing silently.
+
+- [X] **Security tests extended** — `test_upload_validation.py` (25),
+  `test_rate_limits.py` (6), plus `test_dataset_upload.py` (8) against real MinIO.
+
+  Real MinIO in a container, not moto or a fake: the upload path's risk lives in
+  streaming, multipart and signature handling — exactly what a fake gets right by
+  construction and therefore never tests.
+
+  ```
+  uv run pytest -q                 # 123 passed, 1 failed (the intentional acceptance test)
+  uv run pytest -q -m security     # 33 passed
+  ```
+
+  Verified end to end against the running stack with the real 329 KB synthetic churn
+  dataset: the checksum recorded in Postgres matched local `sha256sum` byte for byte,
+  and a pickle upload was rejected with a precise message.
+
+**Three test-isolation bugs, all found by running the full suite rather than a file:**
+
+1. **MinIO objects leaked between tests.** Postgres was truncated but the bucket was
+   not, so "nothing was written" assertions passed or failed depending on what ran
+   before them.
+2. **Tests were using the developer's Redis.** `app_settings` had no `redis_url`, so
+   integration tests silently depended on — and polluted — the docker-compose
+   instance. Now pointed at a containerized Redis.
+3. **The rate limiter throttled the test suite.** Every test client shares one source
+   IP, so the tenth auth request in the whole run started returning 429 and the
+   failure landed in whichever test happened to run at that moment. Counters are now
+   flushed per test, which keeps the limit realistic (10/min) rather than raising it
+   to hide the behaviour.
+
+**S3 credentials made required, no defaults** — the third application of the same rule
+after `database_url` and `jwt_secret`. Shipping `minioadmin`/`minioadmin` as a default
+is how a MinIO instance ends up in production still accepting them. Ruff's `S105`
+flagged it; the fix was consistency, not a suppression.
+
+**Applied last session's own answer:** boto3 ships no type stubs, so mypy needed an
+override — scoped to `boto3.*`/`botocore.*`, the *libraries*, exactly as argued in the
+week-2 learning loop, which keeps `app.infrastructure.storage` fully type-checked.
+
+---
+
+## Week 4 onward
+
+Not started. Next: deterministic profiling + findings model + caching
+(DBMS: indexes, `EXPLAIN ANALYZE`).

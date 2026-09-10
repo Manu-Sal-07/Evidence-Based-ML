@@ -13,14 +13,20 @@ failing run poison the next.
 """
 
 import os
+import time
+import urllib.request
 from collections.abc import Iterator
 from pathlib import Path
 
+import boto3
 import pytest
 from alembic import command
 from alembic.config import Config
+from botocore.config import Config as BotoConfig
+from botocore.exceptions import ClientError
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
+from testcontainers.core.container import DockerContainer
 from testcontainers.postgres import PostgresContainer
 
 from app.api.main import create_app
@@ -30,6 +36,7 @@ ALEMBIC_INI = Path(__file__).parents[1] / "alembic.ini"
 
 JWT_SECRET = "integration-test-signing-key-at-least-32-chars"
 PASSWORD = "correct-horse-battery-staple"
+S3_BUCKET = "test-datasets"
 
 
 @pytest.fixture(scope="session")
@@ -61,24 +68,129 @@ def migrated_postgres_url(postgres_url: str) -> str:
 
 
 @pytest.fixture
-def clean_tables(migrated_postgres_url: str) -> Iterator[None]:
-    """Truncate between tests so ordering can never matter."""
+def clean_tables(migrated_postgres_url: str, minio_endpoint: str, redis_url: str) -> Iterator[None]:
+    """Reset both stores between tests so ordering can never matter.
+
+    Postgres alone is not enough: objects left in the bucket by an earlier
+    test made "nothing was written" assertions pass or fail depending on
+    what ran before them.
+    """
     yield
     engine = create_engine(migrated_postgres_url)
     with engine.begin() as connection:
         connection.execute(
-            text("TRUNCATE projects, refresh_tokens, users RESTART IDENTITY CASCADE")
+            text("TRUNCATE datasets, projects, refresh_tokens, users RESTART IDENTITY CASCADE")
         )
     engine.dispose()
 
+    client = boto3.client(
+        "s3",
+        endpoint_url=minio_endpoint,
+        aws_access_key_id="minioadmin",
+        aws_secret_access_key="minioadmin",
+        region_name="us-east-1",
+        config=BotoConfig(signature_version="s3v4", s3={"addressing_style": "path"}),
+    )
+    try:
+        listed = client.list_objects_v2(Bucket=S3_BUCKET).get("Contents", [])
+        if listed:
+            client.delete_objects(
+                Bucket=S3_BUCKET,
+                Delete={"Objects": [{"Key": item["Key"]} for item in listed]},
+            )
+    except ClientError:
+        # Bucket may not exist yet if a test never uploaded anything.
+        pass
+
+    # Rate-limit counters too. Every test client shares one source IP, so
+    # without this the tenth auth request in the whole suite starts getting
+    # 429s — and the failure lands in whichever test happens to run then.
+    import redis as redis_lib
+
+    redis_client = redis_lib.Redis.from_url(redis_url)
+    for key in redis_client.scan_iter("ratelimit:*"):
+        redis_client.delete(key)
+    redis_client.close()
+
+
+@pytest.fixture(scope="session")
+def redis_url() -> Iterator[str]:
+    container = DockerContainer("redis:7-alpine").with_exposed_ports(6379)
+    with container:
+        host = container.get_container_host_ip()
+        port = container.get_exposed_port(6379)
+        url = f"redis://{host}:{port}/0"
+        _wait_until_redis_ready(url)
+        yield url
+
+
+def _wait_until_redis_ready(url: str, timeout_seconds: int = 30) -> None:
+    import redis as redis_lib
+
+    deadline = time.monotonic() + timeout_seconds
+    while time.monotonic() < deadline:
+        try:
+            if redis_lib.Redis.from_url(url, socket_connect_timeout=1).ping():
+                return
+        except Exception:  # noqa: BLE001 - not up yet
+            time.sleep(0.3)
+    raise TimeoutError(f"redis at {url} did not become ready")
+
+
+def _wait_until_healthy(url: str, timeout_seconds: int = 60) -> None:
+    deadline = time.monotonic() + timeout_seconds
+    last_error: Exception | None = None
+    while time.monotonic() < deadline:
+        try:
+            with urllib.request.urlopen(url, timeout=2) as response:  # noqa: S310
+                if response.status == 200:
+                    return
+        except Exception as exc:  # noqa: BLE001 - any failure means "not up yet"
+            last_error = exc
+        time.sleep(0.5)
+    raise TimeoutError(f"{url} did not become healthy in {timeout_seconds}s: {last_error}")
+
+
+@pytest.fixture(scope="session")
+def minio_endpoint() -> Iterator[str]:
+    """A real MinIO, not a mock or moto.
+
+    The upload path's whole risk is in streaming, multipart behaviour and
+    signature handling — precisely the parts a fake would get right by
+    construction and therefore never test.
+    """
+    container = (
+        DockerContainer("minio/minio:latest")
+        .with_env("MINIO_ROOT_USER", "minioadmin")
+        .with_env("MINIO_ROOT_PASSWORD", "minioadmin")
+        .with_command("server /data")
+        .with_exposed_ports(9000)
+    )
+    with container:
+        host = container.get_container_host_ip()
+        port = container.get_exposed_port(9000)
+        endpoint = f"http://{host}:{port}"
+        # Poll the health endpoint rather than matching log text: MinIO's
+        # startup banner changes between releases, so a log predicate is a
+        # test that breaks on an image bump for no real reason.
+        _wait_until_healthy(f"{endpoint}/minio/health/live")
+        yield endpoint
+
 
 @pytest.fixture
-def app_settings(migrated_postgres_url: str) -> Settings:
+def app_settings(migrated_postgres_url: str, minio_endpoint: str, redis_url: str) -> Settings:
     return Settings(
         _env_file=None,
         database_url=migrated_postgres_url,
         environment="ci",
         jwt_secret=JWT_SECRET,
+        s3_endpoint_url=minio_endpoint,
+        s3_access_key="minioadmin",
+        s3_secret_key="minioadmin",
+        s3_bucket=S3_BUCKET,
+        # The containerized Redis, not the developer's docker-compose one:
+        # tests must neither depend on nor pollute a shared local instance.
+        redis_url=redis_url,
     )
 
 

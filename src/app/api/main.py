@@ -15,10 +15,13 @@ from fastapi import FastAPI
 
 from app.api.errors import register_exception_handlers
 from app.api.middleware import CorrelationIdMiddleware
-from app.api.routes import auth, health, projects
+from app.api.routes import auth, datasets, health, projects
 from app.config import Settings, get_settings
+from app.domain.errors import ServiceUnavailableError
 from app.infrastructure.db.engine import create_db_engine, create_session_factory
 from app.infrastructure.logging import configure_logging, get_logger
+from app.infrastructure.redis.rate_limiter import RateLimiter, create_redis_client
+from app.infrastructure.storage.object_store import S3ObjectStore
 
 _log = get_logger("app.api.main")
 
@@ -37,6 +40,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.engine = engine
         app.state.session_factory = create_session_factory(engine)
         app.state.settings = resolved
+
+        object_store = S3ObjectStore(resolved)
+        app.state.object_store = object_store
+        try:
+            object_store.ensure_bucket()
+        except ServiceUnavailableError:
+            # Same rule as Postgres: object storage being down must not stop
+            # the process from starting. Uploads will 503 until it returns,
+            # which is a working error path rather than a crash-loop.
+            _log.warning("api.startup.object_storage_unavailable", bucket=resolved.s3_bucket)
+        redis_client = create_redis_client(resolved.redis_url)
+        app.state.rate_limiter = RateLimiter(redis_client)
         _log.info(
             "api.startup",
             environment=resolved.environment,
@@ -49,6 +64,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             # Returns every pooled connection to Postgres. Skipping this
             # leaves backends held open until they time out server-side.
             engine.dispose()
+            redis_client.close()
             _log.info("api.shutdown")
 
     app = FastAPI(
@@ -67,4 +83,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(health.router)
     app.include_router(auth.router)
     app.include_router(projects.router)
+    app.include_router(datasets.router)
     return app

@@ -47,3 +47,37 @@ class Project:
     name: str
     description: str | None
     created_at: datetime
+
+
+@dataclass(frozen=True)
+class Dataset:
+    id: UUID
+    project_id: UUID
+    name: str
+    created_at: datetime
+
+
+@dataclass(frozen=True)
+class DatasetVersion:
+    id: UUID
+    dataset_id: UUID
+    version: int
+    storage_uri: str
+    checksum_sha256: bytes
+    size_bytes: int
+    created_by: UUID
+    created_at: datetime
+
+
+@dataclass(frozen=True)
+class StoredObject:
+    """Result of streaming bytes into object storage.
+
+    Lives in the domain rather than beside the S3 client because the
+    application layer's port has to name it, and `application/` may not
+    import `infrastructure/`.
+    """
+
+    storage_uri: str
+    checksum_sha256: bytes
+    size_bytes: int

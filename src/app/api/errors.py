@@ -24,6 +24,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from app.api.dependencies.rate_limit import RateLimitExceededError
 from app.domain.errors import (
     AppError,
     AuthenticationError,
@@ -41,6 +42,7 @@ _STATUS_BY_ERROR_TYPE: dict[type[AppError], int] = {
     NotFoundError: 404,
     ConflictError: 409,
     InvalidInputError: 422,
+    RateLimitExceededError: 429,
     ServiceUnavailableError: 503,
 }
 _RETRY_AFTER_SECONDS = "5"

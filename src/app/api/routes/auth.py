@@ -11,10 +11,11 @@ from datetime import UTC, datetime
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Cookie, Response, status
+from fastapi import APIRouter, Cookie, Depends, Response, status
 from pydantic import BaseModel, EmailStr, Field
 
 from app.api.dependencies.auth import AuthServiceDep, CurrentUser, SettingsDep
+from app.api.dependencies.rate_limit import rate_limit
 from app.application.auth import IssuedTokens
 from app.domain.errors import AuthenticationError
 
@@ -70,13 +71,24 @@ def _set_refresh_cookie(response: Response, tokens: IssuedTokens, *, secure: boo
     )
 
 
-@router.post("/register", status_code=status.HTTP_201_CREATED, response_model=UserResponse)
+# Auth endpoints fail CLOSED when Redis is unavailable (hld.md §6): without a
+# working limiter there is no ceiling on credential stuffing, and argon2 makes
+# each attempt expensive for us too.
+_auth_rate_limit = Depends(rate_limit(bucket="auth", fail_closed=True))
+
+
+@router.post(
+    "/register",
+    status_code=status.HTTP_201_CREATED,
+    response_model=UserResponse,
+    dependencies=[_auth_rate_limit],
+)
 def register(payload: RegisterRequest, service: AuthServiceDep) -> UserResponse:
     user = service.register(email=str(payload.email), password=payload.password)
     return UserResponse(id=user.id, email=user.email, role=user.role)
 
 
-@router.post("/login", response_model=TokenResponse)
+@router.post("/login", response_model=TokenResponse, dependencies=[_auth_rate_limit])
 def login(
     payload: LoginRequest,
     response: Response,
@@ -88,7 +100,7 @@ def login(
     return TokenResponse(access_token=tokens.access_token, expires_in=tokens.access_expires_in)
 
 
-@router.post("/refresh", response_model=TokenResponse)
+@router.post("/refresh", response_model=TokenResponse, dependencies=[_auth_rate_limit])
 def refresh(
     response: Response,
     service: AuthServiceDep,

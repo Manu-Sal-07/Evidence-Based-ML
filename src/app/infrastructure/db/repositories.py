@@ -15,9 +15,15 @@ from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.domain.entities import Project, RefreshToken, Role, User
+from app.domain.entities import Dataset, DatasetVersion, Project, RefreshToken, Role, User
 from app.domain.errors import ConflictError
-from app.infrastructure.db.models import ProjectRow, RefreshTokenRow, UserRow
+from app.infrastructure.db.models import (
+    DatasetRow,
+    DatasetVersionRow,
+    ProjectRow,
+    RefreshTokenRow,
+    UserRow,
+)
 
 
 class SqlAlchemyUnitOfWork:
@@ -172,3 +178,63 @@ class SqlAlchemyProjectRepository:
             .order_by(ProjectRow.created_at.desc())
         ).all()
         return [_to_project(row) for row in rows]
+
+
+def _to_dataset(row: DatasetRow) -> Dataset:
+    return Dataset(
+        id=row.id,
+        project_id=row.project_id,
+        name=row.name,
+        created_at=row.created_at,
+    )
+
+
+class SqlAlchemyDatasetRepository:
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def add(self, dataset: Dataset) -> None:
+        self._session.add(
+            DatasetRow(
+                id=dataset.id,
+                project_id=dataset.project_id,
+                name=dataset.name,
+                created_at=dataset.created_at,
+            )
+        )
+
+    def get(self, dataset_id: UUID) -> Dataset | None:
+        row = self._session.scalars(
+            select(DatasetRow).where(DatasetRow.id == dataset_id, DatasetRow.deleted_at.is_(None))
+        ).first()
+        return _to_dataset(row) if row else None
+
+    def add_version(self, version: DatasetVersion) -> None:
+        self._session.add(
+            DatasetVersionRow(
+                id=version.id,
+                dataset_id=version.dataset_id,
+                version=version.version,
+                storage_uri=version.storage_uri,
+                checksum_sha256=version.checksum_sha256,
+                size_bytes=version.size_bytes,
+                created_by=version.created_by,
+                created_at=version.created_at,
+            )
+        )
+
+    def next_version_number(self, dataset_id: UUID) -> int:
+        highest = self._session.scalars(
+            select(func.max(DatasetVersionRow.version)).where(
+                DatasetVersionRow.dataset_id == dataset_id
+            )
+        ).first()
+        return (highest or 0) + 1
+
+    def list_for_project(self, project_id: UUID) -> list[Dataset]:
+        rows = self._session.scalars(
+            select(DatasetRow)
+            .where(DatasetRow.project_id == project_id, DatasetRow.deleted_at.is_(None))
+            .order_by(DatasetRow.created_at.desc())
+        ).all()
+        return [_to_dataset(row) for row in rows]

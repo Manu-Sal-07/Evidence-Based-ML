@@ -13,11 +13,13 @@ from fastapi import Depends, Request
 from sqlalchemy.orm import Session
 
 from app.application.auth import AuthService, TokenPolicy
+from app.application.datasets import DatasetService
 from app.application.projects import ProjectService
 from app.config import Settings
 from app.domain.entities import User
 from app.domain.errors import AuthenticationError
 from app.infrastructure.db.repositories import (
+    SqlAlchemyDatasetRepository,
     SqlAlchemyProjectRepository,
     SqlAlchemyRefreshTokenRepository,
     SqlAlchemyUnitOfWork,
@@ -68,6 +70,17 @@ def get_auth_service(session: SessionDep, settings: SettingsDep) -> AuthService:
     )
 
 
+def get_dataset_service(request: Request, session: SessionDep) -> DatasetService:
+    settings: Settings = request.app.state.settings
+    return DatasetService(
+        datasets=SqlAlchemyDatasetRepository(session),
+        projects=SqlAlchemyProjectRepository(session),
+        object_store=request.app.state.object_store,
+        uow=SqlAlchemyUnitOfWork(session),
+        max_upload_bytes=settings.max_upload_bytes,
+    )
+
+
 def get_project_service(session: SessionDep) -> ProjectService:
     return ProjectService(
         projects=SqlAlchemyProjectRepository(session),
@@ -110,3 +123,4 @@ def get_current_user(
 CurrentUser = Annotated[User, Depends(get_current_user)]
 AuthServiceDep = Annotated[AuthService, Depends(get_auth_service)]
 ProjectServiceDep = Annotated[ProjectService, Depends(get_project_service)]
+DatasetServiceDep = Annotated[DatasetService, Depends(get_dataset_service)]

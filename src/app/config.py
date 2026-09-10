@@ -71,6 +71,30 @@ class Settings(BaseSettings):
     access_token_ttl_seconds: int = Field(default=15 * 60, gt=0)
     refresh_token_ttl_seconds: int = Field(default=30 * 24 * 60 * 60, gt=0)
 
+    # --- object storage (ADR-007) ----------------------------------------
+    # MinIO locally, real S3 in production — same API either way, which is
+    # the whole point of choosing an S3-compatible store.
+    s3_endpoint_url: str | None = "http://localhost:9000"
+    # No defaults, for the third time and the same reason as database_url and
+    # jwt_secret: a config that ships working credentials is how a MinIO
+    # instance ends up in production still accepting minioadmin/minioadmin.
+    s3_access_key: str
+    s3_secret_key: str
+    s3_region: str = "us-east-1"
+    s3_bucket: str = "datasets"
+
+    # --- uploads ----------------------------------------------------------
+    # hld.md §8's target. Enforced while streaming, because Content-Length is
+    # a claim by the client, not a fact.
+    max_upload_bytes: int = Field(default=100 * 1024 * 1024, gt=0)
+
+    # --- redis / rate limiting (ADR-004: rate limit + cache ONLY) ---------
+    redis_url: str = "redis://localhost:6379/0"
+    # Per threat-model.md §60. Deliberately tight on auth: argon2 makes each
+    # attempt expensive for us as well as for an attacker.
+    auth_rate_limit_per_minute: int = Field(default=10, gt=0)
+    upload_rate_limit_per_minute: int = Field(default=20, gt=0)
+
     @field_validator("database_url")
     @classmethod
     def _must_be_postgres_via_psycopg(cls, value: str) -> str:

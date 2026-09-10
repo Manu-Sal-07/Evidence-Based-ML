@@ -13,6 +13,8 @@ VALID_JWT_SECRET = "unit-test-signing-key-that-is-at-least-32-chars"
 
 def _settings(**overrides):
     overrides.setdefault("jwt_secret", VALID_JWT_SECRET)
+    overrides.setdefault("s3_access_key", "test-key")
+    overrides.setdefault("s3_secret_key", "test-secret")
     return Settings(_env_file=None, **overrides)
 
 
@@ -27,7 +29,12 @@ def test_jwt_secret_is_required(monkeypatch):
     # rather than share a publicly-known secret with every other deployment.
     monkeypatch.delenv("JWT_SECRET", raising=False)
     with pytest.raises(ValidationError):
-        Settings(_env_file=None, database_url="postgresql://x/y")
+        Settings(
+            _env_file=None,
+            database_url="postgresql://x/y",
+            s3_access_key="k",
+            s3_secret_key="s",
+        )
 
 
 def test_short_jwt_secret_is_rejected():
@@ -68,6 +75,8 @@ def test_pool_timeout_must_be_positive():
 def test_get_settings_returns_one_cached_instance(monkeypatch):
     monkeypatch.setenv("DATABASE_URL", "postgresql://user:pw@localhost:5432/db")
     monkeypatch.setenv("JWT_SECRET", VALID_JWT_SECRET)
+    monkeypatch.setenv("S3_ACCESS_KEY", "test-key")
+    monkeypatch.setenv("S3_SECRET_KEY", "test-secret")
     get_settings.cache_clear()
     try:
         assert get_settings() is get_settings()

@@ -10,10 +10,17 @@ speculative methods is an interface nobody has validated.
 
 from __future__ import annotations
 
-from typing import Protocol
+from typing import IO, Protocol
 from uuid import UUID
 
-from app.domain.entities import Project, RefreshToken, User
+from app.domain.entities import (
+    Dataset,
+    DatasetVersion,
+    Project,
+    RefreshToken,
+    StoredObject,
+    User,
+)
 
 
 class UnitOfWork(Protocol):
@@ -56,3 +63,28 @@ class ProjectRepository(Protocol):
     def get(self, project_id: UUID) -> Project | None: ...
 
     def list_for_owner(self, owner_id: UUID) -> list[Project]: ...
+
+
+class DatasetRepository(Protocol):
+    def add(self, dataset: Dataset) -> None: ...
+
+    def get(self, dataset_id: UUID) -> Dataset | None: ...
+
+    def add_version(self, version: DatasetVersion) -> None: ...
+
+    def next_version_number(self, dataset_id: UUID) -> int:
+        """The next dense version number for this dataset.
+
+        Racy by nature — two concurrent uploads can read the same answer.
+        The unique index on (dataset_id, version) is what actually decides;
+        the loser gets a ConflictError rather than a duplicate version.
+        """
+        ...
+
+    def list_for_project(self, project_id: UUID) -> list[Dataset]: ...
+
+
+class ObjectStore(Protocol):
+    """Streams bytes into object storage, hashing and counting as it goes."""
+
+    def put_stream(self, *, key: str, stream: IO[bytes], max_bytes: int) -> StoredObject: ...
