@@ -1,0 +1,398 @@
+# Progress Log — Evidence-Driven ML
+
+Lightweight build log: what was done and the exact commands used. Not teaching detail —
+that lives in the session conversation, the ADRs, and `docs/learning/`. This file is for
+"what state is the repo in and how did it get there."
+
+---
+
+## Week 0 — Scaffold — COMPLETE
+
+Target (per `Claude.md` §12): module layout, `pyproject.toml`, import-linter contract,
+`docker-compose.yml`, Alembic init, GitHub Actions CI, synthetic churn dataset with
+planted temporal leakage, golden-path acceptance test (red on purpose until V1 is done).
+
+- [X] **Git repo initialized**
+
+  ```
+  git init
+  ```
+- [X] **Module layout — src-layout skeleton**
+  Created `src/app/{api/{routes,dependencies},application,domain,infrastructure,agents,ml,security,sandbox}`,
+  `tests/{unit,integration,security,agents}`, `scripts/`, `.github/workflows/`, each with `__init__.py`
+  where it's a Python package. Added `.gitignore`.
+
+  ```
+  git init
+  mkdir -p src/app/api/routes src/app/api/dependencies src/app/application src/app/domain \
+           src/app/infrastructure src/app/agents src/app/ml src/app/security src/app/sandbox \
+           tests/unit tests/integration tests/security tests/agents scripts .github/workflows
+  ```
+
+  Decision: src-layout over flat-layout (prevents accidental cwd-based imports masking a
+  broken package install). Verified: `python -c "import app"` from repo root correctly fails
+  with `ModuleNotFoundError` (nothing installed yet — expected and desired at this point).
+- [X] **`pyproject.toml` (uv, ruff, mypy, pytest, pre-commit)**
+
+  ```
+  uv sync
+  uv run python -c "import app; print(app.__file__)"   # confirms editable install works
+  uv run ruff check .
+  uv run mypy src/app
+  uv run pytest                                          # 0 collected, expected — no tests yet
+  uv run pre-commit install
+  ```
+
+  Dependencies: `sqlalchemy`, `alembic`, `psycopg[binary]` (needed imminently for Alembic init,
+  next step). Deliberately did NOT add `fastapi`/`uvicorn`/`pydantic` yet — those belong to
+  Phase 1, not the scaffold.
+
+  **Bug found and fixed during setup:** `[[tool.mypy.overrides]] strict = true` scoped to
+  `app.domain.*`/`app.application.*` does **not** actually scope — verified empirically that it
+  leaked `no-untyped-def` into `app.infrastructure`, a module the override pattern didn't even
+  match. Fixed by expanding `strict` into its ~10 constituent flags explicitly in the override,
+  which scopes correctly (re-verified with the same planted error in both packages before
+  deleting the scratch files). Lesson: don't trust a shorthand preset inside a per-module
+  override without checking — expand it.
+
+  Also deliberately did **not** set `pytest.ini_options.pythonpath = ["src"]` — that would
+  silently re-open the accidental-import problem src-layout exists to close.
+- [X] **import-linter contract (enforces `domain/` purity in CI)**
+
+  Added `[tool.importlinter]` to `pyproject.toml`: a `layers` contract for
+  `api -> application -> domain` (dependencies point inward) and two
+  `forbidden` contracts stopping `domain/` and `application/` from importing
+  `app.infrastructure` or frameworks (`fastapi`, `sqlalchemy`, `alembic`,
+  `psycopg`, `redis`) directly.
+
+  ```
+  uv run lint-imports
+  ```
+
+  Wired into `pytest` (`tests/unit/test_import_contracts.py`, calling
+  import-linter's own `lint_imports()` entry point) and into
+  `.pre-commit-config.yaml` as a new local hook — so a violation fails both
+  the test suite and the commit, not just an occasionally-run CLI command.
+
+  Verified the contract actually catches violations, not just that it runs:
+  planted `import fastapi` in a scratch file under `src/app/domain/`, watched
+  `pytest` fail with the exact broken-import line reported, then deleted the
+  scratch file and re-confirmed green (`ruff check`, `mypy src/app`, `pytest`
+  all pass).
+
+  Note: `uv run pre-commit run import-linter --all-files` currently reports
+  "no files to check" — expected, since nothing in the repo is committed yet
+  (pre-commit resolves `--all-files` via `git ls-files`, which is empty pre-commit).
+  Will re-verify once the initial commit lands.
+
+- [X] **`docker-compose.yml` (postgres, redis, minio)**
+
+  Three services, each with a healthcheck: `postgres:16` (ADR-002), `redis:7-alpine`
+  restricted to rate-limit/cache duty per ADR-004 (no volume — nothing here is
+  allowed to need persistence), `minio/minio:latest` for dataset/artifact bytes
+  (ADR-007). All config comes from env vars with dev-safe defaults; `.env.example`
+  added alongside (`.env` itself stays gitignored).
+
+  ```
+  docker compose up -d
+  docker compose ps   # all three reported (healthy)
+  ```
+
+  Docker Desktop wasn't running at session start — started it and polled
+  `docker info` until the engine responded before bringing the stack up.
+- [X] **Alembic init**
+
+  ```
+  uv run alembic init src/app/infrastructure/db/migrations
+  ```
+
+  Migrations live under `src/app/infrastructure/db/migrations` (an infra
+  concern per the layering rule, not a bare root-level `alembic/`).
+  `alembic.ini` carries no `sqlalchemy.url` — `env.py` now reads `DATABASE_URL`
+  from the environment (the same variable the app itself will use once Phase 1
+  adds a config module) and raises loudly if it's unset, rather than falling
+  back to a placeholder connection string. Added a `ruff format` + `ruff check
+  --fix` post-write hook so generated revision files meet the same lint bar as
+  the rest of the codebase.
+
+  `target_metadata = None` deliberately — no ORM models exist yet. Every
+  migration up to and including the first real schema (Phase 1) is written by
+  hand with explicit `op.*` calls; autogenerate only becomes usable once
+  `infrastructure/db/models.py` exists.
+
+  Verified against the running Postgres container: `alembic current` connects
+  cleanly (no revisions yet, as expected), and a scratch `alembic revision`
+  confirmed the ruff post-write hooks actually fire and fix real lint errors
+  in the generated boilerplate (8 fixed) — then deleted that scratch revision,
+  since it wasn't a real migration.
+
+  ```
+  cp .env.example .env
+  export $(grep -v '^#' .env | grep '=' | xargs -d '\n')
+  uv run alembic current
+  ```
+
+- [X] **GitHub Actions CI** (`.github/workflows/ci.yml`)
+
+  One job on `ubuntu-latest`: `uv sync --locked --all-groups`, then
+  `ruff check`, `ruff format --check`, `mypy src/app`, `lint-imports`,
+  `pytest -q`, in that order (fail fast — lint before the slower steps).
+  `concurrency` cancels a superseded run on the same PR/branch ref.
+
+  No `integration`/`security` tests exist yet, so the workflow is a single
+  job for now; the pytest step's comment records the plan to split
+  testcontainers-backed integration tests into their own job once they exist,
+  so a slow Docker-backed suite doesn't block fast lint failures from
+  reporting.
+
+  Not yet verified end-to-end (no GitHub remote configured for this repo, and
+  `act` isn't installed locally) — every command the workflow runs was
+  verified locally instead: `uv sync --locked --all-groups`,
+  `ruff format --check .`, plus the ruff/mypy/import-linter/pytest checks
+  already re-run after the Alembic step above. First real verification is the
+  first push.
+
+- [X] **Synthetic churn dataset with planted temporal leakage**
+  (`scripts/generate_synthetic_churn_dataset.py`)
+
+  The canonical worked example from `CONTEXT.md` §4/§27
+  (`customer_churn.csv`, `churn_date` + `last_activity_date`), generated
+  deterministically (fixed seed) with five planted, known issues so the
+  Phase 6 leakage detectors have an answer key to be measured against
+  instead of an eyeballed CSV:
+
+  - **`LEAKAGE_TEMPORAL`** (the one finding code `data-model.md` §3.2 names
+    explicitly) — for churned rows, `last_activity_date` is drawn 5-45 days
+    *after* `churn_date`: information that couldn't be known at the
+    prediction point.
+  - Direct target leakage — `churn_status` restates `churn` under a
+    different encoding with ~3% label noise.
+  - Identifier leakage — `customer_id`'s earliest 20% (an early acquisition
+    cohort) churns at a visibly higher rate, unrelated to any real feature.
+  - ~12% missing values in `monthly_charges`, ~4% exact duplicate rows —
+    both straight from the example warnings in `CONTEXT.md` §4.
+  - Base churn rate tuned to ~18-22% (imbalanced), against a genuine
+    legitimate signal (tenure, contract type, support tickets, charges) so
+    the dataset isn't leakage-only noise.
+
+  Every other planted-issue key besides `LEAKAGE_TEMPORAL` is this script's
+  own descriptive label, not a decided detector code — flagged as such in
+  the module docstring since Phase 6 may name them differently.
+
+  `pandas`/`numpy` added to the `dev` dependency-group, not core
+  `dependencies` — nothing in `app/` imports them yet; promote when
+  `app/ml` does.
+
+  Verified with a real unit test (`tests/unit/test_generate_synthetic_churn_dataset.py`,
+  7 cases) asserting every planted property actually holds in the output,
+  not just that the generator runs — determinism, the temporal-leak
+  ordering, the target-leakage agreement rate, the identifier-cohort skew,
+  the missing-value rate, the duplicate count.
+
+  ```
+  uv run python scripts/generate_synthetic_churn_dataset.py
+  uv run pytest tests/unit/test_generate_synthetic_churn_dataset.py -q
+  ```
+
+- [X] **Golden-path acceptance test** (`tests/acceptance/test_golden_path.py`,
+  red on purpose)
+
+  Encodes `hld.md` §4 end to end as one test, `@pytest.mark.acceptance`.
+  Deliberately red — `hld.md` §4 says so explicitly ("stays red until V1 is
+  done") — and deliberately thin: only the two HTTP contracts `hld.md`
+  already commits to verbatim (`POST .../datasets` → 202 PROFILING;
+  `POST .../plans/{id}/approve` → 202) are named as real calls-to-be: the
+  rest is written as a `pytest.fail(...)` message that is itself the spec
+  (which table, which column, which finding code, which doc section) rather
+  than 100+ lines of speculative code against endpoints nobody has reviewed
+  (auth mechanism and an investigation-status GET route are both still
+  undecided — `hld.md` §9).
+
+  Deliberately **not** wrapped in `try/except ModuleNotFoundError`: the
+  import must fail loudly today, and must keep failing (via the explicit
+  `pytest.fail`) the moment `app.api.main` exists but the rest of this test
+  still isn't written — a caught import error would let this test go
+  silently green the instant Phase 1 lands, before any real behaviour is
+  verified.
+
+  Registered `acceptance` as a pytest marker (alongside `integration`,
+  `security`) and left it in the default `pytest`/CI run rather than
+  filtering it out — **this means `uv run pytest` and the GitHub Actions job
+  both show one intentional failure until V1 is done.** That's the explicit
+  point of the test per `CLAUDE.md`/`hld.md`, not an oversight; flagging it
+  here since it's an unusual choice (most projects want CI fully green) and
+  it's easy to reverse (`-m "not acceptance"`) if that stops being the
+  right trade-off.
+
+  ```
+  uv run pytest tests/acceptance -q   # 1 failed — expected
+  uv run pytest -q                    # 1 failed, 8 passed — expected
+  ```
+
+---
+
+## Week 1 — FastAPI app, config, logging, Postgres, error model, health
+
+Target (`00 scope and plan.md` row 1): FastAPI app, config, structured logging,
+Postgres + Alembic, error model, health/readiness, test infra.
+CS-core theme: HTTP semantics, connection pooling.
+
+**Decision taken (Sri, this session): sync SQLAlchemy everywhere**, not async, not
+hybrid. One repository implementation shared by `api` and `worker`; `def` endpoints
+run in FastAPI's threadpool. Reasons: every library in the stack (pandas, sklearn,
+Docker SDK, LangGraph's `PostgresSaver`) has a first-class sync path; the worker's
+real work is blocking anyway; and a hybrid would mean writing every repository twice.
+Accepted cost, stated rather than hidden: each in-flight request holds one of ~40
+threads, so concurrent 100 MB uploads can saturate the pool. **Not measured yet** —
+week 12 measures it; if it saturates, the fix is confined to the upload endpoint.
+
+- [X] **Config** (`src/app/config.py`) — pydantic-settings, validated at startup.
+
+  `database_url` has no default, deliberately (same fail-closed reasoning as the
+  Alembic `env.py` in week 0). A `postgresql://` URL is normalised to
+  `postgresql+psycopg://` (psycopg3 is the only driver we ship, and bare
+  `postgresql://` makes SQLAlchemy reach for uninstalled psycopg2); anything that
+  isn't Postgres is rejected outright, which makes "someone points the tests at
+  SQLite" impossible rather than merely discouraged. Pool knobs are explicit
+  because the ceiling is cluster-wide: every process holds up to
+  `pool_size + max_overflow` connections against Postgres' shared `max_connections`.
+
+- [X] **Error model** (`src/app/domain/errors.py`) — `AppError` + `NotFoundError`,
+  `ConflictError`, `InvalidInputError`, `ServiceUnavailableError`.
+
+  No HTTP status codes on the exceptions: `domain/` stays transport-agnostic and the
+  mapping lives at the edge (`src/app/api/errors.py`). Authorization failures on
+  another user's resource are specified to raise `NotFoundError`, not a permission
+  error — a 403 confirms the row exists and turns an IDOR probe into an enumeration
+  oracle. Auth/rate-limit error types deliberately deferred to the weeks that raise
+  them (2 and 3).
+
+- [X] **Structured logging** (`src/app/infrastructure/logging.py`) — structlog, JSON,
+  correlation ID on a contextvar.
+
+  stdlib loggers (uvicorn, SQLAlchemy, alembic) are routed through the same
+  `ProcessorFormatter` pipeline — verified in the real process, where uvicorn's own
+  startup lines come out as JSON. An inbound `X-Request-ID` is only reused if it
+  matches `^[A-Za-z0-9._-]{1,64}$`; otherwise it's discarded and replaced, because an
+  unvalidated one is a log-injection vector (newlines forging entries) and an
+  unbounded-length one. uvicorn's access logger is silenced: our middleware already
+  logs method/path/status/duration/correlation ID, so keeping both doubled log volume
+  to say less.
+
+- [X] **API edge** (`src/app/api/{main,errors,middleware}.py`) — app factory,
+  one error envelope, pure-ASGI correlation middleware.
+
+  `create_app()` factory rather than a module-level `app`, so tests build instances
+  with different settings instead of patching globals. The correlation middleware is
+  raw ASGI, not `BaseHTTPMiddleware`, because the latter re-wraps bodies in anyio
+  streams and ADR-007 requires 100 MB uploads to stream with constant memory — the
+  one middleware on every request must not be what buffers them. Unhandled exceptions
+  return a generic 500 carrying only the correlation ID; the cause goes to the log.
+  Docs/OpenAPI are disabled when `environment == "production"`.
+
+- [X] **Postgres engine + pooling** (`src/app/infrastructure/db/engine.py`) —
+  one `Engine` per process, created in the lifespan handler, disposed at shutdown.
+
+  SQLAlchemy/psycopg exceptions are translated to `ServiceUnavailableError` here and
+  never escape the adapter. `expire_on_commit=False` on the session factory so
+  touching an attribute after commit doesn't silently emit another SELECT.
+
+- [X] **Health/readiness** (`src/app/api/routes/health.py`) — `/healthz` liveness
+  (checks nothing external), `/readyz` readiness (checks Postgres → 503 +
+  `Retry-After`, per `hld.md` §6).
+
+  Kept separate on purpose: pointing a liveness probe at a dependency check means a
+  brief database blip restarts every API process at once.
+
+  **Bug found by measurement, not review.** The readiness test took **130 seconds** —
+  libpq waits indefinitely by default, so with Postgres unreachable `/readyz` hung
+  well past any probe timeout while holding a threadpool thread. Added
+  `connect_args={"connect_timeout": ...}` (default 5s); the same test now takes 5.1s.
+  A regression guard asserting `elapsed < 20` is in `tests/unit/test_api_edge.py`.
+
+- [X] **Alembic wired to app config + migration 0001**
+
+  `env.py` now builds its engine from `get_settings()`, so `alembic upgrade head`
+  picks up `.env` exactly like the app does (week 0 needed a manual `export`). The URL
+  goes straight to `create_engine`, never through `config.set_main_option`, because
+  alembic.ini is a configparser file and a `%` in a password would be eaten as
+  interpolation syntax.
+
+  **Second bug found by running the full suite in one process:** `fileConfig()`
+  defaults to `disable_existing_loggers=True`, so running a migration in-process
+  silently switched off application logging for the rest of the process. The logging
+  tests passed alone and failed in the full run. Fixed with
+  `disable_existing_loggers=False`.
+
+  Migration 0001 contains only the shared `set_updated_at()` trigger function — every
+  later table attaches a trigger to it, so the database maintains `updated_at`
+  regardless of which code path (or psql session) did the UPDATE. Domain tables land
+  in the week that uses them; 24 tables nothing queries can't be verified, only typed.
+
+- [X] **Test infra** — testcontainers-backed Postgres (`tests/integration/conftest.py`),
+  `integration` marker, CI split into a fast lint+unit job and a separate Docker-backed
+  integration job.
+
+  Migrations are tested in **both directions**, and the trigger is tested by asserting
+  it actually changes a row rather than merely that the function exists.
+
+  ```
+  uv run pytest -q                     # 33 passed, 1 failed (the intentional acceptance test)
+  uv run pytest -q -m integration      # 4 passed, against a real throwaway Postgres
+  uv run uvicorn app.api.main:create_app --factory --port 8077
+  curl -i localhost:8077/healthz       # 200, x-request-id header
+  curl -i localhost:8077/readyz        # 200 {"status":"ready","checks":{"postgres":"ok"}}
+  ```
+
+  Note: the golden-path acceptance test has now moved from failing on the missing
+  `app.api.main` import to failing on its explicit `pytest.fail` roadmap — which is
+  exactly why it wasn't wrapped in `try/except`. Had it been, it would have gone
+  silently green this week without a single golden-path step being implemented.
+
+- [X] **Fourth import-linter contract: `app/` must not import dev-only packages**
+  (added during the week-1 learning loop, prompted by a question about it)
+
+  `pandas`/`numpy`/`pytest`/`testcontainers`/`httpx` are forbidden targets for
+  anything under `app`. Before this, a package left in the `dev` group but imported at
+  runtime passed *every* CI check — ruff has no concept of a manifest, and mypy,
+  pytest and the integration job all run under `uv sync --all-groups` where the
+  package is present. The failure surfaced only in a production image build, which we
+  don't have a job for. Promoting a package now requires deleting a line from this
+  list, so the promotion becomes a visible diff rather than a forgotten step.
+
+  Verified it catches violations, not just that it runs: planted `import pandas` in
+  `src/app/ml/`, watched `lint-imports` fail naming the file and line, removed it,
+  confirmed green.
+
+  ```
+  uv run lint-imports    # Contracts: 4 kept, 0 broken
+  ```
+
+- [X] **Week-1 close-out audit** — three loose ends found and fixed:
+
+  - **ADR-011 written** (`docs/decisions/011-sync-sqlalchemy.md`). The sync-vs-async
+    decision was recorded only in this log and a line in `Claude.md`, but it is
+    exactly the kind of expensive-to-reverse choice §5 says gets an ADR. Includes the
+    "revisit when" trigger: a *measured* threadpool saturation under many concurrent
+    long uploads — not connection-pool saturation, which is a different ceiling.
+  - **`create_session_factory` deleted.** It was written during the engine work but
+    is imported by nothing and covered by no test — dead code, and a §8 violation
+    ("every component ships with its tests in the same session"). It comes back in
+    week 3 alongside the first repository that needs it, with a test.
+  - **Doc map corrected in `Claude.md`.** It pointed at `docs/Context.md` and
+    `docs/00-scope-and-plan.md`; the real files are `CONTEXT.md` and
+    `00 scope and plan.md` at the repo root. Files left where they are; the
+    references now match reality.
+
+  Known-and-deliberate deferrals, named so they aren't mistaken for oversights:
+  pool-exhaustion behaviour on a real endpoint (there are no repositories yet — week
+  3), the `worker` process entry point (week 8), and a production-image `--no-dev`
+  smoke test (the new import-linter contract covers the common case cheaply).
+
+---
+
+## Week 2 onward
+
+Not started. Next: auth, RBAC, resource authorization, security tests (IDOR,
+expired/forged JWT) — ADR-008 is decided, but `hld.md` §9 still lists the auth
+mechanism as open at the route level.
