@@ -1,0 +1,22 @@
+# Architecture Decision Records
+
+Each ADR records one decision that was expensive to make and would be expensive to reverse.
+
+Format: **Context → Options → Decision → Consequences → Revisit when**.
+
+The "Revisit when" section is the one most ADRs omit and the one that makes them useful.
+A decision without a documented trigger for reconsidering it becomes dogma.
+
+| ADR | Title | Status |
+|---|---|---|
+| [001](001-modular-monolith.md) | Modular monolith over microservices | Accepted |
+| [002](002-postgresql.md) | PostgreSQL as the single system of record | Accepted |
+| [003](003-declarative-plan-spec.md) | Declarative plan spec instead of LLM code generation | Accepted |
+| [004](004-postgres-job-queue.md) | Postgres SKIP LOCKED job queue instead of Celery | Accepted |
+| [005](005-sandbox.md) | Docker-per-run sandbox | Accepted |
+| [006](006-langgraph.md) | LangGraph for orchestration | Accepted |
+| [007](007-object-storage.md) | MinIO / S3 for dataset and artifact bytes | Accepted |
+| [008](008-auth.md) | Access JWT + rotating refresh cookie with reuse detection | Accepted |
+| [009](009-no-mcp-in-v1.md) | No MCP servers in V1 | Accepted |
+| [010](010-llm-port.md) | Provider-agnostic LLM port, hosted primary, local fallback | Accepted |
+| [011](011-sync-sqlalchemy.md) | Sync SQLAlchemy in both processes, not async | Accepted |
