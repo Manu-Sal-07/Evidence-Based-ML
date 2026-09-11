@@ -9,14 +9,14 @@ those leaves two outcomes when the first run misses them — a permanently red
 build, or quietly lowering the bar — and week 0 already established what a
 permanently red CI does to everyone's attention.
 
-Measured baseline, profiler 1.1.0 / detectors 1.0.0, 12 datasets:
+Measured baseline, profiler 1.1.0 / detectors 1.0.0, 13 datasets:
 
     code                          precision  recall
     LEAKAGE_TEMPORAL                  1.000   1.000
     LEAKAGE_TARGET_DUPLICATE          1.000   1.000
     LEAKAGE_IDENTIFIER                1.000   1.000
     LEAKAGE_HIGH_ASSOCIATION          0.500   1.000
-    ALL                               0.857   1.000
+    ALL                               0.875   1.000
 
 The margins below are deliberately generous for the sharp detectors (which
 have room to spare) and tight on recall (where a regression is leakage that
@@ -81,7 +81,7 @@ def test_suite_has_both_leaky_and_clean_datasets(report) -> None:
     leaky = [d for d in suite if d.expected]
     clean = [d for d in suite if not d.expected]
 
-    assert len(leaky) >= 5, "too few positive cases to measure recall"
+    assert len(leaky) >= 6, "too few positive cases to measure recall"
     assert len(clean) >= 5, "too few negative cases to measure precision"
     assert report.datasets_evaluated == len(suite)
 

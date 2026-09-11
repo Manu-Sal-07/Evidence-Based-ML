@@ -1066,8 +1066,8 @@ precision/recall report**. CS-core theme: statistics, evaluation.
   surface as "no leakage found" — a clean bill of health produced by a crash, which is
   the single most dangerous wrong answer this system can give.
 
-- [X] **The labelled suite** (`scripts/generate_leakage_suite.py`) — 12 datasets,
-  **6 leaky and 6 clean**.
+- [X] **The labelled suite** (`scripts/generate_leakage_suite.py`) — 13 datasets,
+  **7 leaky and 6 clean**.
 
   The clean half is the part people skip, and it is what makes precision mean anything:
   a suite of only leaky datasets measures recall alone, and a detector answering
@@ -1093,7 +1093,7 @@ precision/recall report**. CS-core theme: statistics, evaluation.
   LEAKAGE_TARGET_DUPLICATE          1.000   1.000  1.000
   LEAKAGE_IDENTIFIER                1.000   1.000  1.000
   LEAKAGE_HIGH_ASSOCIATION          0.500   1.000  0.667
-  ALL                               0.857   1.000  0.923
+  ALL                               0.875   1.000  0.933
   ```
 
   **No planted leakage is missed** — recall 1.000 everywhere, asserted as its own test
@@ -1106,6 +1106,25 @@ precision/recall report**. CS-core theme: statistics, evaluation.
   ```
   uv run python scripts/evaluate_leakage_detectors.py
   ```
+
+- [X] **A third bug, and the suite's own blind spot** — found by running the finished
+  detectors against the *real* week-0 churn dataset rather than only against the suite.
+
+  Two of its three planted defects were reported; the identifier leak was not. The
+  cause was not the detector but the **suite**: its identifier ratio scored 20.6x the
+  noise floor, every innocent identifier scored under 2x, and the real dataset sat at
+  2.97x — right on the boundary, in a region the suite contained no example of. Sweeping
+  the threshold from 2.0 to 3.0 changed *nothing* in the report, which is the signature
+  of a suite that cannot answer the question being asked of it.
+
+  Fixed by adding the missing case rather than by moving the number: a thirteenth
+  dataset sized by measurement to score 3.0x, matching the real one. Only then was the
+  threshold chosen — 2.5, the midpoint of a now-measured gap between the worst innocent
+  identifier (1.96x) and the weakest genuine leak (2.97x), with margin on both sides.
+
+  The general lesson, and the reason this is written down: **a labelled suite is only
+  evidence where it has examples.** Picking 2.5 before adding that case would have
+  produced the same number and none of the justification.
 
 - [X] **Findings deletion scoped by detector family** — a data-loss bug caught by
   reasoning about the second writer.

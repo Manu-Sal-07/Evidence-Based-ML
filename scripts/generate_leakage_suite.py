@@ -96,7 +96,7 @@ def _dates_for(rng: np.random.Generator, frame: pd.DataFrame) -> pd.Series:
 
 
 def build_suite() -> list[LabelledDataset]:
-    """Twelve datasets: six leaky, six clean."""
+    """Thirteen datasets: seven leaky, six clean."""
     rng = np.random.default_rng(SEED)
     suite: list[LabelledDataset] = []
 
@@ -201,7 +201,39 @@ def build_suite() -> list[LabelledDataset]:
         )
     )
 
-    # --- 6. a strong but non-duplicating leaky feature ------------------------
+    # --- 6. a WEAK identifier cohort: the detection boundary ------------------
+    # Deliberately much weaker than case 5, and sized to match the week-0
+    # churn dataset, where the planted cohort lifts churn from ~21% to ~28%.
+    # That real dataset was missed by the first version of this detector, and
+    # the suite could not tell — every identifier case in it was either far
+    # above the threshold or far below. A suite with no case near the boundary
+    # cannot choose a boundary, so this one exists to make the threshold
+    # answerable by measurement rather than by taste.
+    #
+    # Sized by measurement: at 5,000 rows with this lift the identifier scores
+    # 3.0x its noise floor, which is where the real week-0 dataset sits (2.97x).
+    # The innocent identifiers elsewhere in this suite score 0.41x-1.96x, so
+    # the two populations are genuinely separated and a threshold between them
+    # is a choice backed by evidence rather than by preference.
+    frame = _base_frame(rng, n=5000)
+    early = frame["customer_id"] <= int(0.2 * len(frame))
+    boosted = frame["churn"].to_numpy().copy()
+    lift = early.to_numpy() & (rng.uniform(size=len(frame)) < 0.20)
+    boosted[lift] = 1
+    frame["churn"] = boosted
+    suite.append(
+        LabelledDataset(
+            name="identifier_cohort_weak",
+            frame=frame,
+            target="churn",
+            time_column=None,
+            task_type="binary_classification",
+            expected={("LEAKAGE_IDENTIFIER", "customer_id")},
+            notes="The detection boundary: a cohort effect of only a few points.",
+        )
+    )
+
+    # --- 7. a strong but non-duplicating leaky feature ------------------------
     frame = _base_frame(rng)
     # A field populated by the same process that produced the label: it is
     # informative but does not restate the target, so it belongs to
@@ -227,7 +259,7 @@ def build_suite() -> list[LabelledDataset]:
         )
     )
 
-    # --- 7-12. the clean half: every one of these must report nothing --------
+    # --- 8-13. the clean half: every one of these must report nothing --------
 
     frame = _base_frame(rng)
     suite.append(

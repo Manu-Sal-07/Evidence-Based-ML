@@ -75,9 +75,20 @@ _HIGH_ASSOCIATION_MI = 0.30
 # a fixed number, because the right threshold depends on bin count and row
 # count (see `_estimator_bias`). An ID has no causal relationship with
 # anything, so the question is not "is this association large" but "is it
-# larger than chance would produce". Measured: a leaky identifier scores ~15x
-# its floor, an innocent one ~1x.
-_IDENTIFIER_NOISE_MULTIPLE = 3.0
+# larger than chance would produce".
+#
+# 2.5 is the midpoint of a measured gap, not a guess. Across the suite the
+# innocent identifiers — one in every dataset — score between 0.41x and 1.96x
+# their floor, the strong planted cohort scores 20.6x, and the deliberately
+# weak one scores 2.97x. Anything in (1.96, 2.97) separates them; 2.5 leaves
+# margin on both sides.
+#
+# The weak case exists because the first version of this detector, at 3.0,
+# missed the real week-0 churn dataset by a hair (2.97 against 3.0) — and the
+# suite could not tell, because every identifier case in it was far from the
+# boundary. A suite with no case near a threshold cannot choose that
+# threshold.
+_IDENTIFIER_NOISE_MULTIPLE = 2.5
 
 
 @dataclass(frozen=True)
