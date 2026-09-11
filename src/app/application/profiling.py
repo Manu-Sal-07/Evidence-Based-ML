@@ -39,6 +39,11 @@ from app.domain.repositories import (
 )
 from app.ml.profiling import ParseLimits, ProfileResult, profile_csv
 
+# The value `ml/profiling.py` writes to `dataset_findings.detector`. Named here
+# so the delete below is scoped to this family and cannot wipe the leakage
+# findings a later run wrote against the same version.
+STRUCTURAL_DETECTOR = "structural_profile"
+
 
 @dataclass(frozen=True)
 class ProfiledVersion:
@@ -142,7 +147,7 @@ class ProfilingService:
         # queue in Postgres: a crash between "results written" and "job
         # marked done" must be impossible, and the only way to make it
         # impossible is for them to be the same commit.
-        self._profiles.delete_findings(dataset_version_id)
+        self._profiles.delete_findings(dataset_version_id, detector=STRUCTURAL_DETECTOR)
         self._profiles.add_profile(profile)
         self._profiles.add_findings(findings)
         self._datasets.set_version_shape(

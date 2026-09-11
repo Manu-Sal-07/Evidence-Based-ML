@@ -960,9 +960,218 @@ staleness window week 2 closed by loading identity from the database every reque
 
 ---
 
-## Week 5 onward
+## Week 5 — Leakage detection + the labelled evaluation suite — COMPLETE
 
-Not started. Next: leakage detection + the synthetic evaluation suite with a real
-precision/recall report (statistics, evaluation). The profiler's structural findings
-are the input; the first leakage code to implement is `LEAKAGE_TEMPORAL`, which
-`data-model.md` §3.2 names and the week-0 generator already plants.
+Target (`00 scope and plan.md` row 5): leakage detection + **synthetic eval suite +
+precision/recall report**. CS-core theme: statistics, evaluation.
+
+**Two decisions taken (Sri, this session):**
+
+1. **`ProblemSpec` built now, deterministically**, rather than waiting for week 6's
+   Planner LLM. `hld.md`'s node table lists the guard on `understand_problem` as
+   "Pydantic schema; target must exist in the profile" — a rule about columns and
+   types, not about language. Building the type and its validation first means week 6
+   adds only the model call, against a contract that already exists and is already
+   tested. Building it *with* the LLM would mean designing validation under
+   integration pressure, which is how validation ends up shaped around whatever the
+   model happens to emit.
+2. **CI gates on precision/recall at measured-minus-margin.** Measure the real
+   baseline first, then set thresholds below it. Gating on aspirational numbers
+   chosen up front leaves only two outcomes when the first run misses them — a
+   permanently red build, or quietly lowering the bar — and week 0 already established
+   what a permanently red CI does to everyone's attention.
+
+- [X] **`ProblemSpec`** (`src/app/domain/problem_spec.py`) — the type the week-6 LLM
+  must satisfy, and the deterministic half of `understand_problem`.
+
+  Its value is entirely in what it rejects, and every rejection is a mistake a model
+  could make while emitting perfectly well-formed JSON: a target that is not in the
+  profile, a constant target, `binary_classification` on a column with three classes,
+  a continuous column as a classification target, a non-date prediction cutoff. Each
+  of those would otherwise produce a plausible-looking run and a worthless result —
+  catching them before any compute is spent is the cheapest possible version of the
+  whole value proposition.
+
+  One detail worth keeping: the "target not found" message deliberately does **not**
+  list the available columns. That string can reach an LLM retry prompt in week 6, and
+  echoing a dataset's schema into a prompt is a prompt-injection surface created by an
+  error message.
+
+- [X] **Date inference** (`src/app/ml/columns.py`) — and a profiler bump to **1.1.0**.
+
+  CSV has no types, so `pd.read_csv` returns `churn_date` as `object` and profiler
+  1.0.0 labelled every date "categorical". Temporal leakage is *defined* by comparing
+  one date against another, so the flagship finding was undetectable while the profile
+  claimed the dataset contained no dates at all.
+
+  Shared between the profiler and the detectors, so the two can never disagree about
+  which columns are dates. Numeric columns are excluded explicitly: pandas will read an
+  integer as nanoseconds since the epoch, which would turn `tenure_months` into a set
+  of 1970 timestamps and make it a candidate prediction cutoff.
+
+  This is exactly what `profiler_version` exists for — profiles written by 1.0.0 stay
+  valid and re-derivable, and the evaluation harness can tell which version produced
+  which result rather than silently mixing them.
+
+- [X] **Mutual information** (`src/app/ml/association.py`) — implemented, not imported.
+
+  **Why not correlation.** Pearson measures *linear* association between two numeric
+  variables. It is undefined for a categorical feature and near zero for a perfect
+  non-monotonic relationship — and the single most important leakage case, a
+  categorical column restating the target under a different encoding, has no
+  meaningful coefficient at all. A detector built on correlation misses the textbook
+  example. Pinned by a test where the feature determines the target exactly and Pearson
+  is 0.000.
+
+  **Why not sklearn.** `mutual_info_classif` uses a kNN estimator that is
+  **stochastic** — it takes a `random_state` — and a leakage score that changes between
+  runs cannot be stored as evidence or compared across detector versions, which is the
+  entire point of `detector_version` on a finding. sklearn arrives in week 9, where
+  models genuinely need it.
+
+  **The noise floor is the part that matters.** Mutual information estimated from
+  finite samples is biased *upward*: two genuinely independent columns still score
+  above zero, because random fluctuation in a contingency table looks like structure.
+  So "is this score big" is not answerable by a constant — it depends on bin count and
+  row count. `_estimator_bias` computes that floor analytically (the first-order
+  Miller-Madow term, `(Bx-1)(By-1)/2n`), which turns "0.067 feels significant" into
+  "0.067 is fifteen times the floor". That is the difference between a tuned magic
+  number and a threshold that can be defended.
+
+- [X] **Four detectors, in a registry** (`src/app/ml/leakage.py`)
+
+  Each is a class with one method and `run_detectors` iterates a list, so adding a
+  detector never means editing the runner — the same Open/Closed shape week 11's
+  Skeptic check registry will use, kept deliberately consistent.
+
+  | code | method | confidence |
+  | --- | --- | --- |
+  | `LEAKAGE_TEMPORAL` | dates after the prediction cutoff, per row | **1.0 — deterministic** |
+  | `LEAKAGE_TARGET_DUPLICATE` | MI ≥ 0.70 with the target | capped at 0.99 |
+  | `LEAKAGE_IDENTIFIER` | identifier column scoring above 3× its noise floor | capped at 0.85 |
+  | `LEAKAGE_HIGH_ASSOCIATION` | MI in [0.30, 0.70) — advisory | capped at 0.60 |
+
+  CONTEXT.md §27 requires the system to say "potential leakage, confidence 0.82" rather
+  than "definitely leakage" *unless deterministic evidence exists*. That is encoded
+  rather than left to prose: comparing two dates either finds rows from the future or
+  does not, so the temporal detector alone reports 1.0. Every statistical detector caps
+  below it, because a feature genuinely can be legitimately very predictive.
+
+  **Detector order is significant**, and asserted by a test. Each detector sees the
+  findings of those before it, so the advisory catch-all can stand down on a column a
+  sharper detector already explained — otherwise a leaky date is reported twice, once
+  as temporal leakage and once as "suspiciously predictive", which is true and useless.
+
+  A detector that raises is deliberately **not** caught. A swallowed exception would
+  surface as "no leakage found" — a clean bill of health produced by a crash, which is
+  the single most dangerous wrong answer this system can give.
+
+- [X] **The labelled suite** (`scripts/generate_leakage_suite.py`) — 12 datasets,
+  **6 leaky and 6 clean**.
+
+  The clean half is the part people skip, and it is what makes precision mean anything:
+  a suite of only leaky datasets measures recall alone, and a detector answering
+  "leakage" for every input would score 100%. The negatives include the genuinely hard
+  cases — a strong *legitimate* feature, multiple date columns all legitimately before
+  the cutoff, a unique-per-row text column, and a dataset with duplicate rows (a week-4
+  structural finding, not leakage).
+
+- [X] **Scoring and the CI gate** (`src/app/ml/evaluation.py`,
+  `tests/unit/test_leakage_evaluation.py`)
+
+  Scored **per code**, never blended: a single number would let the strong temporal
+  detector hide a broken identifier detector. `score()` takes sets of `(code, column)`
+  pairs and touches no pandas, so the arithmetic is unit-tested with literals — if the
+  scorer were only exercised through the full pipeline, a bug in it would look exactly
+  like a bug in a detector.
+
+  Measured baseline, profiler 1.1.0 / detectors 1.0.0:
+
+  ```
+  code                          precision  recall     f1
+  LEAKAGE_TEMPORAL                  1.000   1.000  1.000
+  LEAKAGE_TARGET_DUPLICATE          1.000   1.000  1.000
+  LEAKAGE_IDENTIFIER                1.000   1.000  1.000
+  LEAKAGE_HIGH_ASSOCIATION          0.500   1.000  0.667
+  ALL                               0.857   1.000  0.923
+  ```
+
+  **No planted leakage is missed** — recall 1.000 everywhere, asserted as its own test
+  because the costs are asymmetric: a false negative is leakage that ships, a false
+  positive is crying wolf. One further invariant is gated: a clean dataset may attract
+  an `info` finding but never a `critical` one. Users learn which severities to
+  believe, and a critical on a dataset with nothing wrong is what teaches them to
+  believe none of them.
+
+  ```
+  uv run python scripts/evaluate_leakage_detectors.py
+  ```
+
+- [X] **Findings deletion scoped by detector family** — a data-loss bug caught by
+  reasoning about the second writer.
+
+  Week 4's `delete_findings(version_id)` cleared *every* finding for a version before
+  writing. That was correct while profiling was the only writer. The moment leakage
+  detection became a second writer against the same table, an unscoped delete would
+  mean "run leakage detection" silently destroys the profiler's structural findings —
+  and **no test of the leakage findings themselves would ever notice**. The port now
+  takes `detector=`, and `test_a_leakage_run_does_not_destroy_the_profilers_findings`
+  counts the structural rows before and after.
+
+- [X] **No new API surface.** Leakage findings land in `dataset_findings` beside the
+  structural ones with a different `detector`, so week 4's
+  `GET /api/v1/dataset-versions/{id}/findings` already serves them. Adding a detector
+  family adds rows, not endpoints.
+
+- [X] **Tests** — 47 new unit, 8 integration.
+
+  ```
+  uv run pytest -q -m "not integration and not acceptance"   # 182 passed
+  uv run pytest -q -m integration                            # 60 passed
+  uv run pytest -q -m acceptance                             # 1 failed — still red on purpose
+  uv run lint-imports                                        # 5 kept, 0 broken
+  ```
+
+**Two real problems the first measurement exposed** — the suite paying for itself
+immediately, exactly as `00 scope and plan.md` §3.4 predicted:
+
+1. **Thresholds picked by taste were wrong in both directions.** The first run scored
+   overall precision 0.750 and recall **0.500**. `LEAKAGE_TARGET_DUPLICATE` at 0.90
+   missed a re-encoding carrying 3% label noise (it scores 0.78) — and real re-encodings
+   are noisy, so the threshold was tuned for a case that barely occurs. Meanwhile
+   `LEAKAGE_IDENTIFIER` at a flat 0.15 missed a genuine identifier leak scoring 0.067,
+   because a cohort effect spread over quantile bins simply does not produce a large
+   absolute MI. Replacing the flat identifier threshold with the noise-floor comparison
+   is what fixed it, and it is a better answer than a smaller constant would have been:
+   the right bar genuinely depends on dataset size.
+
+2. **A column was being reported twice.** The one false positive in the first run was
+   the advisory detector firing on a date column the temporal detector had already
+   explained. Fixed by threading each detector's findings into the next detector's
+   context — which made detector *ordering* load-bearing, so a test now asserts it.
+
+**An honest limit, kept rather than tuned away.** `LEAKAGE_HIGH_ASSOCIATION` measures
+precision 0.500 and it is not going higher with this method: the leaky feature in
+`high_association_feature` scores MI 0.36 while the honest one in
+`clean_strong_legitimate_feature` scores 0.50. **Mutual information alone cannot
+separate those two**, and no threshold catches the first without flagging the second.
+The temptation was to weaken the clean case until the number looked good. Instead the
+detector's *claim* was lowered — `info` severity, confidence capped at 0.6, an
+`advisory` flag in its detail — and the measured 0.500 is printed in the report rather
+than buried in a blended score. The three sharp detectors carry the weight at 1.000 /
+1.000. A detector whose precision you can state is worth more than one whose precision
+you have arranged not to know.
+
+**Deliberately not built:** duplicate leakage (train/test overlap). CONTEXT.md §27
+names it, but it needs a train/test split, and splitting is the week-9 executor's job.
+Exact duplicate *rows* are already a week-4 structural finding. Building a fake version
+now — comparing a dataset against itself — would be a check that cannot fail.
+
+---
+
+## Week 6 onward
+
+Not started. Next: plan domain (versions, immutability, approval), the declarative
+`PlanSpec` schema, and the Planner agent with validated structured output (OOP:
+strategy/factory). `ProblemSpec` and its validation already exist, so
+`understand_problem` is the model call plus a retry policy rather than a new contract.

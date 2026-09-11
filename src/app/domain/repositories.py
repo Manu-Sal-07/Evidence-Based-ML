@@ -113,13 +113,20 @@ class ProfileRepository(Protocol):
 
     def list_findings(self, dataset_version_id: UUID) -> list[DatasetFinding]: ...
 
-    def delete_findings(self, dataset_version_id: UUID) -> None:
-        """Clear a version's findings so a re-profile replaces rather than appends.
+    def delete_findings(self, dataset_version_id: UUID, *, detector: str) -> None:
+        """Clear one detector family's findings so a re-run replaces them.
 
         Needed because `dataset_findings` has no natural unique key to upsert
         on — a version can legitimately hold two findings with the same code
         for different columns. Delete-then-insert inside the same transaction
-        as the profile write keeps the two consistent.
+        as the write keeps the two consistent.
+
+        **Scoped to one detector, deliberately.** A version accumulates
+        findings from several sources: the structural profiler on upload, the
+        leakage detectors once a target is known, and more later. An unscoped
+        delete would mean re-running leakage detection silently destroys the
+        profiler's output — data loss that no test of the leakage findings
+        themselves would catch.
         """
         ...
 

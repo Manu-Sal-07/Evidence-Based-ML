@@ -384,9 +384,10 @@ class SqlAlchemyProfileRepository:
             for row in rows
         ]
 
-    def delete_findings(self, dataset_version_id: UUID) -> None:
+    def delete_findings(self, dataset_version_id: UUID, *, detector: str) -> None:
         self._session.execute(
             delete(DatasetFindingRow).where(
-                DatasetFindingRow.dataset_version_id == dataset_version_id
+                DatasetFindingRow.dataset_version_id == dataset_version_id,
+                DatasetFindingRow.detector == detector,
             )
         )

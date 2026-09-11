@@ -42,12 +42,22 @@ import numpy as np
 import pandas as pd
 
 from app.domain.errors import InvalidInputError
+from app.ml.columns import as_datetime
 
 # Bumped whenever a change alters the *output* for unchanged input. Stored on
 # every profile row so a number computed today can be re-derived later with
 # the rules that were actually in force — and so week 5's evaluation harness
 # can compare detector behaviour across versions on the same labelled suite.
-PROFILER_VERSION = "1.0.0"
+# 1.1.0 — week 5 added date-column inference (`ml/columns.py`). CSV has no
+# types, so `pd.read_csv` returns a date column as `object` and 1.0.0 labelled
+# every date "categorical". Temporal leakage is defined by comparing one date
+# against another, so the flagship finding was undetectable while the profile
+# claimed there were no dates in the dataset.
+#
+# This bump is exactly what the field is for: profiles written by 1.0.0 stay
+# valid and re-derivable, and week 5's evaluation harness can tell which
+# detector version produced which result rather than silently mixing them.
+PROFILER_VERSION = "1.1.0"
 
 Severity = Literal["info", "warning", "critical"]
 
@@ -320,10 +330,15 @@ def _profile_column(
     non_null = series.dropna()
     distinct = int(non_null.nunique())
 
+    # Parsed once and reused: `_semantic_type` and the temporal statistics
+    # below both need the answer, and parsing twice is both wasteful and a
+    # chance for the two to disagree about whether this is a date column.
+    parsed_dates = as_datetime(series)
+
     column: dict[str, Any] = {
         "name": str(series.name),
         "dtype": str(series.dtype),
-        "semantic_type": _semantic_type(series),
+        "semantic_type": _semantic_type(series, parsed_dates=parsed_dates),
         "missing_count": missing,
         "missing_rate": _rate(missing, total),
         "distinct_count": distinct,
@@ -343,8 +358,8 @@ def _profile_column(
 
     if pd.api.types.is_numeric_dtype(series) and not pd.api.types.is_bool_dtype(series):
         column["numeric"] = _numeric_stats(non_null)
-    elif pd.api.types.is_datetime64_any_dtype(series):
-        column["temporal"] = _temporal_stats(non_null)
+    elif parsed_dates is not None:
+        column["temporal"] = _temporal_stats(parsed_dates.dropna())
     else:
         column["top_values"] = _top_values(non_null, limits=limits)
         mixed = _mixed_python_types(non_null)
@@ -354,13 +369,18 @@ def _profile_column(
     return column
 
 
-def _semantic_type(series: pd.Series[Any]) -> str:
+def _semantic_type(series: pd.Series[Any], *, parsed_dates: pd.Series[Any] | None) -> str:
     """A coarse type label the rest of the system reasons about.
 
     Kept separate from the raw pandas dtype because downstream code should
     not have to know that pandas calls a string column `object` — and because
-    `object` alone does not distinguish a genuine text column from one pandas
-    failed to type.
+    `object` alone does not distinguish a genuine text column from a date
+    column that `read_csv` had no way to type.
+
+    Numeric checks come first, deliberately. A column of integers can be
+    read as nanoseconds since the epoch, and letting the date branch see it
+    would turn `tenure_months` into a set of 1970 timestamps and make it a
+    candidate prediction cutoff.
     """
     if pd.api.types.is_bool_dtype(series):
         return "boolean"
@@ -368,7 +388,7 @@ def _semantic_type(series: pd.Series[Any]) -> str:
         return "integer"
     if pd.api.types.is_float_dtype(series):
         return "float"
-    if pd.api.types.is_datetime64_any_dtype(series):
+    if parsed_dates is not None:
         return "datetime"
     return "categorical"
 

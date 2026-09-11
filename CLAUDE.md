@@ -254,9 +254,20 @@ underlying row is immutable. Decided this week: **parse untrusted CSVs
 in-process behind hard caps, isolate in week 9** — residual risk recorded as
 `threat-model.md` §90.1.
 
-**Next:** week 5 — leakage detection plus the synthetic evaluation suite with a
-real precision/recall report. `LEAKAGE_TEMPORAL` (`data-model.md` §3.2) is the
-first code; the week-0 generator already plants it.
+**Phase 5 (week 5) — complete.** Four leakage detectors behind a registry
+(`ml/leakage.py`), deterministic mutual information with an analytic noise
+floor (`ml/association.py`), date-column inference (`ml/columns.py`, profiler
+bumped to 1.1.0), `ProblemSpec` plus its deterministic validation
+(`domain/problem_spec.py`), a 12-dataset labelled suite that is half clean on
+purpose, and a CI gate on measured precision/recall. Measured: recall 1.000 on
+every detector, overall precision 0.857. Decided this week: **build
+`ProblemSpec` before the LLM that fills it**, and **gate CI at
+measured-minus-margin** rather than on aspirational targets.
+
+**Next:** week 6 — plan domain (versions, immutability, approval), the
+declarative `PlanSpec` schema, and the Planner agent with validated structured
+output. `ProblemSpec` already exists and is tested, so `understand_problem` is
+a model call plus a retry policy rather than a new contract.
 
 Plan and weekly breakdown: `00 scope and plan.md` (repo root).
 
