@@ -247,7 +247,7 @@ planted temporal leakage, golden-path acceptance test (red on purpose until V1 i
 
 ---
 
-## Week 1 — FastAPI app, config, logging, Postgres, error model, health
+## Week 1 — FastAPI app, config, logging, Postgres, error model, health — COMPLETE
 
 Target (`00 scope and plan.md` row 1): FastAPI app, config, structured logging,
 Postgres + Alembic, error model, health/readiness, test infra.
@@ -473,7 +473,7 @@ sooner if the link is being shared.
 
 ---
 
-## Week 2 — Auth, resource authorization, security tests
+## Week 2 — Auth, resource authorization, security tests — COMPLETE
 
 Target (`00 scope and plan.md` row 2): auth, RBAC, resource authorization, security
 tests (IDOR, expired/forged JWT). CS-core theme: security, hashing.
@@ -595,7 +595,7 @@ with the first endpoint that needs it.
 
 ---
 
-## Week 3 — Datasets, upload validation, MinIO, checksums, rate limiting
+## Week 3 — Datasets, upload validation, MinIO, checksums, rate limiting — COMPLETE
 
 Target (`00 scope and plan.md` row 3): projects, datasets, upload validation, MinIO,
 versions + checksums, rate limiting. CS-core theme: DBMS transactions; CN: TLS, uploads.
@@ -753,7 +753,194 @@ week-2 learning loop, which keeps `app.infrastructure.storage` fully type-checke
 
 ---
 
-## Week 4 onward
+**Week-3 sign-off audit** — re-verified rather than assumed, since a checked box is
+not evidence. Every plan row-3 deliverable exists and is exercised: projects, datasets,
+upload validation, MinIO, versions, checksums, rate limiting.
 
-Not started. Next: deterministic profiling + findings model + caching
-(DBMS: indexes, `EXPLAIN ANALYZE`).
+```
+uv run pytest -q -m "not integration and not acceptance"   # 86 passed
+uv run pytest -q -m integration                            # 41 passed
+uv run lint-imports                                        # 4 kept, 0 broken
+uv run ruff check . ; uv run mypy src/app                  # clean, 45 files
+```
+
+**One real finding, carried into week 4:** `S3ObjectStore.get_bytes()` has **zero
+callers and no test** — the same dead-code smell that got `create_session_factory`
+deleted in week 1, missed here because the week-3 checklist only asked whether the
+upload path worked. Worse than merely unused: it reads a whole object into memory with
+`Body.read()`, directly contradicting the rule stated at the top of its own module
+("never hold the whole object in memory"). If profiling had adopted it, a 100 MB
+dataset would have become a 100 MB allocation per concurrent job. Week 4 needs to read
+objects back, so it replaces `get_bytes` with a streaming `download_to_file()` rather
+than giving a bad method its first caller.
+
+---
+
+## Week 4 — Deterministic profiling, findings model, caching — COMPLETE
+
+Target (`00 scope and plan.md` row 4): deterministic profiling + findings model +
+caching. CS-core theme: DBMS indexes, `EXPLAIN ANALYZE`.
+
+**Two decisions taken (Sri, this session):**
+
+1. **Parse untrusted CSVs in-process with hard caps; isolate in week 9.**
+   `threat-model.md` §90 puts structural parsing inside the sandbox, which does not
+   exist yet. The alternatives were to block week 4 entirely (weeks 5-8 all need real
+   profiles to build against, so this reorders the plan) or to pull the sandbox
+   forward (building the hardest thing first, with no executor to test it against).
+   Caps now, with the residual risk written into the threat model as §90.1 rather than
+   left implicit — an undocumented gap is indistinguishable from an oversight.
+2. **Profile + structural findings only; every leakage code waits for week 5.**
+   Week 4 emits findings that need no target column. This keeps `hld.md` §4.2's
+   target-agnostic rule structural rather than a comment, and gives week 5 a clean
+   boundary to build leakage detection against.
+
+- [X] **The profiler** (`src/app/ml/profiling.py`) — pure, deterministic, no LLM.
+
+  Three properties it is built around. **Target-agnostic**, enforced structurally:
+  nothing in the module accepts a target parameter, and
+  `test_profiling_takes_no_target_column_argument` fails the moment someone adds one.
+  **Reproducible**, because a profile that changes between runs over identical bytes
+  is not evidence — floats are rounded to a fixed precision so platform FP noise
+  cannot alter a stored value, and every collection is sorted by an explicit total
+  order (`value_counts` defines no order among ties, so two runs could otherwise
+  disagree). **Bounded**, via `ParseLimits`.
+
+  `NaN`/`Infinity` are normalised at the point they are produced: they are legal
+  float64 and illegal JSON, so an all-null numeric column would otherwise turn into a
+  failed job at the JSONB insert rather than a profile saying "all null".
+
+- [X] **Migration 0004** — `dataset_profiles`, `dataset_findings`.
+
+  `UNIQUE (dataset_version_id)` on profiles is the load-bearing constraint. It makes
+  the week-8 job handler safely retryable — an at-least-once queue *will* deliver the
+  same job twice — and it is what makes caching free (below). `severity` is TEXT +
+  CHECK; `confidence` is `NUMERIC(3,2)` rather than a float, because 0.9 is not
+  representable in binary floating point and a confidence is compared against
+  thresholds and shown to a human.
+
+  `dataset_findings_version_idx` is composite `(dataset_version_id, severity)` in that
+  order: the panel filters by version and orders by severity, so leading with the
+  equality column and following with the ordering column lets Postgres satisfy both
+  from one index. The repository orders with an explicit `CASE`, not `ORDER BY
+  severity` — alphabetically `critical` < `info` < `warning` puts info above warning,
+  which is wrong and would be a silent bug.
+
+- [X] **Profiling service** (`application/profiling.py`) — the week-8 job handler
+  body, written a month early.
+
+  Download → parse → **one transaction** writing the profile, the findings and the
+  shape columns. Week 8's worker calls it unchanged and adds `UPDATE jobs SET
+  status='COMPLETED'` to the transaction that is already there, which is the whole
+  reason `hld.md` §4.2 keeps the queue in Postgres. Not scaffolding: it has two real
+  callers today (`scripts/profile_dataset_version.py` and the integration tests).
+
+  **No HTTP endpoint triggers it, and no dependency exists that could** — §6 forbids
+  expensive work in a request, and the API exposes reads only.
+
+- [X] **Caching** (`infrastructure/redis/profile_cache.py`) — and the point is what
+  it does not contain.
+
+  A dataset version is immutable and has at most one profile, which is never updated.
+  So a cached entry **cannot go stale — there is no write path that could make it
+  wrong, and therefore no invalidation logic to get wrong.** That is the data model
+  doing the work upstream rather than TTLs and busting logic defending downstream. The
+  TTL is a memory bound, not a correctness mechanism. Every failure degrades to a
+  Postgres read, which is the opposite of the rate limiter's fail-closed choice — a
+  cache that fails closed is an outage with extra steps.
+
+  Findings are deliberately **not** cached: week 5's detectors add to them, so that
+  list genuinely can change, and the honest answer is not to cache it rather than to
+  cache it and hope.
+
+- [X] **Streaming download** — `get_bytes()` deleted, `download_to_file()` added.
+
+  The week-3 audit finding above. Profiling needs to read objects back, so the fix was
+  to give the path a correct implementation rather than give a bad method its first
+  caller.
+
+- [X] **Fifth import-linter contract: `ml/` stays pure.**
+
+  No `app.infrastructure`, `app.api`, `app.application`, fastapi, sqlalchemy, boto3 or
+  redis. CLAUDE.md §6 calls `ml/` "pure, testable"; that is only true if enforced, and
+  week 5's evaluation harness depends on it — running detectors over a labelled suite
+  thousands of times is not viable if a detector can reach a database. Verified it
+  catches violations, not just that it runs: planted `import sqlalchemy` under
+  `src/app/ml/`, watched it fail naming the file and line, removed it, confirmed green.
+
+- [X] **pandas/numpy promoted from `dev` to real dependencies** — the promotion week 1
+  predicted, arriving on schedule. It required deleting a line from the
+  "must not import dev-only packages" contract, which is exactly the visible diff that
+  contract exists to force. Added `pandas-stubs` (dev) rather than a mypy
+  `ignore_missing_imports` override: week 2's rule was "scope the override to the
+  library, never to our module", and real stubs beat both by type-checking the pandas
+  calls instead of silencing them.
+
+- [X] **Tests** — 28 unit, 6 security, 11 integration.
+
+  ```
+  uv run pytest -q -m "not integration and not acceptance"   # 119 passed
+  uv run pytest -q -m integration                            # 52 passed
+  uv run lint-imports                                        # 5 kept, 0 broken
+  ```
+
+**Two real bugs, both found by running things rather than reading them:**
+
+1. **The cap check was itself the DoS.** `_check_column_count` originally used
+   `pd.read_csv(path, nrows=0)` — "just read the header". On a 200,000-column header
+   **that call did not return within 60 seconds**, because pandas still constructs an
+   Index and a block manager per column. A check written to prevent a shape-based
+   denial of service was performing one. Replaced with a byte-level scan of the header
+   line (count separators, no parser involved) that rejects the same file in under a
+   millisecond. `test_pathological_csv_rejected` now asserts the **elapsed time**, so
+   the parser-based version cannot come back silently — the same pattern as week 1's
+   `/readyz` regression guard.
+
+2. **One planted defect was masking another.** The answer-key test against the week-0
+   synthetic dataset failed: `customer_id` was not flagged as an identifier. Cause —
+   the generator plants both a unique `customer_id` *and* ~4% exact duplicate rows,
+   and the duplicates drag its distinct rate to 0.96, under the 0.99 threshold. A
+   textbook identifier went undetected on a dataset built to contain one.
+
+   Lowering the threshold would have been the wrong fix: it buys this one dataset at
+   the cost of flagging genuine continuous measurements everywhere else. Duplicate
+   rows are already their own finding, so the right change was the **denominator** —
+   identifier detection now measures against deduplicated rows, exposed as a separate
+   `identifier_rate` alongside `distinct_rate` because the two answer different
+   questions. `test_duplicate_rows_do_not_mask_an_identifier_column` pins it.
+
+   Worth noting *how* this was caught: not by review, and not by a test asserting the
+   profiler "works", but by running it against a dataset whose defects were known in
+   advance. That is the entire argument for week 5's evaluation suite, demonstrated a
+   week early and at the profiler's expense.
+
+**Verified end to end** against the running stack with the real 329 KB synthetic churn
+dataset: upload → profile → HTTP read. 5,200 rows × 10 columns profiled in ~1.5 s;
+three findings (`HIGH_MISSING_RATE critical` on `churn_date`, `DUPLICATE_ROWS`,
+`SUSPECTED_IDENTIFIER` on `customer_id` at confidence exactly 0.9 — the NUMERIC
+round-trip is correct); a second run returned `was_cached: true`; the Redis key
+`profile:v1:<id>` was present; and a second user reading the **warm** cache still got
+404, which is the IDOR that would only ever appear under load.
+
+**Not measured, and not claimed:** the cache is not demonstrably faster yet. Cold read
+0.234 s, warm read 0.210 s on a local stack — inside the noise. The reason is
+structural and worth stating: authorization still costs three indexed reads
+(version → dataset → project) that run *before* the cache is consulted and cannot be
+skipped, so the cache removes one read out of four. It will matter for large profiles
+where the saving is deserialisation rather than a row fetch, and week 12's benchmark is
+where that gets measured. Calling it a performance win today would be exactly the
+unmeasured claim §4.5 forbids.
+
+**Known gap, deliberate:** nothing enqueues profiling automatically. The upload still
+returns `status: "STORED"` rather than `PROFILING`, and a profile appears only when the
+script or a test runs. That is week 8's queue, and `hld.md` §4.1 specifies the enqueue
+as part of the upload transaction — an outbox for free.
+
+---
+
+## Week 5 onward
+
+Not started. Next: leakage detection + the synthetic evaluation suite with a real
+precision/recall report (statistics, evaluation). The profiler's structural findings
+are the input; the first leakage code to implement is `LEAKAGE_TEMPORAL`, which
+`data-model.md` §3.2 names and the week-0 generator already plants.

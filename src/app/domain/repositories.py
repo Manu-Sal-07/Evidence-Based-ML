@@ -10,11 +10,14 @@ speculative methods is an interface nobody has validated.
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import IO, Protocol
 from uuid import UUID
 
 from app.domain.entities import (
     Dataset,
+    DatasetFinding,
+    DatasetProfile,
     DatasetVersion,
     Project,
     RefreshToken,
@@ -83,8 +86,53 @@ class DatasetRepository(Protocol):
 
     def list_for_project(self, project_id: UUID) -> list[Dataset]: ...
 
+    def get_version(self, dataset_version_id: UUID) -> DatasetVersion | None: ...
+
+    def list_versions(self, dataset_id: UUID) -> list[DatasetVersion]: ...
+
+    def set_version_shape(
+        self, dataset_version_id: UUID, *, row_count: int, column_count: int
+    ) -> None:
+        """Fill the shape columns profiling discovered.
+
+        The only mutation ever applied to a `dataset_versions` row. It does
+        not break immutability in the sense that matters: the bytes, the
+        checksum and the storage URI are what "immutable" protects, and this
+        writes neither. `row_count`/`column_count` were created NULL in
+        migration 0003 precisely because week 3 refused to parse the file.
+        """
+        ...
+
+
+class ProfileRepository(Protocol):
+    def add_profile(self, profile: DatasetProfile) -> None: ...
+
+    def get_profile(self, dataset_version_id: UUID) -> DatasetProfile | None: ...
+
+    def add_findings(self, findings: list[DatasetFinding]) -> None: ...
+
+    def list_findings(self, dataset_version_id: UUID) -> list[DatasetFinding]: ...
+
+    def delete_findings(self, dataset_version_id: UUID) -> None:
+        """Clear a version's findings so a re-profile replaces rather than appends.
+
+        Needed because `dataset_findings` has no natural unique key to upsert
+        on — a version can legitimately hold two findings with the same code
+        for different columns. Delete-then-insert inside the same transaction
+        as the profile write keeps the two consistent.
+        """
+        ...
+
 
 class ObjectStore(Protocol):
-    """Streams bytes into object storage, hashing and counting as it goes."""
+    """Streams bytes into and out of object storage.
+
+    Both directions stream. There is deliberately no `get_bytes()` returning
+    the whole object: a 100 MB dataset read into a `bytes` is a 100 MB
+    allocation per concurrent job, which is the same memory-exhaustion
+    problem the upload path was carefully written to avoid.
+    """
 
     def put_stream(self, *, key: str, stream: IO[bytes], max_bytes: int) -> StoredObject: ...
+
+    def download_to_file(self, *, key: str, destination: Path) -> None: ...

@@ -234,9 +234,29 @@ typed error model mapped to HTTP at the edge, `/healthz` + `/readyz`, Alembic
 migration 0001, and testcontainers-backed integration tests. Decided this week:
 **sync SQLAlchemy everywhere** (not async, not hybrid) — see `PROGRESS.md`.
 
-**Next:** week 2 — auth, RBAC, resource authorization, security tests (IDOR,
-expired/forged JWT). ADR-008 fixes the mechanism; the route-level contract is
-still open (`hld.md` §9).
+**Phase 2 (week 2) — complete.** argon2id passwords, HS256 access tokens, opaque
+refresh tokens with rotation and reuse detection, migration 0002, a minimal
+`projects` resource, and `tests/security/` as a first-class package. Decided
+this week: **identity is loaded from the database on every request**, not read
+from JWT claims, so revocation is immediate.
+
+**Phase 3 (week 3) — complete.** Dataset upload with first-chunk content
+validation, streaming single-pass upload to MinIO with hashing and size capping,
+migration 0003, content-addressed immutable `dataset_versions`, append-only
+versioning, and atomic Redis rate limiting via a Lua script.
+
+**Phase 4 (week 4) — complete.** Deterministic, target-agnostic dataset
+profiling (`ml/profiling.py`), the `Finding` model and migration 0004
+(`dataset_profiles` UNIQUE per version, `dataset_findings` with
+`detector_version`), the week-8 job-handler body in `application/profiling.py`,
+and a Redis read-through profile cache that needs no invalidation because the
+underlying row is immutable. Decided this week: **parse untrusted CSVs
+in-process behind hard caps, isolate in week 9** — residual risk recorded as
+`threat-model.md` §90.1.
+
+**Next:** week 5 — leakage detection plus the synthetic evaluation suite with a
+real precision/recall report. `LEAKAGE_TEMPORAL` (`data-model.md` §3.2) is the
+first code; the week-0 generator already plants it.
 
 Plan and weekly breakdown: `00 scope and plan.md` (repo root).
 

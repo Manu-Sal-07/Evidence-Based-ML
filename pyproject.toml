@@ -20,6 +20,13 @@ dependencies = [
     "redis>=5.0,<7.0",
     # Required by FastAPI to parse multipart/form-data uploads.
     "python-multipart>=0.0.9,<1.0",
+    # Promoted from the `dev` group in week 4, exactly as the week-1 note
+    # below predicted: `app/ml/profiling.py` imports them at runtime now, so
+    # they belong in a production install. The promotion is deliberately a
+    # visible diff in three places (here, the `dev` group, and the
+    # import-linter contract) rather than a silently-working import.
+    "pandas>=2.2,<3.0",
+    "numpy>=1.26,<2.1",
 ]
 
 [dependency-groups]
@@ -30,12 +37,12 @@ dev = [
     "pytest-cov>=5.0,<6.0",
     "pre-commit>=3.8,<4.0",
     "import-linter>=2.1,<3.0",
-    # pandas/numpy: only used by scripts/ (synthetic dataset generation) and
-    # tests/ so far — nothing in app/ imports them at runtime yet. Promote to
-    # core `dependencies` once `app/ml` (profiling/leakage/training) actually
-    # does; until then they don't belong in a production install.
-    "pandas>=2.2,<3.0",
-    "numpy>=1.26,<2.1",
+    # Real type stubs, not a mypy `ignore_missing_imports` override. Week 2's
+    # rule was "scope the override to the library, never to our module"; a
+    # published stub package is strictly better than either, because it type
+    # checks our pandas calls instead of merely silencing them. Dev-only by
+    # nature — stubs are never imported at runtime.
+    "pandas-stubs>=2.2,<3.0",
     # httpx backs starlette's TestClient; testcontainers gives integration
     # tests a real, throwaway Postgres instead of a mock or a shared dev DB.
     "httpx>=0.27,<1.0",
@@ -129,6 +136,25 @@ type = "forbidden"
 source_modules = ["app.application"]
 forbidden_modules = ["app.infrastructure", "fastapi"]
 
+# `ml/` is described in CLAUDE.md §6 as "pure, testable". That is only true
+# if it is enforced: a profiler that could reach a database or an HTTP request
+# would stop being unit-testable without infrastructure, which is exactly the
+# property week 5's evaluation harness depends on when it runs detectors over
+# a labelled suite thousands of times.
+[[tool.importlinter.contracts]]
+name = "ml/ stays pure: statistics only, no infrastructure or frameworks"
+type = "forbidden"
+source_modules = ["app.ml"]
+forbidden_modules = [
+    "app.infrastructure",
+    "app.api",
+    "app.application",
+    "fastapi",
+    "sqlalchemy",
+    "boto3",
+    "redis",
+]
+
 # Nothing under app/ may import a package that a production install
 # (`uv sync --no-dev`) does not include. Without this, promoting a package
 # from the dev group to `dependencies` is a step someone has to *remember*,
@@ -140,8 +166,11 @@ name = "app/ must not import dev-only packages"
 type = "forbidden"
 source_modules = ["app"]
 forbidden_modules = [
-    "pandas",
-    "numpy",
+    # pandas/numpy were here until week 4 promoted them to real dependencies
+    # (`app/ml/profiling.py`). Removing them from this list is the visible
+    # diff that promotion is supposed to produce — the contract's whole
+    # purpose is that a dev-group package cannot start being imported at
+    # runtime without someone editing this file on the way past.
     "pytest",
     "testcontainers",
     "httpx",

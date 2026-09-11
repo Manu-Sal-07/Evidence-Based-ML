@@ -14,12 +14,14 @@ from sqlalchemy.orm import Session
 
 from app.application.auth import AuthService, TokenPolicy
 from app.application.datasets import DatasetService
+from app.application.profiling import ProfileReadService
 from app.application.projects import ProjectService
 from app.config import Settings
 from app.domain.entities import User
 from app.domain.errors import AuthenticationError
 from app.infrastructure.db.repositories import (
     SqlAlchemyDatasetRepository,
+    SqlAlchemyProfileRepository,
     SqlAlchemyProjectRepository,
     SqlAlchemyRefreshTokenRepository,
     SqlAlchemyUnitOfWork,
@@ -81,6 +83,22 @@ def get_dataset_service(request: Request, session: SessionDep) -> DatasetService
     )
 
 
+def get_profile_read_service(session: SessionDep) -> ProfileReadService:
+    """Reads only.
+
+    There is deliberately no `get_profiling_service` here. Profiling is
+    minutes of CPU on a 100 MB parse, and CLAUDE.md §6 forbids that inside an
+    HTTP request — so no dependency exists that would let a route start one
+    by accident. The write path is reachable from the worker (week 8) and
+    from `scripts/profile_dataset_version.py`, and from nowhere else.
+    """
+    return ProfileReadService(
+        datasets=SqlAlchemyDatasetRepository(session),
+        projects=SqlAlchemyProjectRepository(session),
+        profiles=SqlAlchemyProfileRepository(session),
+    )
+
+
 def get_project_service(session: SessionDep) -> ProjectService:
     return ProjectService(
         projects=SqlAlchemyProjectRepository(session),
@@ -124,3 +142,4 @@ CurrentUser = Annotated[User, Depends(get_current_user)]
 AuthServiceDep = Annotated[AuthService, Depends(get_auth_service)]
 ProjectServiceDep = Annotated[ProjectService, Depends(get_project_service)]
 DatasetServiceDep = Annotated[DatasetService, Depends(get_dataset_service)]
+ProfileReadServiceDep = Annotated[ProfileReadService, Depends(get_profile_read_service)]

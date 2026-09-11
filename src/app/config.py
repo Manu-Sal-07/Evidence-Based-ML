@@ -94,6 +94,11 @@ class Settings(BaseSettings):
     # attempt expensive for us as well as for an attacker.
     auth_rate_limit_per_minute: int = Field(default=10, gt=0)
     upload_rate_limit_per_minute: int = Field(default=20, gt=0)
+    # A memory bound, not a correctness mechanism. A dataset profile is
+    # computed from immutable bytes and never updated, so a cached entry
+    # cannot go stale — the TTL only stops Redis from accumulating profiles
+    # nobody reads any more. See infrastructure/redis/profile_cache.py.
+    profile_cache_ttl_seconds: int = Field(default=24 * 60 * 60, gt=0)
 
     @field_validator("database_url")
     @classmethod

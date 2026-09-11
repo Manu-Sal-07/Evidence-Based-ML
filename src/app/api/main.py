@@ -15,11 +15,12 @@ from fastapi import FastAPI
 
 from app.api.errors import register_exception_handlers
 from app.api.middleware import CorrelationIdMiddleware
-from app.api.routes import auth, datasets, health, projects
+from app.api.routes import auth, datasets, health, profiles, projects
 from app.config import Settings, get_settings
 from app.domain.errors import ServiceUnavailableError
 from app.infrastructure.db.engine import create_db_engine, create_session_factory
 from app.infrastructure.logging import configure_logging, get_logger
+from app.infrastructure.redis.profile_cache import ProfileCache
 from app.infrastructure.redis.rate_limiter import RateLimiter, create_redis_client
 from app.infrastructure.storage.object_store import S3ObjectStore
 
@@ -57,6 +58,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             _log.warning("api.startup.object_storage_unavailable", bucket=resolved.s3_bucket)
         redis_client = create_redis_client(resolved.redis_url)
         app.state.rate_limiter = RateLimiter(redis_client)
+        # Same client as the rate limiter: both are Redis-as-cache duties
+        # (ADR-004) and a second connection pool to the same server would
+        # be cost with no benefit.
+        app.state.profile_cache = ProfileCache(
+            redis_client, ttl_seconds=resolved.profile_cache_ttl_seconds
+        )
         _log.info(
             "api.startup",
             environment=resolved.environment,
@@ -90,4 +97,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(projects.router)
     app.include_router(datasets.router)
     app.include_router(datasets.versions_router)
+    app.include_router(profiles.router)
     return app

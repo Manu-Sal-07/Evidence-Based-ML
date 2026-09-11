@@ -110,6 +110,12 @@ def clean_tables(migrated_postgres_url: str, minio_endpoint: str, redis_url: str
     redis_client = redis_lib.Redis.from_url(redis_url)
     for key in redis_client.scan_iter("ratelimit:*"):
         redis_client.delete(key)
+    # Cached profiles too. A profile survives a Postgres TRUNCATE if it is
+    # still in Redis, so without this a test asserting "no profile yet" would
+    # pass or fail depending on what ran before it — the same leakage bug
+    # week 3 found with MinIO objects, in a different store.
+    for key in redis_client.scan_iter("profile:*"):
+        redis_client.delete(key)
     redis_client.close()
 
 

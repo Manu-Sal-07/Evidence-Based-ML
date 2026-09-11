@@ -8,16 +8,29 @@ nothing above this layer ever holds a `Session`-attached object.
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from decimal import Decimal
 from typing import cast
 from uuid import UUID
 
-from sqlalchemy import func, select, update
+from sqlalchemy import case, delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.domain.entities import Dataset, DatasetVersion, Project, RefreshToken, Role, User
+from app.domain.entities import (
+    Dataset,
+    DatasetFinding,
+    DatasetProfile,
+    DatasetVersion,
+    Project,
+    RefreshToken,
+    Role,
+    Severity,
+    User,
+)
 from app.domain.errors import ConflictError
 from app.infrastructure.db.models import (
+    DatasetFindingRow,
+    DatasetProfileRow,
     DatasetRow,
     DatasetVersionRow,
     ProjectRow,
@@ -246,3 +259,134 @@ class SqlAlchemyDatasetRepository:
             .order_by(DatasetRow.created_at.desc())
         ).all()
         return [_to_dataset(row) for row in rows]
+
+    def get_version(self, dataset_version_id: UUID) -> DatasetVersion | None:
+        row = self._session.get(DatasetVersionRow, dataset_version_id)
+        return _to_dataset_version(row) if row else None
+
+    def list_versions(self, dataset_id: UUID) -> list[DatasetVersion]:
+        rows = self._session.scalars(
+            select(DatasetVersionRow)
+            .where(DatasetVersionRow.dataset_id == dataset_id)
+            .order_by(DatasetVersionRow.version.desc())
+        ).all()
+        return [_to_dataset_version(row) for row in rows]
+
+    def set_version_shape(
+        self, dataset_version_id: UUID, *, row_count: int, column_count: int
+    ) -> None:
+        self._session.execute(
+            update(DatasetVersionRow)
+            .where(DatasetVersionRow.id == dataset_version_id)
+            .values(row_count=row_count, column_count=column_count)
+        )
+
+
+def _to_dataset_version(row: DatasetVersionRow) -> DatasetVersion:
+    return DatasetVersion(
+        id=row.id,
+        dataset_id=row.dataset_id,
+        version=row.version,
+        storage_uri=row.storage_uri,
+        checksum_sha256=row.checksum_sha256,
+        size_bytes=row.size_bytes,
+        created_by=row.created_by,
+        created_at=row.created_at,
+    )
+
+
+class SqlAlchemyProfileRepository:
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def add_profile(self, profile: DatasetProfile) -> None:
+        self._session.add(
+            DatasetProfileRow(
+                id=profile.id,
+                dataset_version_id=profile.dataset_version_id,
+                profile=profile.profile,
+                profiler_version=profile.profiler_version,
+                computed_at=profile.computed_at,
+            )
+        )
+
+    def get_profile(self, dataset_version_id: UUID) -> DatasetProfile | None:
+        row = self._session.scalars(
+            select(DatasetProfileRow).where(
+                DatasetProfileRow.dataset_version_id == dataset_version_id
+            )
+        ).first()
+        if row is None:
+            return None
+        return DatasetProfile(
+            id=row.id,
+            dataset_version_id=row.dataset_version_id,
+            profile=row.profile,
+            profiler_version=row.profiler_version,
+            computed_at=row.computed_at,
+        )
+
+    def add_findings(self, findings: list[DatasetFinding]) -> None:
+        self._session.add_all(
+            DatasetFindingRow(
+                id=finding.id,
+                dataset_version_id=finding.dataset_version_id,
+                code=finding.code,
+                severity=finding.severity,
+                column_name=finding.column_name,
+                # float -> Decimal at the boundary, because the column is
+                # NUMERIC(3,2). Going through `str` rather than
+                # `Decimal(float)` avoids inheriting the binary-float
+                # approximation the NUMERIC column exists to escape.
+                confidence=(
+                    None if finding.confidence is None else Decimal(str(finding.confidence))
+                ),
+                detail=finding.detail,
+                detector=finding.detector,
+                detector_version=finding.detector_version,
+                created_at=finding.created_at,
+            )
+            for finding in findings
+        )
+
+    def list_findings(self, dataset_version_id: UUID) -> list[DatasetFinding]:
+        rows = self._session.scalars(
+            select(DatasetFindingRow)
+            .where(DatasetFindingRow.dataset_version_id == dataset_version_id)
+            # Severity first so the panel's "criticals at the top" ordering
+            # comes from the query, not from sorting in Python after the
+            # fact. A CASE expression rather than alphabetical, because
+            # 'critical' < 'info' < 'warning' alphabetically is the wrong
+            # order and would be an easy silent bug.
+            .order_by(
+                case(
+                    {"critical": 0, "warning": 1, "info": 2},
+                    value=DatasetFindingRow.severity,
+                    else_=3,
+                ),
+                DatasetFindingRow.code,
+                DatasetFindingRow.column_name,
+            )
+        ).all()
+        return [
+            DatasetFinding(
+                id=row.id,
+                dataset_version_id=row.dataset_version_id,
+                code=row.code,
+                severity=cast(Severity, row.severity),
+                column_name=row.column_name,
+                confidence=None if row.confidence is None else float(row.confidence),
+                detail=row.detail,
+                detector=row.detector,
+                detector_version=row.detector_version,
+                created_at=row.created_at,
+            )
+            for row in rows
+        ]
+
+    def delete_findings(self, dataset_version_id: UUID) -> None:
+        self._session.execute(
+            delete(DatasetFindingRow).where(
+                DatasetFindingRow.dataset_version_id == dataset_version_id
+            )
+        )

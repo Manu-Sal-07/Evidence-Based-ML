@@ -87,10 +87,56 @@ The IDOR family is the single highest-probability real vulnerability in this sys
 | Threat | Vector | Mitigation | Test |
 |---|---|---|---|
 | DoS | Decompression bomb (`.csv.gz` → 40 GB) | Cap decompressed size during streaming; abort past the limit | `test_zip_bomb_aborted` |
-| DoS | 10M-column CSV, pathological quoting | Column and cell-size caps at parse time; parse inside the sandbox | `test_pathological_csv_rejected` |
+| DoS | 10M-column CSV, pathological quoting | Column, row, cell-size and byte caps enforced **before** the parse (`ml/profiling.py`, `ParseLimits`); parse inside the sandbox — **week 9, not yet built** (see §90.1) | `test_pathological_csv_rejected`, `test_pathological_quoting_does_not_crash_the_profiler`, `test_row_cap_refuses_rather_than_silently_profiling_a_prefix` |
 | RCE | Pickle deserialisation | Never `pickle.load` user-supplied files. Model artifacts we write are read only inside the sandbox | `test_pickle_upload_rejected` |
 | Spoofing | `.csv` that is actually an executable | Sniff magic bytes; validate against the declared type; allow-list extensions | `test_content_type_mismatch_rejected` |
 | Path traversal | `../../etc/passwd` as a filename | Never use the client filename; storage keys are generated from UUIDs | `test_filename_never_used_for_path` |
+
+### §90.1 — Accepted residual risk: CSV parsing is not yet isolated (until week 9)
+
+Week 4 implements the first half of §90's mitigation (caps) and not the
+second (sandbox isolation). Recorded here rather than left implicit, because
+an undocumented gap is indistinguishable from an oversight.
+
+**What is mitigated.** The DoS vector in §90 is a *shape* attack, not a size
+attack: a file well under the 100 MB upload cap can declare millions of
+columns, and pandas allocates per column. `ml/profiling.py` rejects that
+before any parser runs — a byte-level scan of the header line counts
+separators and refuses past `ParseLimits.max_columns`. Row count, total bytes
+and cell size are capped the same way, and a file over the row cap is
+**rejected rather than silently truncated**, because a profile computed over
+a prefix would be stored and cited as evidence describing a dataset nobody
+uploaded.
+
+**Measured, and worth recording.** The first implementation of the column cap
+used `pd.read_csv(path, nrows=0)` — "just read the header". On a
+200,000-column header that call did not return within 60 seconds, because
+pandas still constructs an Index and a block manager per column. The cap
+check was itself the denial of service it existed to prevent. The byte-level
+gate rejects the same file in under a millisecond, and
+`test_pathological_csv_rejected` asserts the elapsed time so the parser-based
+version cannot be reintroduced silently.
+
+**What is not mitigated.** Caps bound what the parser is *asked* to do; they
+cannot bound what a parser bug does with input that passes them. A
+memory-safety or unbounded-allocation defect in pandas or its C parser,
+reached by input inside every cap, would still land in the worker process
+with the worker's privileges and network access. Week 9's sandbox is the
+control that actually addresses this: `--network=none`, a memory limit, a pid
+limit, a read-only rootfs and a non-root user turn that class of bug from a
+compromise into a killed container.
+
+**Why the risk is acceptable in the interim.** The parse runs in the worker,
+not the API process, so a hang or an OOM degrades background work rather than
+request serving; the upload path already rejects non-CSV signatures, NUL
+bytes and anything over 100 MB before an object is ever stored; and the caps
+stay in place after week 9 as defence in depth, where the container's memory
+limit converts a cap breach into a kill instead of a clean error message.
+
+**Closing condition.** This section is deleted when week 9 moves
+`ProfilingService._compute` inside the sandbox.
+
+
 
 ### B5 — LLM boundary (A4, confused deputy)
 

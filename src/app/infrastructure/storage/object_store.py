@@ -14,6 +14,7 @@ counted while reading.
 from __future__ import annotations
 
 import hashlib
+from pathlib import Path
 from typing import IO, TYPE_CHECKING
 
 import boto3
@@ -97,13 +98,39 @@ class S3ObjectStore:
             size_bytes=size,
         )
 
-    def get_bytes(self, *, key: str) -> bytes:
+    def download_to_file(self, *, key: str, destination: Path) -> None:
+        """Stream an object to local disk.
+
+        Replaces a `get_bytes()` that read the whole object with
+        `Body.read()`. That method violated the rule at the top of this
+        module and, had profiling adopted it, would have turned every
+        concurrent profiling job into a 100 MB allocation. `download_fileobj`
+        writes through in parts, so peak memory is one part regardless of
+        object size — the same property `put_stream` has in the other
+        direction.
+
+        Local disk rather than memory because profiling needs to hand pandas
+        a path anyway, and a temp file is trivially bounded by the caller's
+        `TemporaryDirectory`.
+        """
         try:
-            response = self._client.get_object(Bucket=self._bucket, Key=key)
-            body: bytes = response["Body"].read()
-            return body
+            with destination.open("wb") as handle:
+                self._client.download_fileobj(self._bucket, key, handle)
         except (BotoCoreError, ClientError) as exc:
             raise ServiceUnavailableError("object storage is not reachable") from exc
+
+    @staticmethod
+    def key_from_uri(storage_uri: str) -> str:
+        """`s3://bucket/some/key` -> `some/key`.
+
+        The stored URI carries the bucket so an object stays locatable if the
+        configured bucket ever changes; the client call wants the key alone.
+        """
+        without_scheme = storage_uri.removeprefix("s3://")
+        _, _, key = without_scheme.partition("/")
+        if not key:
+            raise InvalidInputError("storage URI has no object key")
+        return key
 
 
 class _HashingLimitedReader:

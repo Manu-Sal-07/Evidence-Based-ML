@@ -11,10 +11,22 @@ behaviour leaking into business logic.
 from __future__ import annotations
 
 from datetime import datetime
+from decimal import Decimal
+from typing import Any
 from uuid import UUID
 
-from sqlalchemy import BigInteger, Boolean, DateTime, ForeignKey, Integer, LargeBinary, Text, func
-from sqlalchemy.dialects.postgresql import INET
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    DateTime,
+    ForeignKey,
+    Integer,
+    LargeBinary,
+    Numeric,
+    Text,
+    func,
+)
+from sqlalchemy.dialects.postgresql import INET, JSONB
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -84,4 +96,38 @@ class DatasetVersionRow(Base):
     row_count: Mapped[int | None] = mapped_column(BigInteger)
     column_count: Mapped[int | None] = mapped_column(Integer)
     created_by: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class DatasetProfileRow(Base):
+    __tablename__ = "dataset_profiles"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    dataset_version_id: Mapped[UUID] = mapped_column(
+        ForeignKey("dataset_versions.id", ondelete="CASCADE")
+    )
+    profile: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    profiler_version: Mapped[str] = mapped_column(Text)
+    computed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+
+
+class DatasetFindingRow(Base):
+    __tablename__ = "dataset_findings"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    dataset_version_id: Mapped[UUID] = mapped_column(
+        ForeignKey("dataset_versions.id", ondelete="CASCADE")
+    )
+    code: Mapped[str] = mapped_column(Text)
+    severity: Mapped[str] = mapped_column(Text)
+    column_name: Mapped[str | None] = mapped_column(Text)
+    # Numeric maps to Decimal, not float — the repository converts at the
+    # boundary so the domain entity keeps a plain float and nothing above
+    # infrastructure has to know the column is NUMERIC.
+    confidence: Mapped[Decimal | None] = mapped_column(Numeric(3, 2))
+    detail: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    detector: Mapped[str] = mapped_column(Text)
+    detector_version: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
