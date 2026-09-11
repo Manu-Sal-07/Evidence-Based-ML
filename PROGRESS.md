@@ -936,6 +936,28 @@ returns `status: "STORED"` rather than `PROFILING`, and a profile appears only w
 script or a test runs. That is week 8's queue, and `hld.md` §4.1 specifies the enqueue
 as part of the upload transaction — an outbox for free.
 
+**Week-4 close-out: the learning loop, and one improvement it produced.**
+`docs/learning/phase-04-profiling.md` records the session's five questions and their
+grading. Two answers were corrected: the `def` / `async def` routing rule was given
+inverted (`def` runs in the threadpool, `async def` runs on the event loop — the
+opposite of the intuitive reading), and the GIL reasoning was backwards. Pandas and
+NumPy **release** the GIL inside their C routines, which is exactly what lets four
+concurrent parses saturate four cores; if they held it, uploads would be slower but the
+box would stay responsive. The limits also bind in a different order than assumed:
+CPU saturates at ~4 concurrent parses, the DB pool (5 + 5) at ~10, and the threadpool
+(~40) only at ~40 — so a fifth user's `/healthz` is CPU-starved, not queued.
+
+Unlike week 3, the loop did **not** expose unbuilt work — but it did produce one real
+improvement, deliberately deferred rather than built: `ProfileReadService._authorize`
+resolves version → dataset → project as three separate round-trips. They are all
+indexed primary-key lookups, so the cost is round-trips rather than query work, and a
+single JOIN filtered by `owner_id` would return the same answer in one. Not done now,
+for the reason §4.5 exists: it has not been measured, and the cache benchmark in week 12
+is where both this and the cache's value get numbers. Recorded in
+`docs/learning/phase-04-profiling.md` §2 so it is not lost, along with the note that
+the *wrong* fix — caching the authorization decision — would reintroduce exactly the
+staleness window week 2 closed by loading identity from the database every request.
+
 ---
 
 ## Week 5 onward
