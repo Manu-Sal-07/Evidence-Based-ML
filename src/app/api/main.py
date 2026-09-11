@@ -43,8 +43,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
         object_store = S3ObjectStore(resolved)
         app.state.object_store = object_store
+        # Only in local dev. In production the bucket is provisioned by IaC
+        # and the application's credentials may legitimately not hold
+        # s3:CreateBucket — an app that tries to create its own bucket at
+        # boot is doing infrastructure's job with the wrong permissions.
         try:
-            object_store.ensure_bucket()
+            if resolved.environment == "local":
+                object_store.ensure_bucket()
         except ServiceUnavailableError:
             # Same rule as Postgres: object storage being down must not stop
             # the process from starting. Uploads will 503 until it returns,
@@ -84,4 +89,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(auth.router)
     app.include_router(projects.router)
     app.include_router(datasets.router)
+    app.include_router(datasets.versions_router)
     return app

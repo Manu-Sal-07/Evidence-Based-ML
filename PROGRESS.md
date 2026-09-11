@@ -719,6 +719,38 @@ flagged it; the fix was consistency, not a suppression.
 override — scoped to `boto3.*`/`botocore.*`, the *libraries*, exactly as argued in the
 week-2 learning loop, which keeps `app.infrastructure.storage` fully type-checked.
 
+- [X] **Week-3 close-out: dataset versioning actually implemented**
+  (prompted by a learning-loop question that turned out to be wrong)
+
+  Grading the week-3 quiz exposed that `next_version_number()` was **never called**:
+  `upload()` hard-coded `version_number = 1` and minted a fresh `dataset_id` every
+  time, so two uploads could never collide. The port method, its implementation and
+  the `(dataset_id, version)` unique index were all unused scaffolding — the exact
+  "unverifiable because unused" problem that got `create_session_factory` deleted in
+  week 1 — and "versions", an explicit week-3 deliverable, was not built.
+
+  Fixed rather than deferred: `POST /api/v1/datasets/{dataset_id}/versions` adds a
+  version to an existing dataset, calls `next_version_number()`, and writes to its own
+  storage key so earlier versions are never overwritten (ADR-007: append-only is what
+  keeps old evidence reproducible).
+
+  The read is deliberately **unlocked**. Two concurrent uploads can compute the same
+  number; the unique index arbitrates and the loser's commit raises `IntegrityError`,
+  which the unit of work maps to a `ConflictError` naming the constraint → 409.
+  Locking the dataset row instead would serialise every upload to it behind the
+  slowest 100 MB transfer.
+
+  Also from that quiz: `ensure_bucket()` is now gated on `environment == "local"`.
+  In production the bucket is IaC's job and the app's credentials may legitimately
+  lack `s3:CreateBucket` — an app creating its own bucket at boot is doing
+  infrastructure's work with permissions it shouldn't hold. The test harness now
+  provisions the bucket itself, which makes the test setup mirror production instead
+  of relying on the app to bootstrap storage.
+
+  ```
+  uv run pytest -q    # 127 passed, 1 failed (the intentional acceptance test)
+  ```
+
 ---
 
 ## Week 4 onward

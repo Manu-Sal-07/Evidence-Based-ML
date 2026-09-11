@@ -174,6 +174,20 @@ def minio_endpoint() -> Iterator[str]:
         # startup banner changes between releases, so a log predicate is a
         # test that breaks on an image bump for no real reason.
         _wait_until_healthy(f"{endpoint}/minio/health/live")
+        # The test harness provisions the bucket, because the application
+        # deliberately only does so in local dev — in ci/production that is
+        # infrastructure's job, and the app's credentials may not even hold
+        # s3:CreateBucket. Creating it here keeps the test faithful to how
+        # production actually gets its bucket.
+        client = boto3.client(
+            "s3",
+            endpoint_url=endpoint,
+            aws_access_key_id="minioadmin",
+            aws_secret_access_key="minioadmin",
+            region_name="us-east-1",
+            config=BotoConfig(signature_version="s3v4", s3={"addressing_style": "path"}),
+        )
+        client.create_bucket(Bucket=S3_BUCKET)
         yield endpoint
 
 

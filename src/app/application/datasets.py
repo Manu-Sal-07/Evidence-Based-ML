@@ -83,7 +83,7 @@ class DatasetService:
         stream.seek(0)
 
         dataset_id = new_id()
-        version_number = 1
+        version_number = 1  # a brand-new dataset always starts at 1
         # The storage key is built entirely from UUIDs we generated — the
         # client's filename never reaches it (§93). A filename of
         # `../../etc/passwd` is therefore just a string in a column.
@@ -121,6 +121,74 @@ class DatasetService:
         self._uow.commit()
 
         return UploadedDataset(dataset=dataset, version=version)
+
+    def upload_version(
+        self,
+        *,
+        dataset_id: UUID,
+        user: User,
+        filename: str | None,
+        stream: IO[bytes],
+    ) -> UploadedDataset:
+        """Add a new version to an existing dataset.
+
+        Versions are immutable and append-only (ADR-007): a new upload never
+        overwrites the previous object, it gets its own key. That is what
+        makes "which exact bytes produced this number" answerable months
+        later.
+        """
+        dataset = self._owned_dataset(dataset_id=dataset_id, user=user)
+
+        validate_extension(filename)
+        head = stream.read(HEAD_BYTES)
+        validate_head(head)
+        stream.seek(0)
+
+        # Deliberately read-then-insert, with no lock. Two concurrent uploads
+        # can both read the same answer here — the unique index on
+        # (dataset_id, version) is what actually arbitrates, and the loser
+        # gets a ConflictError from the commit. Taking a lock instead would
+        # serialise every upload to a dataset for the whole duration of a
+        # 100 MB transfer.
+        version_number = self._datasets.next_version_number(dataset_id)
+        key = f"datasets/{dataset.project_id}/{dataset_id}/{version_number}/raw.csv"
+
+        stored = self._object_store.put_stream(
+            key=key, stream=stream, max_bytes=self._max_upload_bytes
+        )
+
+        version = DatasetVersion(
+            id=new_id(),
+            dataset_id=dataset_id,
+            version=version_number,
+            storage_uri=stored.storage_uri,
+            checksum_sha256=stored.checksum_sha256,
+            size_bytes=stored.size_bytes,
+            created_by=user.id,
+            created_at=self._now(),
+        )
+        self._datasets.add_version(version)
+        self._uow.commit()
+
+        return UploadedDataset(dataset=dataset, version=version)
+
+    def get_owned_dataset(self, *, dataset_id: UUID, user: User) -> Dataset:
+        return self._owned_dataset(dataset_id=dataset_id, user=user)
+
+    def _owned_dataset(self, *, dataset_id: UUID, user: User) -> Dataset:
+        """Resolve a dataset through its project's owner.
+
+        Same shape as every other ownership check: missing and foreign
+        collapse to one outcome, so this never confirms that someone else's
+        dataset exists.
+        """
+        dataset = self._datasets.get(dataset_id)
+        if dataset is None:
+            raise NotFoundError("dataset not found")
+        project = self._projects.get(dataset.project_id)
+        if project is None or project.owner_id != user.id:
+            raise NotFoundError("dataset not found")
+        return dataset
 
     def list_for_project(self, *, project_id: UUID, user: User) -> list[Dataset]:
         project = self._projects.get(project_id)

@@ -42,8 +42,16 @@ class SqlAlchemyUnitOfWork:
             self._session.commit()
         except IntegrityError as exc:
             self._session.rollback()
-            if "users_email_lower_uq" in str(exc.orig):
+            detail = str(exc.orig)
+            if "users_email_lower_uq" in detail:
                 raise ConflictError("email is already registered") from exc
+            if "dataset_versions_dataset_version_uq" in detail:
+                # Two uploads raced for the same version number. The loser
+                # learns it here, from the database, rather than from a
+                # check that would have been stale by the time it ran.
+                raise ConflictError(
+                    "another version was created concurrently; retry the upload"
+                ) from exc
             raise ConflictError("the request conflicts with existing data") from exc
 
     def rollback(self) -> None:

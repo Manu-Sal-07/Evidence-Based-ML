@@ -95,3 +95,35 @@ def list_datasets(
     return [
         DatasetResponse.of(d) for d in service.list_for_project(project_id=project_id, user=user)
     ]
+
+
+# A second router, not nested under /projects: a dataset already knows which
+# project it belongs to, so requiring the caller to repeat it in the path
+# would create a second source of truth that could disagree with the first.
+versions_router = APIRouter(prefix="/api/v1/datasets", tags=["datasets"])
+
+
+@versions_router.post(
+    "/{dataset_id}/versions",
+    status_code=status.HTTP_201_CREATED,
+    response_model=UploadResponse,
+    dependencies=[Depends(rate_limit(bucket="upload", fail_closed=True))],
+)
+def upload_dataset_version(
+    dataset_id: UUID,
+    user: CurrentUser,
+    service: DatasetServiceDep,
+    file: Annotated[UploadFile, File()],
+) -> UploadResponse:
+    result = service.upload_version(
+        dataset_id=dataset_id, user=user, filename=file.filename, stream=file.file
+    )
+    return UploadResponse(
+        dataset=DatasetResponse.of(result.dataset),
+        version=DatasetVersionResponse(
+            version=result.version.version,
+            size_bytes=result.version.size_bytes,
+            checksum_sha256=result.version.checksum_sha256.hex(),
+        ),
+        status="STORED",
+    )
