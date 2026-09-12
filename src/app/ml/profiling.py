@@ -57,7 +57,15 @@ from app.ml.columns import as_datetime
 # This bump is exactly what the field is for: profiles written by 1.0.0 stay
 # valid and re-derivable, and week 5's evaluation harness can tell which
 # detector version produced which result rather than silently mixing them.
-PROFILER_VERSION = "1.1.0"
+# 1.2.0 — week 6 added value counts for low-cardinality *numeric* columns.
+# `hld.md` §4.2 lists "class balance" among what profiling reports, but 1.1.0
+# only emitted `top_values` for non-numeric columns — so a binary target coded
+# as 0/1 integers, which is the most common encoding there is, had no class
+# distribution in its profile at all. Plan validation's "accuracy is not an
+# honest primary metric on an imbalanced target" rule could therefore never
+# fire on the very datasets it exists for. Found by a test of that rule, not
+# by review.
+PROFILER_VERSION = "1.2.0"
 
 Severity = Literal["info", "warning", "critical"]
 
@@ -70,6 +78,12 @@ _FLOAT_PRECISION = 6
 # How many distinct values are kept for a categorical column. A column with a
 # million distinct values must not put a million rows into a JSONB document.
 _TOP_VALUES_KEPT = 20
+
+# A numeric column with no more distinct values than this is a coded category
+# in all but dtype — a 0/1 label, a 1-5 rating, a small class index — so its
+# value counts are reported alongside the numeric statistics. Above it, value
+# counts on a continuous measurement would be noise.
+_NUMERIC_AS_CATEGORICAL_MAX = 20
 
 
 @dataclass(frozen=True)
@@ -358,6 +372,12 @@ def _profile_column(
 
     if pd.api.types.is_numeric_dtype(series) and not pd.api.types.is_bool_dtype(series):
         column["numeric"] = _numeric_stats(non_null)
+        # Class balance for a numerically-coded target. Both keys are present
+        # for such a column, deliberately: it really is numeric *and* really
+        # is a small closed set, and a consumer asking "how balanced is this"
+        # should not have to know which branch produced the answer.
+        if 0 < distinct <= _NUMERIC_AS_CATEGORICAL_MAX:
+            column["top_values"] = _top_values(non_null, limits=limits)
     elif parsed_dates is not None:
         column["temporal"] = _temporal_stats(parsed_dates.dropna())
     else:

@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.application.auth import AuthService, TokenPolicy
 from app.application.datasets import DatasetService
+from app.application.plans import PlanService
 from app.application.profiling import ProfileReadService
 from app.application.projects import ProjectService
 from app.config import Settings
@@ -21,6 +22,8 @@ from app.domain.entities import User
 from app.domain.errors import AuthenticationError
 from app.infrastructure.db.repositories import (
     SqlAlchemyDatasetRepository,
+    SqlAlchemyInvestigationRepository,
+    SqlAlchemyPlanRepository,
     SqlAlchemyProfileRepository,
     SqlAlchemyProjectRepository,
     SqlAlchemyRefreshTokenRepository,
@@ -80,6 +83,25 @@ def get_dataset_service(request: Request, session: SessionDep) -> DatasetService
         object_store=request.app.state.object_store,
         uow=SqlAlchemyUnitOfWork(session),
         max_upload_bytes=settings.max_upload_bytes,
+    )
+
+
+def get_plan_service(session: SessionDep) -> PlanService:
+    """Wired **without** a planner, deliberately.
+
+    `PlanService.generate_plans` calls an LLM twice and validates against a
+    full profile — expensive work, which CLAUDE.md §6 forbids inside a request.
+    Leaving `planner=None` here means no HTTP route can start a planning run
+    even by accident; the attempt raises instead. Week 7's graph and week 8's
+    worker construct the service *with* a planner, because they are allowed to.
+    """
+    return PlanService(
+        investigations=SqlAlchemyInvestigationRepository(session),
+        plans=SqlAlchemyPlanRepository(session),
+        datasets=SqlAlchemyDatasetRepository(session),
+        profiles=SqlAlchemyProfileRepository(session),
+        projects=SqlAlchemyProjectRepository(session),
+        uow=SqlAlchemyUnitOfWork(session),
     )
 
 
@@ -143,3 +165,4 @@ AuthServiceDep = Annotated[AuthService, Depends(get_auth_service)]
 ProjectServiceDep = Annotated[ProjectService, Depends(get_project_service)]
 DatasetServiceDep = Annotated[DatasetService, Depends(get_dataset_service)]
 ProfileReadServiceDep = Annotated[ProfileReadService, Depends(get_profile_read_service)]
+PlanServiceDep = Annotated[PlanService, Depends(get_plan_service)]

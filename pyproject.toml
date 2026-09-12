@@ -123,6 +123,12 @@ source_modules = ["app.domain"]
 forbidden_modules = [
     "app.infrastructure",
     "app.api",
+    # Added in week 6. `domain/plan_spec.py` needs the model allow-list, and
+    # the obvious home for that list looked like `ml/` — which would have made
+    # the innermost layer import an outer one. The allow-list contains no ML at
+    # all (no fitting, no numpy), so it moved to `domain/model_registry.py`
+    # instead, and this line is what stops the tempting version coming back.
+    "app.ml",
     "fastapi",
     "sqlalchemy",
     "alembic",

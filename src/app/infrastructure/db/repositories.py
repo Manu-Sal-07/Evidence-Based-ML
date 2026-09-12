@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from decimal import Decimal
-from typing import cast
+from typing import Any, cast
 from uuid import UUID
 
 from sqlalchemy import case, delete, func, select, update
@@ -21,6 +21,12 @@ from app.domain.entities import (
     DatasetFinding,
     DatasetProfile,
     DatasetVersion,
+    Investigation,
+    InvestigationStatus,
+    Plan,
+    PlanAuthor,
+    PlanVersion,
+    PlanVersionStatus,
     Project,
     RefreshToken,
     Role,
@@ -33,6 +39,9 @@ from app.infrastructure.db.models import (
     DatasetProfileRow,
     DatasetRow,
     DatasetVersionRow,
+    InvestigationRow,
+    PlanRow,
+    PlanVersionRow,
     ProjectRow,
     RefreshTokenRow,
     UserRow,
@@ -390,4 +399,169 @@ class SqlAlchemyProfileRepository:
                 DatasetFindingRow.dataset_version_id == dataset_version_id,
                 DatasetFindingRow.detector == detector,
             )
+        )
+
+
+def _to_investigation(row: InvestigationRow) -> Investigation:
+    return Investigation(
+        id=row.id,
+        project_id=row.project_id,
+        dataset_version_id=row.dataset_version_id,
+        user_request=row.user_request,
+        status=cast(InvestigationStatus, row.status),
+        problem_spec=row.problem_spec,
+        created_by=row.created_by,
+        created_at=row.created_at,
+        revision_count=row.revision_count,
+        thread_id=row.thread_id,
+    )
+
+
+class SqlAlchemyInvestigationRepository:
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def add(self, investigation: Investigation) -> None:
+        self._session.add(
+            InvestigationRow(
+                id=investigation.id,
+                project_id=investigation.project_id,
+                dataset_version_id=investigation.dataset_version_id,
+                user_request=investigation.user_request,
+                problem_spec=investigation.problem_spec,
+                status=investigation.status,
+                revision_count=investigation.revision_count,
+                thread_id=investigation.thread_id,
+                created_by=investigation.created_by,
+                created_at=investigation.created_at,
+            )
+        )
+
+    def get(self, investigation_id: UUID) -> Investigation | None:
+        row = self._session.get(InvestigationRow, investigation_id)
+        return _to_investigation(row) if row else None
+
+    def list_for_project(self, project_id: UUID) -> list[Investigation]:
+        rows = self._session.scalars(
+            select(InvestigationRow)
+            .where(InvestigationRow.project_id == project_id)
+            .order_by(InvestigationRow.created_at.desc())
+        ).all()
+        return [_to_investigation(row) for row in rows]
+
+    def set_problem_spec(self, investigation_id: UUID, spec: dict[str, Any]) -> None:
+        self._session.execute(
+            update(InvestigationRow)
+            .where(InvestigationRow.id == investigation_id)
+            .values(problem_spec=spec)
+        )
+
+    def set_status(self, investigation_id: UUID, status: str) -> None:
+        self._session.execute(
+            update(InvestigationRow)
+            .where(InvestigationRow.id == investigation_id)
+            .values(status=status)
+        )
+
+
+def _to_plan(row: PlanRow) -> Plan:
+    return Plan(id=row.id, investigation_id=row.investigation_id, created_at=row.created_at)
+
+
+def _to_plan_version(row: PlanVersionRow) -> PlanVersion:
+    return PlanVersion(
+        id=row.id,
+        plan_id=row.plan_id,
+        version=row.version,
+        spec=row.spec,
+        status=cast(PlanVersionStatus, row.status),
+        created_by=cast(PlanAuthor, row.created_by),
+        created_at=row.created_at,
+        rationale=row.rationale,
+        approved_by=row.approved_by,
+        approved_at=row.approved_at,
+    )
+
+
+class SqlAlchemyPlanRepository:
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def add_plan(self, plan: Plan) -> None:
+        self._session.add(
+            PlanRow(
+                id=plan.id,
+                investigation_id=plan.investigation_id,
+                created_at=plan.created_at,
+            )
+        )
+
+    def get_plan(self, plan_id: UUID) -> Plan | None:
+        row = self._session.get(PlanRow, plan_id)
+        return _to_plan(row) if row else None
+
+    def list_plans(self, investigation_id: UUID) -> list[Plan]:
+        rows = self._session.scalars(
+            select(PlanRow)
+            .where(PlanRow.investigation_id == investigation_id)
+            .order_by(PlanRow.created_at)
+        ).all()
+        return [_to_plan(row) for row in rows]
+
+    def add_version(self, version: PlanVersion) -> None:
+        self._session.add(
+            PlanVersionRow(
+                id=version.id,
+                plan_id=version.plan_id,
+                version=version.version,
+                spec=version.spec,
+                rationale=version.rationale,
+                status=version.status,
+                created_by=version.created_by,
+                approved_by=version.approved_by,
+                approved_at=version.approved_at,
+                created_at=version.created_at,
+            )
+        )
+
+    def get_version(self, plan_version_id: UUID) -> PlanVersion | None:
+        row = self._session.get(PlanVersionRow, plan_version_id)
+        return _to_plan_version(row) if row else None
+
+    def list_versions(self, plan_id: UUID) -> list[PlanVersion]:
+        rows = self._session.scalars(
+            select(PlanVersionRow)
+            .where(PlanVersionRow.plan_id == plan_id)
+            .order_by(PlanVersionRow.version)
+        ).all()
+        return [_to_plan_version(row) for row in rows]
+
+    def next_version_number(self, plan_id: UUID) -> int:
+        highest = self._session.scalars(
+            select(func.max(PlanVersionRow.version)).where(PlanVersionRow.plan_id == plan_id)
+        ).first()
+        return (highest or 0) + 1
+
+    def approve(self, plan_version_id: UUID, *, approved_by: UUID, approved_at: datetime) -> None:
+        # Status, approver and timestamp in one statement. Writing them
+        # separately would pass through a state the CHECK constraint forbids,
+        # so the constraint is what forces this to be atomic.
+        self._session.execute(
+            update(PlanVersionRow)
+            .where(PlanVersionRow.id == plan_version_id)
+            .values(status="APPROVED", approved_by=approved_by, approved_at=approved_at)
+        )
+
+    def reject(self, plan_version_id: UUID) -> None:
+        self._session.execute(
+            update(PlanVersionRow)
+            .where(PlanVersionRow.id == plan_version_id)
+            .values(status="REJECTED")
+        )
+
+    def supersede_approved(self, plan_id: UUID) -> None:
+        self._session.execute(
+            update(PlanVersionRow)
+            .where(PlanVersionRow.plan_id == plan_id, PlanVersionRow.status == "APPROVED")
+            .values(status="SUPERSEDED")
         )

@@ -264,10 +264,25 @@ every detector, overall precision 0.857. Decided this week: **build
 `ProblemSpec` before the LLM that fills it**, and **gate CI at
 measured-minus-margin** rather than on aspirational targets.
 
-**Next:** week 6 — plan domain (versions, immutability, approval), the
-declarative `PlanSpec` schema, and the Planner agent with validated structured
-output. `ProblemSpec` already exists and is tested, so `understand_problem` is
-a model call plus a retry policy rather than a new contract.
+**Phase 6 (week 6) — complete.** The declarative `PlanSpec`
+(`domain/plan_spec.py`), the model allow-list resolved by a factory and never
+by `importlib` (`domain/model_registry.py`), deterministic plan validation
+(`domain/plan_validation.py`) where a critical leakage finding becomes a hard
+gate, the `LLMPort` and a scripted stub adapter, the Planner node with
+reprompt-once-then-fail, migration 0005 with the approval CHECKs and the
+immutability trigger, and `POST /api/v1/plans/{id}/approve`. Decided this week:
+**port plus stub only** until a provider can actually be verified, and **one
+schema covering classification and regression**, kept honest by a coverage test
+rather than by a promise. Profiler bumped to 1.2.0 (class balance for
+numerically-coded targets). `data-model.md` §3.3's approval constraint was
+corrected — as specified it would have erased the approver when a plan was
+superseded.
+
+**Next:** week 7 — the LangGraph skeleton, the Postgres checkpointer, and a
+real HITL interrupt and resume across processes. `hld.md` §4.4 calls
+`AWAIT_APPROVAL` the hardest part of V1: the worker finishes and exits while
+the graph waits. Every contract it needs already exists and is tested, so
+week 7 is state and serialization rather than new schemas.
 
 Plan and weekly breakdown: `00 scope and plan.md` (repo root).
 

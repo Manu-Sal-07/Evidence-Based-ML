@@ -79,7 +79,10 @@ def clean_tables(migrated_postgres_url: str, minio_endpoint: str, redis_url: str
     engine = create_engine(migrated_postgres_url)
     with engine.begin() as connection:
         connection.execute(
-            text("TRUNCATE datasets, projects, refresh_tokens, users RESTART IDENTITY CASCADE")
+            text(
+                "TRUNCATE plan_versions, plans, investigations, datasets, projects, "
+                "refresh_tokens, users RESTART IDENTITY CASCADE"
+            )
         )
     engine.dispose()
 

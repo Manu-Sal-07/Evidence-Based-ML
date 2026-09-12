@@ -1232,9 +1232,191 @@ uv run pytest -q -m integration                            # 61 passed
 
 ---
 
-## Week 6 onward
+## Week 6 — Plan domain, PlanSpec, and the Planner — COMPLETE
 
-Not started. Next: plan domain (versions, immutability, approval), the declarative
-`PlanSpec` schema, and the Planner agent with validated structured output (OOP:
-strategy/factory). `ProblemSpec` and its validation already exist, so
-`understand_problem` is the model call plus a retry policy rather than a new contract.
+Target (`00 scope and plan.md` row 6): plan domain (versions, immutability, approval) +
+declarative experiment schema + Planner agent with validated structured output.
+CS-core theme: OOP — strategy/factory.
+
+**The week an LLM enters the system for the first time**, and everything here is built
+around not trusting it with anything that matters.
+
+**Two decisions taken (Sri, this session):**
+
+1. **`LLMPort` plus a deterministic stub only.** ADR-010 wants a hosted provider primary
+   with Ollama for dev/CI, but no API key is configured and no Ollama is running, so no
+   real adapter could be exercised this session. Shipping one unverified is the pattern
+   that got `create_session_factory` deleted in week 1. The port, the stub, and the full
+   retry/validate/reprompt policy are real and tested; the provider call is the only
+   substituted part, and ADR-010 already says no test hits a live model.
+2. **The schema covers classification *and* regression** — Sri's call, overriding the
+   narrower recommendation, and he was right: `ProblemSpec` has validated three task
+   types since week 5, so a `PlanSpec` that only spoke binary classification would have
+   contradicted a contract already shipped. The cost I flagged — breadth becoming
+   untested paths — is neutralised by a coverage test rather than accepted: every enum
+   value the schema accepts must resolve to a registry entry, every task type must have
+   at least one model, one baseline and one imbalance-robust metric. Week 9 extends the
+   same test to assert an executor exists per key.
+
+- [X] **The model allow-list** (`src/app/domain/model_registry.py`) — why ADR-003 holds.
+
+  That ADR's central consequence is one sentence: `model_key` is an allow-listed string
+  resolved by a factory, **never** an importable path. So the registry is a literal
+  dictionary and `resolve()` raises on a miss. No import, no `getattr`, no path parsing,
+  no "try it and see" — for a string an LLM wrote.
+
+  No estimators are constructed here. A `ModelSpec` is metadata, which keeps the entire
+  planning path importable without scikit-learn and therefore unit-testable without a
+  training dependency. Week 9's executor imports *from* here: the allow-list is the
+  contract, the executor is the implementation.
+
+- [X] **`PlanSpec`** (`src/app/domain/plan_spec.py`) — the security boundary.
+
+  Pydantic v2 with `extra="forbid"`, which is the load-bearing setting: an LLM emitting
+  a plausible-but-invented `"eval_code"` would otherwise have it **silently dropped**,
+  and the plan a human approved would differ from the plan the model proposed. Forbidding
+  extras turns that into a validation failure the reprompt path can show the model.
+
+  Note what the schema cannot express: a file path, a module name, a callable, a code
+  fragment. There is nowhere to put one. Hyperparameters carry bounds because
+  `n_estimators: 100000` is valid JSON and a denial of service.
+
+- [X] **`validate_plans`** (`src/app/domain/plan_validation.py`) — the deterministic node.
+
+  Two validation layers, split deliberately: the schema checks what is answerable from
+  the document alone, this checks the plan against *reality* — the profile, the problem
+  spec, the leakage findings.
+
+  The rule `hld.md` names: **random K-Fold on temporal data is rejected**, because a
+  random split trains on rows that came after the rows it scores itself on, and the
+  number it produces is inflated *and* looks excellent.
+
+  The rule that matters most to the product: **a plan using a column with a critical
+  leakage finding is rejected, not warned about.** This is where week 5 stops being a
+  report and becomes a control. A warning someone can click past is not a control.
+
+  Also blocked: accuracy as the primary metric on an imbalanced target — the most common
+  way a tabular result is oversold, and fully determinable before anything runs.
+
+- [X] **`LLMPort`** (`domain/llm.py`) and the stub (`infrastructure/llm/stub.py`)
+
+  The port does two things deliberately *not*: it does not parse (so there is exactly
+  one place where "the model said something" becomes "the system believes something"),
+  and it does not retry (policy in an adapter gets implemented three slightly different
+  ways). `system` and `user` are separate fields so CLAUDE.md §6's "dataset content is
+  delimited data, never concatenated into instructions" is structural rather than a
+  convention.
+
+  The stub is scripted, not clever. A stub that produced realistic plans would make
+  tests pass for reasons nobody chose; what is under test is the policy around the call.
+
+- [X] **The Planner** (`src/app/agents/planner.py`) — **LLM**, and the prime directive
+  in one file.
+
+  Three deterministic gates between the model's output and anything the system believes:
+  JSON parse → `PlanSpec` schema → `validate_plan_set`. **Reprompt once, then hard
+  fail**, with the specific validation errors fed back — a retry without them is just a
+  reroll. The bound is a literal `2` rather than a configurable, because a configurable
+  retry budget is one someone sets to 10.
+
+  Prompt-injection stance: column names are attacker-controlled, so they go inside a
+  fenced block the system prompt declares untrusted, with the fence delimiter stripped
+  from every value so it cannot be forged. But the real defence is that **nothing
+  returned is trusted** — a successful injection can at most produce a plan, and a plan
+  still has to survive the allow-list and the validator.
+
+- [X] **Migration 0005** — `investigations`, `plans`, `plan_versions`, plus the
+  immutability trigger.
+
+  `data-model.md` on why immutability is a trigger and not an application check:
+  "Application-level immutability protects you from your own code paths. A trigger
+  protects you from your own code paths *plus* the migration script, the admin console,
+  and the 2 a.m. `psql` session." The tests exercise it accordingly — with raw SQL,
+  bypassing the service entirely.
+
+  `revision_count <= 2` is the Skeptic's revision budget as a CHECK: an agent loop
+  bounded only in Python is bounded only until a bug removes the bound.
+
+  `investigations` is created minimal because `plans.investigation_id` points at it and
+  plan versioning is untestable without one — the same reasoning that put a minimal
+  `projects` table in week 2.
+
+- [X] **Approval** (`application/plans.py`, `api/routes/plans.py`)
+
+  `POST /api/v1/plans/{id}/approve`, which `hld.md` §4.1 names and the acceptance test
+  has asserted since week 0. The path names a **version**, not a plan: approving "the
+  plan" would be ambiguous the moment a revision exists, and ambiguity in an audit
+  record is the one thing it cannot have. Approving twice is refused rather than
+  silently rewriting `approved_at`.
+
+  Returns **200**, not the 202 `hld.md` specifies. There is no job to accept yet;
+  returning 202 for work nothing will do would be a lie the acceptance test would have
+  to be written around. It becomes 202 in week 8, when approval genuinely enqueues.
+
+  **No route generates plans.** `get_plan_service` wires the service with `planner=None`,
+  so an HTTP request physically cannot start a planning run — the same structural
+  approach week 4 used to keep profiling off the request path.
+
+- [X] **Tests** — 67 new unit/agent, 16 integration.
+
+  ```
+  uv run pytest -q -m "not integration and not acceptance"   # 249 passed
+  uv run pytest -q -m integration                            # 77 passed
+  uv run lint-imports                                        # 5 kept, 0 broken
+  ```
+
+**Three findings, none of them from reading the code:**
+
+1. **A layering violation import-linter caught that review would not have.**
+   `application/plans.py` imported the concrete `Planner`, which imports
+   `infrastructure.logging` — so "application talks to infrastructure only through
+   domain ports" broke on an *indirect* edge, two hops away and invisible in the import
+   list of the file that caused it. Fixed with `domain/planning.py::PlannerPort`, which
+   `agents.Planner` satisfies structurally.
+
+   The same pass moved two modules inward. `domain/plan_spec.py` needed the model
+   allow-list, and the obvious home for that looked like `ml/` — which would have made
+   the innermost layer import an outer one. Both `model_registry` and `plan_validation`
+   turned out to contain no ML at all (no pandas, no numpy, no arithmetic over a
+   dataset): they are closed sets of identifiers and policy over dictionaries, which is
+   a business rule in the same sense a status transition is. A sixth contract, **domain
+   must not import `app.ml`**, now stops the tempting version coming back.
+
+2. **The constraint `data-model.md` specifies would have erased the audit trail it
+   exists to protect.** §3.3 writes plan approval as an equivalence —
+   `CHECK ((status = 'APPROVED') = (approved_by IS NOT NULL))` — which also forces every
+   *non*-APPROVED row to have a NULL approver. But `APPROVED -> SUPERSEDED` is the
+   transition a revision uses to retire a plan, and under the equivalence that
+   transition must null out `approved_by`, **deleting the record of who approved it**.
+
+   Caught by `test_an_approved_plan_may_still_be_superseded` failing against a real
+   Postgres. Replaced with two implications: "approved implies an approver" keeps the
+   property that matters, "proposed or rejected implies no approver" stops an approval
+   being fabricated, and SUPERSEDED is deliberately unconstrained because it is the one
+   status reachable from either side. `data-model.md` §3.3 corrected with the reasoning.
+
+3. **The profiler could not see class balance on the most common target encoding.**
+   `hld.md` §4.2 lists "class balance" among what profiling reports, but profiler 1.1.0
+   emitted `top_values` only for non-numeric columns — so a binary target coded as 0/1
+   integers, which is how essentially every churn dataset encodes it, had no class
+   distribution in its profile at all. Plan validation's "accuracy is not an honest
+   primary metric on an imbalanced target" rule could therefore **never fire on the
+   datasets it exists for**. Found by the test of that rule, not by review.
+
+   Profiler bumped to **1.2.0**: numeric columns with few enough distinct values now
+   also get value counts. A 0/1 label is a coded category in all but dtype.
+
+**Deliberately not built:** the hosted and Ollama adapters (see decision 1), and plan
+*revision* (`revise_plan` in the node table). Revision needs Skeptic findings to revise
+against, and the Skeptic is week 11 — the `SUPERSEDED` transition and the
+`revision_count` CHECK are in place for it, which is the part that had to exist first.
+
+---
+
+## Week 7 onward
+
+Not started. Next: the LangGraph skeleton, the Postgres checkpointer, and a real
+human-in-the-loop interrupt and resume **across processes** — `hld.md` §4.4 calls
+`AWAIT_APPROVAL` the hardest part of V1, because the worker finishes and exits while the
+graph waits. `ProblemSpec`, `PlanSpec`, the planner and the approval gate all exist and
+are tested, so week 7 is state and serialization rather than new contracts.

@@ -10,8 +10,9 @@ speculative methods is an interface nobody has validated.
 
 from __future__ import annotations
 
+from datetime import datetime
 from pathlib import Path
-from typing import IO, Protocol
+from typing import IO, Any, Protocol
 from uuid import UUID
 
 from app.domain.entities import (
@@ -19,6 +20,9 @@ from app.domain.entities import (
     DatasetFinding,
     DatasetProfile,
     DatasetVersion,
+    Investigation,
+    Plan,
+    PlanVersion,
     Project,
     RefreshToken,
     StoredObject,
@@ -143,3 +147,52 @@ class ObjectStore(Protocol):
     def put_stream(self, *, key: str, stream: IO[bytes], max_bytes: int) -> StoredObject: ...
 
     def download_to_file(self, *, key: str, destination: Path) -> None: ...
+
+
+class InvestigationRepository(Protocol):
+    def add(self, investigation: Investigation) -> None: ...
+
+    def get(self, investigation_id: UUID) -> Investigation | None: ...
+
+    def list_for_project(self, project_id: UUID) -> list[Investigation]: ...
+
+    def set_problem_spec(self, investigation_id: UUID, spec: dict[str, Any]) -> None: ...
+
+    def set_status(self, investigation_id: UUID, status: str) -> None: ...
+
+
+class PlanRepository(Protocol):
+    def add_plan(self, plan: Plan) -> None: ...
+
+    def get_plan(self, plan_id: UUID) -> Plan | None: ...
+
+    def list_plans(self, investigation_id: UUID) -> list[Plan]: ...
+
+    def add_version(self, version: PlanVersion) -> None: ...
+
+    def get_version(self, plan_version_id: UUID) -> PlanVersion | None: ...
+
+    def list_versions(self, plan_id: UUID) -> list[PlanVersion]: ...
+
+    def next_version_number(self, plan_id: UUID) -> int: ...
+
+    def approve(self, plan_version_id: UUID, *, approved_by: UUID, approved_at: datetime) -> None:
+        """Mark one version approved.
+
+        Separate from a generic `update` because approval is the one state
+        transition with an audit obligation: the approver and the timestamp
+        are written in the same statement as the status, so a CHECK constraint
+        can make "approved with no approver" unrepresentable.
+        """
+        ...
+
+    def reject(self, plan_version_id: UUID) -> None: ...
+
+    def supersede_approved(self, plan_id: UUID) -> None:
+        """Retire the currently-approved version of a plan.
+
+        APPROVED -> SUPERSEDED is the only transition the immutability trigger
+        still permits on an approved row, which is what lets a revision
+        replace a plan without ever editing one.
+        """
+        ...

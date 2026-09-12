@@ -227,11 +227,20 @@ CREATE TABLE plan_versions (
     approved_at  TIMESTAMPTZ,
     created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
     UNIQUE (plan_id, version),
-    CHECK ((status = 'APPROVED') = (approved_by IS NOT NULL))
+    -- Corrected in week 6; see the note below.
+    CHECK ((status <> 'APPROVED' OR approved_by IS NOT NULL)
+       AND (status NOT IN ('PROPOSED','REJECTED') OR approved_by IS NULL)),
+    CHECK ((approved_by IS NULL) = (approved_at IS NULL))
 );
 ```
 
 That last `CHECK` makes "approved without an approver" **unrepresentable**. Prefer constraints that make bad states impossible over code that tries to avoid creating them.
+
+**Correction (week 6).** This constraint was originally specified as an equivalence, `CHECK ((status = 'APPROVED') = (approved_by IS NOT NULL))`. Implementing it revealed that the equivalence is too strong: it also requires every *non*-APPROVED row to have a NULL approver, and `APPROVED -> SUPERSEDED` is the transition a revision uses to retire a plan. Under the equivalence, superseding an approved plan must null out `approved_by` — **erasing the record of who approved it.** A constraint written to protect the audit trail would have been the thing destroying it.
+
+The fix is two implications rather than one equivalence. "Approved implies an approver" keeps the property that matters. "Proposed or rejected implies no approver" stops an approval being fabricated on a row that was never approved. `SUPERSEDED` is left unconstrained on purpose, because it is the one status reachable from either side — a plan can be superseded whether or not it was ever approved, and the row should keep whatever approval history it actually has.
+
+Caught by `test_an_approved_plan_may_still_be_superseded`, which exercises the transition directly against Postgres.
 
 **Immutability after approval, enforced in the database (§39):**
 

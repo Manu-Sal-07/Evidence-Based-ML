@@ -124,3 +124,73 @@ class DatasetFinding:
     detector: str
     detector_version: str
     created_at: datetime
+
+
+InvestigationStatus = Literal[
+    "CREATED",
+    "UNDERSTANDING",
+    "INVESTIGATING",
+    "PLANNING",
+    "AWAITING_APPROVAL",
+    "EXECUTING",
+    "EVALUATING",
+    "COMPLETED",
+    "FAILED",
+    "CANCELLED",
+    "NEEDS_LLM",
+]
+
+PlanVersionStatus = Literal["PROPOSED", "APPROVED", "REJECTED", "SUPERSEDED"]
+PlanAuthor = Literal["planner_agent", "user"]
+
+
+@dataclass(frozen=True)
+class Investigation:
+    """One question asked of one dataset version.
+
+    Minimal in week 6: it exists because `plans.investigation_id` points at it
+    and plan versioning is untestable without one. Week 7 drives `status` and
+    `thread_id` through the LangGraph state machine.
+    """
+
+    id: UUID
+    project_id: UUID
+    dataset_version_id: UUID
+    user_request: str
+    status: InvestigationStatus
+    problem_spec: dict[str, Any] | None
+    created_by: UUID
+    created_at: datetime
+    revision_count: int = 0
+    thread_id: str | None = None
+
+
+@dataclass(frozen=True)
+class Plan:
+    """A container for the versions of one plan. Carries no content itself."""
+
+    id: UUID
+    investigation_id: UUID
+    created_at: datetime
+
+
+@dataclass(frozen=True)
+class PlanVersion:
+    """One proposed or approved experiment specification.
+
+    `spec` is the raw `PlanSpec` document as stored. It is kept as a dict
+    rather than a parsed `PlanSpec` so a row written under an older
+    `spec_version` can always be read back — a schema change must not make
+    historical plans unloadable, because an approved plan is an audit record.
+    """
+
+    id: UUID
+    plan_id: UUID
+    version: int
+    spec: dict[str, Any]
+    status: PlanVersionStatus
+    created_by: PlanAuthor
+    created_at: datetime
+    rationale: str | None = None
+    approved_by: UUID | None = None
+    approved_at: datetime | None = None

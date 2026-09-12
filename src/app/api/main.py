@@ -15,7 +15,7 @@ from fastapi import FastAPI
 
 from app.api.errors import register_exception_handlers
 from app.api.middleware import CorrelationIdMiddleware
-from app.api.routes import auth, datasets, health, profiles, projects
+from app.api.routes import auth, datasets, health, plans, profiles, projects
 from app.config import Settings, get_settings
 from app.domain.errors import ServiceUnavailableError
 from app.infrastructure.db.engine import create_db_engine, create_session_factory
@@ -98,4 +98,5 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(datasets.router)
     app.include_router(datasets.versions_router)
     app.include_router(profiles.router)
+    app.include_router(plans.router)
     return app
