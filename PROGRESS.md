@@ -1186,6 +1186,50 @@ names it, but it needs a train/test split, and splitting is the week-9 executor'
 Exact duplicate *rows* are already a week-4 structural finding. Building a fake version
 now — comparing a dataset against itself — would be a check that cannot fail.
 
+**Week-5 close-out: the learning loop found a week-3 bug.**
+`docs/learning/phase-05-leakage.md` records the session's five questions and their
+grading — four clean, one instructive.
+
+Question 4 asked what two concurrent uploads to
+`POST /api/v1/datasets/{id}/versions` actually do. The database half of the answer was
+right (unlocked read, both compute N+1, unique index arbitrates, loser gets 409) but it
+assumed both requests write "under separate unique object keys". They did not, and
+checking that assumption exposed a real defect shipped in week 3:
+
+```python
+version_number = self._datasets.next_version_number(dataset_id)
+key = f"datasets/{project_id}/{dataset_id}/{version_number}/raw.csv"  # the bug
+```
+
+The key was derived from the version number — **precisely the value two racers agree
+on**, since not locking is the whole point of that read. So both wrote to the same
+object, S3 being last-write-wins, and the winning row committed a checksum describing
+bytes that had already been overwritten. No constraint violated, nothing to sweep, and
+"which exact bytes produced this number" silently answered wrong.
+
+That is strictly worse than the failure `application/datasets.py` deliberately chose:
+an orphaned object is sweepable, a missing object is loud, but a row pointing at the
+*wrong* bytes is undetectable corruption of the provenance guarantee the product rests
+on.
+
+Fixed by keying the object on a UUID minted for that attempt rather than on the version
+number, so two racers cannot collide and the loser's upload degrades to an ordinary
+orphan. Applied to the first-upload path too — collision is impossible there today only
+because `dataset_id` is freshly minted per call, and that safety is implicit rather
+than stated.
+
+`test_concurrent_versions_never_share_a_storage_key` pins it, and was **verified to fail
+on the old code**: the buggy line was restored, the test went red, the fix was restored,
+green. Two older tests asserted the key *shape* (`/1/raw.csv`, `/2/raw.csv`) and were
+encoding the bug; they now assert the properties that actually matter — distinct keys,
+both objects still present with their original bytes, and every path segment a UUID we
+minted.
+
+```
+uv run pytest -q -m "not integration and not acceptance"   # 182 passed
+uv run pytest -q -m integration                            # 61 passed
+```
+
 ---
 
 ## Week 6 onward

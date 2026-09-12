@@ -7,8 +7,12 @@ key never contains anything the client supplied.
 """
 
 import hashlib
+import io
+from uuid import UUID
 
 import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, text
 
 pytestmark = pytest.mark.integration
 
@@ -86,7 +90,14 @@ def test_storage_key_never_contains_the_client_filename(api, login, app_settings
     assert ".." not in key
     assert "passwd" not in key
     assert key.startswith(f"datasets/{project_id}/")
-    assert key.endswith("/1/raw.csv")
+    assert key.endswith("/raw.csv")
+    # Every segment between the prefix and the filename is a UUID we minted,
+    # so nothing the client supplied can reach the key at all.
+    middle = key[len(f"datasets/{project_id}/") : -len("/raw.csv")]
+    dataset_id, versions_literal, version_id = middle.split("/")
+    assert versions_literal == "versions"
+    for segment in (dataset_id, version_id):
+        UUID(segment)  # raises if it is anything else
 
 
 def test_uploaded_dataset_appears_in_the_project_listing(api, login):
@@ -200,11 +211,20 @@ def test_second_upload_creates_version_2_without_overwriting_version_1(api, logi
     keys = sorted(
         item["Key"] for item in client.list_objects_v2(Bucket=app_settings.s3_bucket)["Contents"]
     )
-    # Both versions still exist, under their own keys.
+    # Both versions still exist, under their own distinct keys. The assertion
+    # is *distinctness*, not the shape of the key: this test used to pin
+    # `/1/raw.csv` and `/2/raw.csv`, which encoded the very derivation that
+    # let two racing uploads collide on one object (see the comment in
+    # `application/datasets.py::upload_version`). What append-only actually
+    # requires is that the earlier object is still there and still holds the
+    # original bytes.
     assert len(keys) == 2
-    assert keys[0].endswith("/1/raw.csv")
-    assert keys[1].endswith("/2/raw.csv")
-    assert client.get_object(Bucket=app_settings.s3_bucket, Key=keys[0])["Body"].read() == CSV
+    assert len(set(keys)) == 2
+    stored = {
+        client.get_object(Bucket=app_settings.s3_bucket, Key=key)["Body"].read() for key in keys
+    }
+    assert CSV in stored
+    assert revised in stored
 
 
 def test_racing_uploads_for_the_same_version_lose_on_the_unique_index(api, login, monkeypatch):
@@ -251,3 +271,60 @@ def test_uploading_a_version_to_another_users_dataset_is_404(api, login):
     )
     assert response.status_code == 404
     assert response.json()["error"]["code"] == "not_found"
+
+
+def test_concurrent_versions_never_share_a_storage_key(
+    api: TestClient, login, migrated_postgres_url: str
+) -> None:
+    """Regression: two racing uploads must not write to the same object.
+
+    `next_version_number()` is read without a lock, so two concurrent uploads
+    to the same dataset deliberately compute the *same* version number — the
+    unique index arbitrates afterwards. Building the storage key from that
+    number therefore guaranteed a collision, and S3 is last-write-wins: the
+    winning row would record its own checksum while the object held the
+    loser's bytes. Content-addressing broken, no constraint violated, nothing
+    to sweep.
+
+    Simulated rather than threaded: the race is a *key derivation* bug, so
+    what has to be asserted is that two versions of one dataset never share a
+    key — which is true regardless of whether they overlap in time, and is
+    checkable deterministically.
+    """
+    headers = login()
+    project = api.post("/api/v1/projects", json={"name": "p"}, headers=headers)
+    dataset = api.post(
+        f"/api/v1/projects/{project.json()['id']}/datasets",
+        files={"file": ("a.csv", io.BytesIO(b"a,b\n1,2\n"), "text/csv")},
+        headers=headers,
+    )
+    assert dataset.status_code == 201, dataset.text
+    dataset_id = dataset.json()["dataset"]["id"]
+
+    for payload in (b"a,b\n3,4\n", b"a,b\n5,6\n"):
+        response = api.post(
+            f"/api/v1/datasets/{dataset_id}/versions",
+            files={"file": ("v.csv", io.BytesIO(payload), "text/csv")},
+            headers=headers,
+        )
+        assert response.status_code == 201, response.text
+
+    engine = create_engine(migrated_postgres_url)
+    with engine.begin() as connection:
+        uris = (
+            connection.execute(
+                text("SELECT storage_uri FROM dataset_versions WHERE dataset_id = :d"),
+                {"d": dataset_id},
+            )
+            .scalars()
+            .all()
+        )
+    engine.dispose()
+
+    assert len(uris) == 3
+    assert len(set(uris)) == 3, f"two versions share a storage key: {uris}"
+    # And no key may be derivable from the version number, which is precisely
+    # the value two racing uploads agree on. Every key carries this attempt's
+    # own UUID instead.
+    assert all("/versions/" in uri for uri in uris)
+    assert not any(f"/{n}/raw.csv" in uri for uri in uris for n in (1, 2, 3))

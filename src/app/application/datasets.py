@@ -83,11 +83,20 @@ class DatasetService:
         stream.seek(0)
 
         dataset_id = new_id()
+        version_id = new_id()
         version_number = 1  # a brand-new dataset always starts at 1
         # The storage key is built entirely from UUIDs we generated — the
         # client's filename never reaches it (§93). A filename of
         # `../../etc/passwd` is therefore just a string in a column.
-        key = f"datasets/{project_id}/{dataset_id}/{version_number}/raw.csv"
+        #
+        # Keyed on `version_id` rather than `version_number`, matching
+        # `upload_version` below. This path cannot collide either way, because
+        # `dataset_id` is freshly minted on every call — but that safety is
+        # implicit, and the day someone routes an upload into an *existing*
+        # dataset through here, a version-number-derived key would silently
+        # reintroduce the overwrite bug documented in `upload_version`. One
+        # scheme, one thing to reason about, one shape for the sweeper.
+        key = f"datasets/{project_id}/{dataset_id}/versions/{version_id}/raw.csv"
 
         stored = self._object_store.put_stream(
             key=key, stream=stream, max_bytes=self._max_upload_bytes
@@ -101,7 +110,7 @@ class DatasetService:
             created_at=now,
         )
         version = DatasetVersion(
-            id=new_id(),
+            id=version_id,
             dataset_id=dataset_id,
             version=version_number,
             storage_uri=stored.storage_uri,
@@ -151,14 +160,41 @@ class DatasetService:
         # serialise every upload to a dataset for the whole duration of a
         # 100 MB transfer.
         version_number = self._datasets.next_version_number(dataset_id)
-        key = f"datasets/{dataset.project_id}/{dataset_id}/{version_number}/raw.csv"
+
+        # The storage key is keyed on this attempt's own UUID, **not** on the
+        # version number. That distinction is load-bearing, and getting it
+        # wrong was a real bug.
+        #
+        # `version_number` is exactly the value two racing uploads agree on —
+        # that is the whole point of the unlocked read above. Building the key
+        # from it meant both racers wrote to the *same* object, and S3 is
+        # last-write-wins:
+        #
+        #   T1  A reads next_version = 2
+        #   T2  B reads next_version = 2
+        #   T1  A PUTs bytes_A -> .../2/raw.csv
+        #   T2  B PUTs bytes_B -> .../2/raw.csv        (overwrites A)
+        #   T1  A INSERT (version=2, checksum=sha(A))  COMMIT -> 201
+        #   T2  B INSERT (version=2, ...)              -> 409
+        #
+        # The surviving row then claims checksum sha(A) while the object holds
+        # bytes_B. No constraint is violated and no sweeper can repair it:
+        # content-addressing is silently broken, and "which exact bytes
+        # produced this number" has a wrong answer that looks right.
+        #
+        # A UUID we minted for this attempt collides with nothing, so the
+        # loser's bytes land somewhere else entirely and become an ordinary
+        # orphan — which is the failure ADR-007 chose and the reconciliation
+        # job already sweeps.
+        version_id = new_id()
+        key = f"datasets/{dataset.project_id}/{dataset_id}/versions/{version_id}/raw.csv"
 
         stored = self._object_store.put_stream(
             key=key, stream=stream, max_bytes=self._max_upload_bytes
         )
 
         version = DatasetVersion(
-            id=new_id(),
+            id=version_id,
             dataset_id=dataset_id,
             version=version_number,
             storage_uri=stored.storage_uri,
