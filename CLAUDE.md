@@ -278,11 +278,23 @@ numerically-coded targets). `data-model.md` §3.3's approval constraint was
 corrected — as specified it would have erased the approver when a plan was
 superseded.
 
-**Next:** week 7 — the LangGraph skeleton, the Postgres checkpointer, and a
-real HITL interrupt and resume across processes. `hld.md` §4.4 calls
-`AWAIT_APPROVAL` the hardest part of V1: the worker finishes and exits while
-the graph waits. Every contract it needs already exists and is tested, so
-week 7 is state and serialization rather than new schemas.
+**Phase 7 (week 7) — complete.** The LangGraph investigation graph
+(`agents/graph.py`, `agents/nodes.py`), a fully-serializable Pydantic state
+object holding only ids (`agents/state.py`), the Postgres checkpointer with
+its own connection pool, migration 0006 (LangGraph's four tables under
+Alembic's ownership, plus `executions`), and start/resume in
+`agents/runner.py`. **The approval pause works across processes**: verified by
+a test that resumes from a real subprocess, and end to end against the churn
+dataset in two separate OS processes. Decided this week: **Alembic owns the
+checkpointer DDL** so `setup()` never runs in production, and **the queue stays
+in week 8** with a script standing in for the worker. A sixth import-linter
+contract keeps LangGraph inside `agents/` — it caught the runner, which had
+been written in `application/`.
+
+**Next:** week 8 — the job queue: `SELECT ... FOR UPDATE SKIP LOCKED`, workers,
+leases, idempotency, retries, cancellation, execution lifecycle (ADR-004). The
+two stand-in scripts become job handlers, the approval transaction gains its
+third write, and `POST /plans/{id}/approve` finally returns 202.
 
 Plan and weekly breakdown: `00 scope and plan.md` (repo root).
 

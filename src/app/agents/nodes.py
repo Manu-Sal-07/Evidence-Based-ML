@@ -1,0 +1,261 @@
+"""The graph's nodes.
+
+`hld.md` §4.3's node table, implemented. Every node is labelled **LLM** or
+**DETERMINISTIC** in its docstring, because that table is the fix for the "six
+agents" problem: be explicit about where a model is actually in the loop.
+Of the nodes here, two call a model and two do not.
+
+Three rules hold for every node in this module, and they come from ADR-006:
+
+**Nodes take a context, not a database session.** A node receives the state
+and a `NodeContext` carrying factories. It opens its own short session, does
+its work, and closes it. A session held across a super-step would be a session
+held across a checkpoint write, and — at the interrupt — across days.
+
+**Nodes return deltas, not whole states.** LangGraph merges what a node
+returns into the state it holds. Returning the whole object would overwrite
+concurrent updates and hide which fields a node actually touched.
+
+**Nodes re-fetch.** Nothing large travels in state (see `state.py`), so every
+node loads the profile, the findings or the plan rows it needs from Postgres
+by id. That is what makes resume-in-another-process work: the second process
+has the ids and nothing else, and that is enough.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any
+
+from sqlalchemy.orm import Session
+
+from app.agents.state import InvestigationState, NodeError
+from app.application.plans import PlanService, leakage_summary
+from app.domain.errors import AppError, InvalidInputError
+from app.domain.llm import LLMError, LLMUnavailableError
+from app.domain.plan_validation import LeakageSummary
+from app.domain.planning import PlannerPort, PlannerRejectedError
+from app.domain.problem_spec import validate_against_profile
+from app.infrastructure.logging import get_logger
+
+_log = get_logger("app.agents.nodes")
+
+
+@dataclass(frozen=True)
+class NodeContext:
+    """What a node is allowed to reach.
+
+    Factories rather than instances: a node builds a service inside its own
+    session scope and lets it go. Passing a live `PlanService` in would mean
+    passing a live `Session`, which is precisely what must not outlive a node.
+    """
+
+    session_factory: Callable[[], Session]
+    plan_service_factory: Callable[[Session], PlanService]
+    planner: PlannerPort | None = None
+
+
+def understand_problem(state: InvestigationState, context: NodeContext) -> dict[str, Any]:
+    """**LLM** (week 8 onward). Text -> a validated `ProblemSpec`.
+
+    Today this node does the *validation* half only. `hld.md` lists the guard
+    as "Pydantic schema; target must exist in the profile", and that guard is
+    `domain/problem_spec.validate_against_profile`, built in week 5 precisely
+    so this node would be a model call against an existing contract rather
+    than a new contract designed under integration pressure.
+
+    The model call is not wired because no provider can be verified in this
+    environment (see week 6). What happens instead is honest and useful: the
+    spec supplied when the investigation was created is re-validated against
+    the profile *at graph time*. That is not a no-op — the profile is fetched
+    fresh, so a spec that was valid at creation and is no longer valid now
+    fails here rather than three nodes later.
+    """
+    with context.session_factory() as session:
+        service = context.plan_service_factory(session)
+        investigation = service.investigation_for_graph(state.investigation_id)
+        profile = service.profile_for_graph(state.dataset_version_id)
+
+        spec_dict = investigation.problem_spec or {}
+        if not spec_dict:
+            return _fail(
+                state,
+                "understand_problem",
+                "NO_PROBLEM_SPEC",
+                "the investigation has no problem spec to work from",
+            )
+
+        try:
+            spec = validate_against_profile(
+                task_type=str(spec_dict.get("task_type", "")),
+                target=str(spec_dict.get("target", "")),
+                time_column=spec_dict.get("time_column"),
+                profile=profile,
+            )
+        except AppError as exc:
+            return _fail(state, "understand_problem", "PROBLEM_SPEC_INVALID", str(exc))
+
+    return {
+        "problem_spec": {
+            "task_type": spec.task_type,
+            "target": spec.target,
+            "time_column": spec.time_column,
+        },
+        "current_node": "investigate_dataset",
+    }
+
+
+def investigate_dataset(state: InvestigationState, context: NodeContext) -> dict[str, Any]:
+    """**DETERMINISTIC.** Leakage detectors, given the target and time column.
+
+    Reads week 5's findings rather than re-running the detectors. The findings
+    are already rows against this immutable dataset version, written by the
+    profiling and leakage jobs — recomputing them here would produce a second
+    answer to a settled question and burn a 100 MB parse doing it.
+
+    Only column names enter state. The findings themselves stay in
+    `dataset_findings`, where they are durable, queryable and already carry
+    their detector version.
+    """
+    with context.session_factory() as session:
+        service = context.plan_service_factory(session)
+        findings = service.findings_for_graph(state.dataset_version_id)
+
+    summary = leakage_summary(findings)
+    _log.info(
+        "graph.investigate_dataset",
+        investigation_id=str(state.investigation_id),
+        critical=len(summary.critical_columns),
+        warning=len(summary.warning_columns),
+    )
+    return {
+        "critical_leakage_columns": sorted(summary.critical_columns),
+        "warning_leakage_columns": sorted(summary.warning_columns),
+        "current_node": "generate_plans",
+    }
+
+
+def generate_plans(state: InvestigationState, context: NodeContext) -> dict[str, Any]:
+    """**LLM.** Proposes 2-3 plans; nothing it says is trusted.
+
+    Thin on purpose. Week 6 already built the planner, its three validation
+    gates and the reprompt-once policy; this node's job is to call it, persist
+    what survives, and translate the two failure modes into state.
+
+    Those two failures are handled differently, and the distinction is
+    ADR-010's degraded mode. A provider outage is **retryable** — the
+    investigation parks in `NEEDS_LLM` and the same checkpoint resumes cleanly
+    when the provider returns. A model that answered badly twice is not
+    retryable: retrying it costs money to get the same answer.
+    """
+    if context.planner is None:
+        return _fail(
+            state,
+            "generate_plans",
+            "NO_PLANNER_CONFIGURED",
+            "this process has no planner; graph runs require a worker context",
+        )
+
+    with context.session_factory() as session:
+        service = context.plan_service_factory(session)
+        try:
+            planned = service.generate_plans_for_graph(
+                investigation_id=state.investigation_id,
+                leakage=LeakageSummary(
+                    critical_columns=frozenset(state.critical_leakage_columns),
+                    warning_columns=frozenset(state.warning_leakage_columns),
+                ),
+            )
+        except PlannerRejectedError as exc:
+            return _fail(
+                state,
+                "generate_plans",
+                "PLANNER_REJECTED",
+                "; ".join(issue.code for issue in exc.issues) or str(exc),
+            )
+        except LLMUnavailableError as exc:
+            # Retryable: the model never got a chance to be wrong.
+            return _fail(state, "generate_plans", "LLM_UNAVAILABLE", str(exc), retryable=True)
+        except LLMError as exc:
+            return _fail(state, "generate_plans", "LLM_ERROR", str(exc))
+        except InvalidInputError as exc:
+            return _fail(state, "generate_plans", "PLANNING_FAILED", str(exc))
+
+    return {
+        "plan_version_ids": [version.id for _plan, version in planned.plans],
+        "planner_attempts": planned.attempts,
+        "planner_prompt_tokens": planned.prompt_tokens,
+        "planner_completion_tokens": planned.completion_tokens,
+        "current_node": "await_approval",
+    }
+
+
+def await_approval(state: InvestigationState, context: NodeContext) -> dict[str, Any]:
+    """**DETERMINISTIC.** The node the graph is interrupted *before*.
+
+    It does almost nothing, and that is the design. `hld.md` §4.4: the graph
+    reaches the interrupt, the checkpointer writes state, the job completes
+    and **the worker exits**. The pause is the absence of a running process,
+    not a node that waits.
+
+    The graph is compiled with `interrupt_before=["execute_plan"]`, so this
+    node runs, records that the graph is parked, and the next super-step never
+    starts. Everything after it happens in a different process, later.
+    """
+    _log.info(
+        "graph.await_approval",
+        investigation_id=str(state.investigation_id),
+        plans=len(state.plan_version_ids),
+    )
+    return {"current_node": "await_approval"}
+
+
+def execute_plan(state: InvestigationState, context: NodeContext) -> dict[str, Any]:
+    """**DETERMINISTIC.** Where the graph resumes after approval.
+
+    Week 9 puts the sandboxed executor here. Week 7 needs the node to exist
+    because it is the interrupt boundary — `interrupt_before=["execute_plan"]`
+    names it — and because resuming has to arrive *somewhere* observable, or
+    "the graph resumed" is not a claim any test can make.
+
+    So it does the one thing that is genuinely week 7's: it records that
+    execution started, against the `executions` row approval created. That is
+    a real state transition a test can assert, and week 9 adds the training
+    beneath it without changing the boundary.
+    """
+    with context.session_factory() as session:
+        service = context.plan_service_factory(session)
+        service.mark_execution_running(state.execution_id)
+
+    _log.info(
+        "graph.execute_plan.resumed",
+        investigation_id=str(state.investigation_id),
+        execution_id=str(state.execution_id),
+    )
+    return {"current_node": "execute_plan"}
+
+
+def _fail(
+    state: InvestigationState,
+    node: str,
+    code: str,
+    message: str,
+    *,
+    retryable: bool = False,
+) -> dict[str, Any]:
+    """Record a failure in state instead of raising out of the graph.
+
+    Raising would abort the run and lose the reason with it. Recording keeps
+    the checkpoint explainable: a parked investigation can say *why* it
+    parked, which is the difference between a user who can act and a user
+    looking at a spinner.
+    """
+    _log.warning(
+        "graph.node_failed",
+        node=node,
+        code=code,
+        retryable=retryable,
+        investigation_id=str(state.investigation_id),
+    )
+    return state.with_error(NodeError(node=node, code=code, message=message, retryable=retryable))

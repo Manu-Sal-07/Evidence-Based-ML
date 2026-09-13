@@ -22,6 +22,7 @@ from app.domain.entities import User
 from app.domain.errors import AuthenticationError
 from app.infrastructure.db.repositories import (
     SqlAlchemyDatasetRepository,
+    SqlAlchemyExecutionRepository,
     SqlAlchemyInvestigationRepository,
     SqlAlchemyPlanRepository,
     SqlAlchemyProfileRepository,
@@ -101,6 +102,7 @@ def get_plan_service(session: SessionDep) -> PlanService:
         datasets=SqlAlchemyDatasetRepository(session),
         profiles=SqlAlchemyProfileRepository(session),
         projects=SqlAlchemyProjectRepository(session),
+        executions=SqlAlchemyExecutionRepository(session),
         uow=SqlAlchemyUnitOfWork(session),
     )
 

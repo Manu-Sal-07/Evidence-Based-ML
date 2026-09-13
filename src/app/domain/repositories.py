@@ -20,6 +20,7 @@ from app.domain.entities import (
     DatasetFinding,
     DatasetProfile,
     DatasetVersion,
+    Execution,
     Investigation,
     Plan,
     PlanVersion,
@@ -196,3 +197,22 @@ class PlanRepository(Protocol):
         replace a plan without ever editing one.
         """
         ...
+
+
+class ExecutionRepository(Protocol):
+    def add(self, execution: Execution) -> None: ...
+
+    def get(self, execution_id: UUID) -> Execution | None: ...
+
+    def get_by_idempotency_key(self, key: str) -> Execution | None:
+        """Look up an execution by the key approval derived for it.
+
+        Needed because the unique index is what actually prevents a duplicate,
+        and the caller has to be able to find the row that already exists
+        after losing that race rather than only learning that it lost.
+        """
+        ...
+
+    def mark_running(self, execution_id: UUID, *, started_at: datetime) -> None: ...
+
+    def list_for_investigation(self, investigation_id: UUID) -> list[Execution]: ...

@@ -1413,10 +1413,169 @@ against, and the Skeptic is week 11 — the `SUPERSEDED` transition and the
 
 ---
 
-## Week 7 onward
+## Week 7 — LangGraph, the Postgres checkpointer, and the pause — COMPLETE
 
-Not started. Next: the LangGraph skeleton, the Postgres checkpointer, and a real
-human-in-the-loop interrupt and resume **across processes** — `hld.md` §4.4 calls
-`AWAIT_APPROVAL` the hardest part of V1, because the worker finishes and exits while the
-graph waits. `ProblemSpec`, `PlanSpec`, the planner and the approval gate all exist and
-are tested, so week 7 is state and serialization rather than new contracts.
+Target (`00 scope and plan.md` row 7): LangGraph skeleton, Postgres checkpointer,
+HITL interrupt + resume across processes. CS-core theme: distributed — state,
+serialization.
+
+**`hld.md` §4.4 calls this the hardest part of V1**, and the reason is one sentence:
+*the worker finishes and exits.* A pause that can last days cannot be a `sleep`, cannot
+hold a connection, and cannot live in memory. The graph stops, writes itself to
+Postgres, releases everything — and a **different process**, possibly a different
+deployment, picks it up and continues.
+
+**Two decisions taken (Sri, this session):**
+
+1. **Alembic owns LangGraph's checkpointer tables; `setup()` never runs in production.**
+   `PostgresSaver` will create its own four tables and track its own schema version.
+   Migration `d3a71b8c05f2` copies that DDL instead, so "the schema is exactly what
+   Alembic says" stays true, the app needs no `CREATE TABLE` privilege at runtime, and
+   a LangGraph upgrade cannot silently rewrite the production schema at process start.
+   Same argument that gated `ensure_bucket()` to local-only in week 3. The cost is real
+   — the DDL is duplicated — so `test_checkpointer_schema_has_not_drifted` asserts the
+   copy still matches the installed library, and a LangGraph upgrade fails a test
+   rather than failing in production.
+2. **Approval writes the plan and the execution; the queue stays in week 8.** `hld.md`
+   §4.4 specifies approval as one transaction of three writes, the third being a
+   `resume_investigation` job. Two of the three are here and commit together;
+   `scripts/resume_investigation.py` stands in for the worker, exactly as
+   `profile_dataset_version.py` did in week 4. The stand-in is not a simplification of
+   the hard part — the hard part is that a second process can reconstruct a paused run
+   from rows alone, and that is equally true whether a script or a worker calls it.
+
+- [X] **The state object** (`src/app/agents/state.py`) — ADR-006's first consequence.
+
+  A Pydantic model with `extra="forbid"` holding only scalars, UUIDs and small
+  structures. No DataFrames, no sessions, no clients. That is not a framework quirk to
+  work around: **anything in state that cannot survive a JSON round trip cannot survive
+  the gap between the worker exiting and another process resuming.** The profile is not
+  in state — it is a large immutable JSONB document one indexed lookup away, and a
+  checkpoint is written on every super-step, so copying it in would multiply it by the
+  number of steps in every run.
+
+  `test_a_dataframe_cannot_be_put_into_state` is the guard that matters: a DataFrame in
+  state works perfectly in every in-process test and fails only at a real cross-process
+  resume, in production, on a checkpoint written a week earlier.
+
+- [X] **The graph** (`src/app/agents/graph.py`, `nodes.py`) — `hld.md` §4.3, compiled.
+
+  Four nodes plus the interrupt boundary: `understand_problem` (**LLM**, validation half
+  wired), `investigate_dataset` (**DETERMINISTIC**), `generate_plans` (**LLM**, wrapping
+  week 6's planner), `await_approval`, and `execute_plan` as the node the graph is
+  interrupted *before*.
+
+  Compiled with `interrupt_before=["execute_plan"]` rather than "after await_approval".
+  Equivalent today; they diverge the moment week 11's `revise_plan` adds a second path
+  into execution. Naming the node that **must not run without approval** keeps the guard
+  attached to the thing being guarded rather than to one route that happens to reach it.
+
+  Conditional edges route a failed node to END. Without them the graph carries a failure
+  forward and produces a second, confusing failure in a node that never had valid
+  inputs — and the checkpoint names the wrong culprit.
+
+- [X] **The checkpointer** (`infrastructure/langgraph/checkpointer.py`)
+
+  Its own small psycopg pool rather than the SQLAlchemy engine. The graph holds a
+  checkpointer connection across a super-step while its nodes are simultaneously using
+  repository sessions; one shared pool would let a graph run **deadlock against
+  itself** by holding a connection while waiting for a second. Two small pools cannot.
+  Stated cost: the process now holds `db_pool_size + db_max_overflow +
+  checkpointer_pool_size` against the cluster-wide `max_connections` ceiling week 1
+  warned about.
+
+- [X] **Start and resume** (`agents/runner.py`, plus two scripts)
+
+  `resume()` is `invoke(None, config=...)` — passing `None` means "do not seed state,
+  load it from the checkpoint and carry on". That one call is what the week is built
+  around, and it works only because every node re-fetches and nothing unserializable
+  ever entered state. The approved plan and its execution are merged in with
+  `update_state` before resuming, because they were created by the *approval*, which
+  happened in the API process long after the checkpoint was written — the handoff §4.4
+  describes.
+
+- [X] **Migration 0006** — the checkpointer tables and `executions`.
+
+  `executions.idempotency_key` is `execute:{plan_version_id}` with a unique index:
+  approving the same version twice collides rather than producing a second run. Week 8's
+  queue redelivers jobs, and that index is what makes redelivery harmless.
+  `executions.project_id` is the first denormalised owner in the schema —
+  `data-model.md` labels it an authz shortcut, and week 4's notes flagged the four-hop
+  ownership walk as the thing it fixes.
+
+- [X] **Sixth import-linter contract: LangGraph stays inside `agents/`.**
+  Verified it catches violations: planted `import langgraph` under `application/`,
+  watched it break, removed it, confirmed green.
+
+- [X] **Tests** — 8 unit, 16 integration.
+
+  ```
+  uv run pytest -q -m "not integration and not acceptance"   # 257 passed
+  uv run pytest -q -m integration                            # 93 passed
+  uv run lint-imports                                        # 6 kept, 0 broken
+  ```
+
+  The one that decides the week is
+  `test_a_separate_operating_system_process_can_resume_the_run`: start the graph, approve
+  over HTTP, then resume from a **real subprocess** — different interpreter, different
+  memory space, no shared graph object, no shared connection. Anything done in-process
+  would prove in-memory continuation, not durable checkpointing.
+
+**Three findings, and the first two are the same mistake twice:**
+
+1. **import-linter caught the layering break again, one layer deeper than week 6's.**
+   `InvestigationRunner` was written in `application/`. It imports the compiled graph,
+   the graph imports LangGraph, and so the application layer silently acquired both the
+   framework and `infrastructure.logging`. ADR-006 is explicit — "the framework is a
+   dependency in `agents/` only" — so the runner moved to `agents/`, and a new contract
+   now enforces the sentence rather than trusting it. **Same class of error as week 6's
+   `PlannerPort`, caught the same way**, which is the argument for having the contract
+   at all: both violations were invisible in the import list of the file that caused
+   them.
+
+2. **An optional dependency that silently changed behaviour.** `PlanService` took
+   `executions: ExecutionRepository | None = None` so it could be wired gradually — and
+   the API forgot to pass it. Approvals therefore committed with **no execution to
+   resume into**, and five graph tests failed a long way from the cause. Made required.
+   The lesson is narrow and worth keeping: an optional constructor argument that turns
+   off a business rule is worse than one nobody can forget.
+
+3. **A module nothing imported had never been type-checked into existence.**
+   `state.py` declared `errors: Annotated[list[NodeError], Field(default_factory=list)]
+   = []` — both a default and a default_factory, which Pydantic rejects at class
+   construction. Ruff and mypy both passed, because the error only fires when the module
+   is *imported* and nothing imported it yet. The first test to touch it failed at
+   collection. A reminder that "lint and types are green" says nothing about a module no
+   code path has ever loaded.
+
+**Verified end to end** against the running stack with the real 5,200-row churn dataset,
+in genuinely separate processes:
+
+```
+process 1  run_investigation.py     → 6 checkpoints written, status AWAITING_APPROVAL,
+                                       2 plans proposed, then the process exits
+           (nothing is running)
+HTTP       POST /plans/{id}/approve → APPROVED, execution row created
+process 2  resume_investigation.py  → resumed_to: execute_plan, execution RUNNING
+```
+
+The planner, given the real leakage findings, chose `time_series_split` (the dataset has
+a prediction cutoff) and used **none** of the leaking columns — `churn_status` and
+`last_activity_date` were both excluded from every plan's `feature_columns`, which is
+weeks 5 and 6 working together through the graph rather than in a test harness.
+
+**Deliberately not built:** the `jobs` table and the queue (week 8), the real executor
+behind `execute_plan` (week 9), and `revise_plan` (week 11 — it needs Skeptic findings
+to revise against). `execute_plan` currently records that execution started, which is a
+real state transition a test can assert; week 9 adds training beneath it without moving
+the interrupt boundary.
+
+---
+
+## Week 8 onward
+
+Not started. Next: the job queue — `SELECT ... FOR UPDATE SKIP LOCKED`, workers, leases,
+idempotency, retries, cancellation, execution lifecycle (ADR-004). The two scripts that
+stand in for a worker today become job handlers, and the approval transaction gains its
+third write: the `resume_investigation` job that `hld.md` §4.4 calls an outbox for free.
+That is also when `POST /plans/{id}/approve` finally returns **202** rather than 200.

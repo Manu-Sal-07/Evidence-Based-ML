@@ -21,6 +21,8 @@ from app.domain.entities import (
     DatasetFinding,
     DatasetProfile,
     DatasetVersion,
+    Execution,
+    ExecutionStatus,
     Investigation,
     InvestigationStatus,
     Plan,
@@ -39,6 +41,7 @@ from app.infrastructure.db.models import (
     DatasetProfileRow,
     DatasetRow,
     DatasetVersionRow,
+    ExecutionRow,
     InvestigationRow,
     PlanRow,
     PlanVersionRow,
@@ -565,3 +568,68 @@ class SqlAlchemyPlanRepository:
             .where(PlanVersionRow.plan_id == plan_id, PlanVersionRow.status == "APPROVED")
             .values(status="SUPERSEDED")
         )
+
+
+def _to_execution(row: ExecutionRow) -> Execution:
+    return Execution(
+        id=row.id,
+        investigation_id=row.investigation_id,
+        plan_version_id=row.plan_version_id,
+        project_id=row.project_id,
+        status=cast(ExecutionStatus, row.status),
+        idempotency_key=row.idempotency_key,
+        created_at=row.created_at,
+        started_at=row.started_at,
+        finished_at=row.finished_at,
+        error_code=row.error_code,
+    )
+
+
+class SqlAlchemyExecutionRepository:
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def add(self, execution: Execution) -> None:
+        self._session.add(
+            ExecutionRow(
+                id=execution.id,
+                investigation_id=execution.investigation_id,
+                plan_version_id=execution.plan_version_id,
+                project_id=execution.project_id,
+                status=execution.status,
+                idempotency_key=execution.idempotency_key,
+                created_at=execution.created_at,
+            )
+        )
+
+    def get(self, execution_id: UUID) -> Execution | None:
+        row = self._session.get(ExecutionRow, execution_id)
+        return _to_execution(row) if row else None
+
+    def get_by_idempotency_key(self, key: str) -> Execution | None:
+        row = self._session.scalars(
+            select(ExecutionRow).where(ExecutionRow.idempotency_key == key)
+        ).first()
+        return _to_execution(row) if row else None
+
+    def mark_running(self, execution_id: UUID, *, started_at: datetime) -> None:
+        # `started_at` is only set if it is not already set, so a redelivered
+        # job resuming the same execution does not rewrite when the work
+        # actually began. Idempotent by construction rather than by the caller
+        # remembering to check first.
+        self._session.execute(
+            update(ExecutionRow)
+            .where(ExecutionRow.id == execution_id)
+            .values(
+                status="RUNNING",
+                started_at=func.coalesce(ExecutionRow.started_at, started_at),
+            )
+        )
+
+    def list_for_investigation(self, investigation_id: UUID) -> list[Execution]:
+        rows = self._session.scalars(
+            select(ExecutionRow)
+            .where(ExecutionRow.investigation_id == investigation_id)
+            .order_by(ExecutionRow.created_at)
+        ).all()
+        return [_to_execution(row) for row in rows]

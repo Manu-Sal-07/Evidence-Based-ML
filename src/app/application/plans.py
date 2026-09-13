@@ -31,6 +31,7 @@ from uuid import UUID
 
 from app.domain.entities import (
     DatasetFinding,
+    Execution,
     Investigation,
     Plan,
     PlanVersion,
@@ -44,6 +45,7 @@ from app.domain.planning import PlannerPort, PlannerRejectedError
 from app.domain.problem_spec import ProblemSpec, validate_against_profile
 from app.domain.repositories import (
     DatasetRepository,
+    ExecutionRepository,
     InvestigationRepository,
     PlanRepository,
     ProfileRepository,
@@ -54,6 +56,21 @@ from app.domain.repositories import (
 # Findings at this severity block a plan outright (`ml/plan_validation.py`).
 _BLOCKING_SEVERITY = "critical"
 _ADVISORY_SEVERITY = "warning"
+
+
+@dataclass(frozen=True)
+class GraphPlanningResult:
+    """What the `generate_plans` node needs back.
+
+    Separate from `PlannedInvestigation` because the node stores token counts
+    in graph state and the HTTP path has no use for them — and one shape
+    serving both would put fields in state that nothing reads.
+    """
+
+    plans: list[tuple[Plan, PlanVersion]]
+    attempts: int
+    prompt_tokens: int
+    completion_tokens: int
 
 
 @dataclass(frozen=True)
@@ -72,6 +89,12 @@ class PlanService:
         profiles: ProfileRepository,
         projects: ProjectRepository,
         uow: UnitOfWork,
+        # Required, not optional. It was optional first, and the API forgot to
+        # pass it — so approvals silently committed with no execution to
+        # resume into, and every graph test that depended on one failed a long
+        # way from the cause. An optional dependency that silently changes
+        # behaviour is worse than a constructor argument nobody can forget.
+        executions: ExecutionRepository,
         planner: PlannerPort | None = None,
         clock: Callable[[], datetime] | None = None,
     ) -> None:
@@ -80,6 +103,7 @@ class PlanService:
         self._datasets = datasets
         self._profiles = profiles
         self._projects = projects
+        self._executions = executions
         self._uow = uow
         self._planner = planner
         self._now = clock or (lambda: datetime.now(UTC))
@@ -246,6 +270,37 @@ class PlanService:
         # without anything ever editing an approved row.
         self._plans.supersede_approved(version.plan_id)
         self._plans.approve(plan_version_id, approved_by=user.id, approved_at=now)
+
+        # `hld.md` §4.4 specifies approval as ONE transaction: approve the
+        # plan, insert the execution, enqueue the resume. The enqueue is
+        # week 8's queue; the first two are here, and they commit together.
+        #
+        # That matters more than it looks. If the execution were written in a
+        # second transaction, an approval could commit with nothing to resume
+        # into — a plan marked APPROVED and therefore immutable, pointing at
+        # no run, which no retry can repair because the plan can never be
+        # re-approved.
+        plan = self._plans.get_plan(version.plan_id)
+        investigation = self._investigations.get(plan.investigation_id) if plan else None
+        if investigation is not None:
+            self._executions.add(
+                Execution(
+                    id=new_id(),
+                    investigation_id=investigation.id,
+                    plan_version_id=plan_version_id,
+                    project_id=investigation.project_id,
+                    status="CREATED",
+                    # Derived from the plan version, not random: approving the
+                    # same version twice must collide on the unique index
+                    # rather than produce a second run. Week 8's queue
+                    # redelivers jobs, and this key is what makes a redelivery
+                    # harmless.
+                    idempotency_key=f"execute:{plan_version_id}",
+                    created_at=now,
+                )
+            )
+            self._investigations.set_status(investigation.id, "EXECUTING")
+
         self._uow.commit()
 
         approved = self._plans.get_version(plan_version_id)
@@ -316,6 +371,117 @@ class PlanService:
         if project is None or project.owner_id != user.id:
             raise NotFoundError("dataset version not found")
         return version
+
+    # --- graph-facing accessors -----------------------------------------------
+    #
+    # The graph runs in a worker, on behalf of an investigation rather than a
+    # request, so these skip the per-user ownership walk the HTTP paths use.
+    # That is safe only because reaching them requires a worker context: no
+    # route can call them, since `get_plan_service` wires no planner and these
+    # take no `User` to authorize against. The `_for_graph` naming keeps that
+    # obvious at every call site.
+
+    def investigation_for_graph(self, investigation_id: UUID) -> Investigation:
+        investigation = self._investigations.get(investigation_id)
+        if investigation is None:
+            raise NotFoundError("investigation not found")
+        return investigation
+
+    def profile_for_graph(self, dataset_version_id: UUID) -> dict[str, Any]:
+        profile = self._profiles.get_profile(dataset_version_id)
+        if profile is None:
+            raise InvalidInputError("dataset version has not been profiled")
+        return profile.profile
+
+    def findings_for_graph(self, dataset_version_id: UUID) -> list[DatasetFinding]:
+        return self._profiles.list_findings(dataset_version_id)
+
+    def generate_plans_for_graph(
+        self, *, investigation_id: UUID, leakage: LeakageSummary
+    ) -> GraphPlanningResult:
+        """Plan, without the ownership walk, using leakage the graph resolved.
+
+        Takes the summary as an argument rather than re-deriving it: the
+        `investigate_dataset` node already computed it and put the column
+        names in state, and recomputing here would let the plan be validated
+        against a different set of findings than the one the checkpoint
+        records.
+        """
+        if self._planner is None:
+            raise InvalidInputError("no planner is configured")
+
+        investigation = self.investigation_for_graph(investigation_id)
+        problem = _problem_from(investigation)
+        profile = self.profile_for_graph(investigation.dataset_version_id)
+
+        outcome = self._planner.generate(problem=problem, profile=profile, leakage=leakage)
+
+        now = self._now()
+        stored: list[tuple[Plan, PlanVersion]] = []
+        for spec in outcome.plans:
+            plan = Plan(id=new_id(), investigation_id=investigation.id, created_at=now)
+            version = PlanVersion(
+                id=new_id(),
+                plan_id=plan.id,
+                version=1,
+                spec=spec.model_dump(mode="json"),
+                status="PROPOSED",
+                created_by="planner_agent",
+                created_at=now,
+                rationale=outcome.rationale or None,
+            )
+            self._plans.add_plan(plan)
+            self._plans.add_version(version)
+            stored.append((plan, version))
+
+        self._investigations.set_status(investigation.id, "AWAITING_APPROVAL")
+        self._uow.commit()
+        return GraphPlanningResult(
+            plans=stored,
+            attempts=outcome.attempts,
+            prompt_tokens=outcome.usage.prompt_tokens,
+            completion_tokens=outcome.usage.completion_tokens,
+        )
+
+    def execution_for_plan_version(self, plan_version_id: UUID) -> Execution | None:
+        return self._executions.get_by_idempotency_key(f"execute:{plan_version_id}")
+
+    def approved_plan_version_for(self, investigation_id: UUID) -> PlanVersion | None:
+        """The one APPROVED version across all of an investigation's plans.
+
+        Returns at most one because `approve()` supersedes any previously
+        approved version of the same plan before approving the new one — so
+        "which plan was approved" always has a single answer, which is what
+        the resume path needs and what an audit record has to be able to say.
+        """
+        for plan in self._plans.list_plans(investigation_id):
+            for version in self._plans.list_versions(plan.id):
+                if version.status == "APPROVED":
+                    return version
+        return None
+
+    def set_investigation_status(self, investigation_id: UUID, status: str) -> None:
+        """Move the *user-visible* lifecycle forward.
+
+        Deliberately separate from the graph's own `current_node`. The graph
+        may retry a node several times without the user's view of the
+        investigation changing at all, and conflating the two would make a
+        transient retry look like a state change to anyone watching.
+        """
+        self._investigations.set_status(investigation_id, status)
+        self._uow.commit()
+
+    def mark_execution_running(self, execution_id: UUID | None) -> None:
+        """Record that the resumed graph reached execution.
+
+        Tolerates `None` because week 7's graph can be driven in tests with no
+        approval having happened. Week 9, which has real work to do here, will
+        require it.
+        """
+        if execution_id is None:
+            return
+        self._executions.mark_running(execution_id, started_at=self._now())
+        self._uow.commit()
 
 
 def leakage_summary(findings: list[DatasetFinding]) -> LeakageSummary:

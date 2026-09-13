@@ -194,3 +194,42 @@ class PlanVersion:
     rationale: str | None = None
     approved_by: UUID | None = None
     approved_at: datetime | None = None
+
+
+ExecutionStatus = Literal[
+    "CREATED",
+    "QUEUED",
+    "RUNNING",
+    "VALIDATING",
+    "COMPLETED",
+    "FAILED",
+    "CANCEL_REQUESTED",
+    "CANCELLED",
+]
+
+
+@dataclass(frozen=True)
+class Execution:
+    """One approved plan version, on its way to being run.
+
+    Created inside the approval transaction (`hld.md` §4.4), so an approval
+    that commits always has an execution to resume into and one that fails
+    leaves neither. `idempotency_key` is unique: approving the same plan
+    version twice cannot produce two executions, which is what week 8's queue
+    relies on when it redelivers a job.
+
+    `project_id` is denormalised from the investigation — `data-model.md`
+    labels it an authz shortcut. It is the first table to carry one, and it
+    exists so an execution's owner is one indexed read away rather than four.
+    """
+
+    id: UUID
+    investigation_id: UUID
+    plan_version_id: UUID
+    project_id: UUID
+    status: ExecutionStatus
+    idempotency_key: str
+    created_at: datetime
+    started_at: datetime | None = None
+    finished_at: datetime | None = None
+    error_code: str | None = None

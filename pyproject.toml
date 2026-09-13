@@ -27,6 +27,8 @@ dependencies = [
     # import-linter contract) rather than a silently-working import.
     "pandas>=2.2,<3.0",
     "numpy>=1.26,<2.1",
+    "langgraph>=1.2.11",
+    "langgraph-checkpoint-postgres>=3.1.2",
 ]
 
 [dependency-groups]
@@ -141,6 +143,17 @@ name = "application/ talks to infrastructure only through domain ports"
 type = "forbidden"
 source_modules = ["app.application"]
 forbidden_modules = ["app.infrastructure", "fastapi"]
+
+# ADR-006: "the framework is a dependency in `agents/` only, so the framework
+# stays replaceable." That sentence is only true if it is enforced. The runner
+# was written in `application/` first and this contract is what refused it —
+# the runner imports the compiled graph, the graph imports LangGraph, and the
+# application layer had silently acquired both.
+[[tool.importlinter.contracts]]
+name = "LangGraph stays inside agents/"
+type = "forbidden"
+source_modules = ["app.api", "app.application", "app.domain", "app.ml", "app.security"]
+forbidden_modules = ["langgraph", "langchain_core"]
 
 # `ml/` is described in CLAUDE.md §6 as "pure, testable". That is only true
 # if it is enforced: a profiler that could reach a database or an HTTP request

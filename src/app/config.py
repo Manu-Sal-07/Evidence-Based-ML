@@ -100,6 +100,15 @@ class Settings(BaseSettings):
     # nobody reads any more. See infrastructure/redis/profile_cache.py.
     profile_cache_ttl_seconds: int = Field(default=24 * 60 * 60, gt=0)
 
+    # --- langgraph checkpointer (ADR-006) ---------------------------------
+    # A separate psycopg pool from the SQLAlchemy engine, because the graph
+    # holds a checkpointer connection across a super-step while its nodes are
+    # using repository sessions — one shared pool would let a graph run
+    # deadlock against itself. Small, because a process runs one graph at a
+    # time. Counts toward the same cluster-wide `max_connections` ceiling as
+    # `db_pool_size + db_max_overflow`.
+    checkpointer_pool_size: int = Field(default=3, ge=1)
+
     @field_validator("database_url")
     @classmethod
     def _must_be_postgres_via_psycopg(cls, value: str) -> str:
