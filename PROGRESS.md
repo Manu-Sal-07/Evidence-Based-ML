@@ -1570,6 +1570,47 @@ to revise against). `execute_plan` currently records that execution started, whi
 real state transition a test can assert; week 9 adds training beneath it without moving
 the interrupt boundary.
 
+**Week-7 close-out: the learning loop found a cross-project IDOR.**
+`docs/learning/phase-07-graph-and-the-pause.md` records the five questions and their
+grading — the strongest session so far, and it produced both a schema fix and a
+correction to something this log asserted.
+
+**The fix.** `executions.project_id` is a denormalised authz shortcut, and the table
+shipped with two *independent* foreign keys — `investigation_id → investigations(id)`
+and `project_id → projects(id)` — with **nothing tying them together**. One bad insert
+pairing an investigation from project A with project B's id would make every
+authorization query that trusts the shortcut hand project B's owner access to project
+A's run. A cross-project IDOR created by the performance optimisation, in a product
+whose whole value is trustworthiness.
+
+Week 2 had already added `projects (id, owner_id)` for exactly this pattern; week 7
+simply failed to use it. Fixed by adding a unique key on `investigations (id,
+project_id)` and a composite foreign key from `executions` pointing at it, so a
+mismatched pair is unrepresentable.
+`test_an_execution_cannot_claim_a_project_its_investigation_does_not_belong_to` was
+**verified to fail against the old schema** before the fix landed. Migration 0006 was
+amended rather than superseded — it is unpushed and has run nowhere but a throwaway dev
+database.
+
+**The correction.** Both this log's migration and its docstring claimed the
+`checkpoint_migrations` seed stops LangGraph "re-running its own steps" if `setup()` is
+called. Measured this session, in both directions:
+
+```
+seed present  → setup() on an Alembic-built DB succeeded
+seed deleted  → setup() succeeded anyway, and re-seeded the table
+```
+
+Every statement in `PostgresSaver.MIGRATIONS` is `IF NOT EXISTS`-guarded, so re-running
+them is a harmless no-op. The seed avoids redundant DDL; it prevents no failure. **What
+actually protects production is `run_setup=False`.** Both docstrings now say that, and
+the claim is labelled as measured rather than assumed.
+
+```
+uv run pytest -q -m "not integration and not acceptance"   # 257 passed
+uv run pytest -q -m integration                            # 94 passed
+```
+
 ---
 
 ## Week 8 onward

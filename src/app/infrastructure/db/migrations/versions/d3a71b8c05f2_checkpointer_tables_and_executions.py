@@ -31,8 +31,16 @@ against what this migration created, so the upgrade fails a test rather than
 failing in production.
 
 `checkpoint_migrations` is seeded to the version this DDL corresponds to, so
-the library sees an up-to-date schema and does not try to re-run its own
-steps if `setup()` is ever called (as it is, deliberately, in tests).
+the library's view of the schema matches reality and `setup()` is a no-op if
+it is ever called (as it is, deliberately, in tests).
+
+Measured, because the first version of this note overstated it: with the seed
+removed, `setup()` against an Alembic-built database **still succeeds**. Every
+statement in `PostgresSaver.MIGRATIONS` is guarded — `CREATE TABLE IF NOT
+EXISTS`, `ADD COLUMN IF NOT EXISTS`, `CREATE INDEX ... IF NOT EXISTS` — so
+re-running all ten steps is harmless and simply re-seeds the table. The seed
+therefore avoids redundant DDL rather than preventing a failure. **What
+actually protects production is `run_setup=False`**, not this row.
 """
 
 from collections.abc import Sequence
@@ -131,12 +139,7 @@ def upgrade() -> None:
     op.create_table(
         "executions",
         sa.Column("id", postgresql.UUID(as_uuid=True), primary_key=True),
-        sa.Column(
-            "investigation_id",
-            postgresql.UUID(as_uuid=True),
-            sa.ForeignKey("investigations.id", ondelete="CASCADE"),
-            nullable=False,
-        ),
+        sa.Column("investigation_id", postgresql.UUID(as_uuid=True), nullable=False),
         # No cascade: an execution points at the exact plan version that
         # produced it, and that pointer is evidence. Deleting the plan is
         # refused rather than quietly orphaning the record.
@@ -147,15 +150,21 @@ def upgrade() -> None:
             nullable=False,
         ),
         # Denormalised owner, exactly as `data-model.md` labels it: an authz
-        # shortcut. Week 4's notes flagged the four-hop ownership walk as the
-        # thing to fix with a denormalised owner plus a constraint; this is
-        # the first table to carry one.
-        sa.Column(
-            "project_id",
-            postgresql.UUID(as_uuid=True),
-            sa.ForeignKey("projects.id"),
-            nullable=False,
-        ),
+        # shortcut, cutting a four-hop ownership walk to one indexed read.
+        #
+        # **A denormalised column is a second source of truth, so the database
+        # enforces that the two agree.** The composite foreign key below points
+        # at `investigations (id, project_id)`, which makes it impossible to
+        # insert an execution whose `investigation_id` belongs to project A
+        # while its `project_id` claims project B. Without it, one bad INSERT
+        # anywhere would hand project B's owner access to project A's run —
+        # a cross-project IDOR created by the optimisation itself.
+        #
+        # This was missed on the first pass: the table shipped with two
+        # independent foreign keys and nothing tying them together, which is
+        # precisely the failure week 2 added `projects (id, owner_id)` to
+        # prevent. Caught in the week-7 learning loop.
+        sa.Column("project_id", postgresql.UUID(as_uuid=True), nullable=False),
         sa.Column("status", sa.Text(), nullable=False, server_default=sa.text("'CREATED'")),
         # Unique, so approving the same plan version twice cannot produce two
         # executions. The database is the arbiter; week 8's queue relies on
@@ -169,6 +178,14 @@ def upgrade() -> None:
             "created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False
         ),
         sa.UniqueConstraint("idempotency_key", name="executions_idempotency_uq"),
+        # The composite FK. ON DELETE CASCADE travels with it, replacing the
+        # single-column key this used to have.
+        sa.ForeignKeyConstraint(
+            ["investigation_id", "project_id"],
+            ["investigations.id", "investigations.project_id"],
+            name="executions_investigation_project_fk",
+            ondelete="CASCADE",
+        ),
         sa.CheckConstraint(
             "status IN ('CREATED','QUEUED','RUNNING','VALIDATING','COMPLETED',"
             "'FAILED','CANCEL_REQUESTED','CANCELLED')",

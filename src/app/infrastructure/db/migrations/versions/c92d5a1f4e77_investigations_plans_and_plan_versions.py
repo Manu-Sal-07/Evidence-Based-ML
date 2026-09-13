@@ -114,6 +114,18 @@ def upgrade() -> None:
         "investigations",
         ["project_id", sa.text("created_at DESC")],
     )
+    # Redundant on its own — `id` is already the primary key — and that is the
+    # point: it exists so a *child* table carrying a denormalised `project_id`
+    # can declare a composite foreign key to `(id, project_id)` and have the
+    # database enforce that the two agree. Week 2 added the same shape to
+    # `projects (id, owner_id)` for exactly this reason.
+    #
+    # `executions` is the first table to use it. Without it, a denormalised
+    # owner is a second source of truth that can silently disagree with the
+    # first, which turns an authz shortcut into a cross-project IDOR.
+    op.create_unique_constraint(
+        "investigations_id_project_uniq", "investigations", ["id", "project_id"]
+    )
     op.execute(
         "CREATE TRIGGER investigations_set_updated_at BEFORE UPDATE ON investigations "
         "FOR EACH ROW EXECUTE FUNCTION set_updated_at()"
@@ -237,6 +249,7 @@ def downgrade() -> None:
     op.drop_table("plan_versions")
     op.drop_index("plans_investigation_idx", table_name="plans")
     op.drop_table("plans")
+    op.drop_constraint("investigations_id_project_uniq", "investigations", type_="unique")
     op.execute("DROP TRIGGER IF EXISTS investigations_set_updated_at ON investigations")
     op.drop_index("investigations_project_idx", table_name="investigations")
     op.drop_table("investigations")

@@ -483,3 +483,58 @@ def test_the_graph_works_against_the_alembic_created_tables(investigation, app_s
 
     assert state is not None
     assert state.investigation_id == UUID(created["id"])
+
+
+def test_an_execution_cannot_claim_a_project_its_investigation_does_not_belong_to(
+    investigation, api: TestClient, app_settings, migrated_postgres_url: str
+) -> None:
+    """The composite foreign key, and the IDOR it prevents.
+
+    `executions.project_id` is a denormalised authz shortcut, which makes it a
+    second source of truth. Left unconstrained, one bad INSERT — an
+    investigation from project A paired with project B's id — would hand
+    project B's owner access to project A's run, because every authorization
+    query trusts the shortcut. The optimisation would have created the
+    vulnerability.
+
+    `executions_investigation_project_fk` points at
+    `investigations (id, project_id)`, so the mismatch is unrepresentable
+    rather than merely unlikely. Found in the week-7 learning loop; the table
+    originally shipped with two independent foreign keys and nothing tying
+    them together.
+    """
+    from sqlalchemy.exc import IntegrityError
+
+    headers, created = investigation
+
+    # A second project, owned by the same user — the mismatch does not even
+    # need a second tenant to be dangerous, only a wrong id.
+    other = api.post("/api/v1/projects", json={"name": "other"}, headers=headers)
+    assert other.status_code == 201, other.text
+    foreign_project_id = other.json()["id"]
+    assert foreign_project_id != created["project_id"]
+
+    with _runner(app_settings, [_plans_json(["tenure", "charges"])]) as runner:
+        runner.start(UUID(created["id"]))
+    plans = api.get(f"/api/v1/investigations/{created['id']}/plans", headers=headers).json()
+
+    engine = create_engine(migrated_postgres_url)
+    with (
+        pytest.raises(IntegrityError, match="executions_investigation_project_fk"),
+        engine.begin() as c,
+    ):
+        c.execute(
+            text(
+                "INSERT INTO executions (id, investigation_id, plan_version_id, project_id, "
+                "idempotency_key) VALUES (:id, :inv, :pv, :proj, :key)"
+            ),
+            {
+                "id": uuid4(),
+                "inv": created["id"],
+                "pv": plans[0]["id"],
+                # The lie: this investigation does not belong to this project.
+                "proj": foreign_project_id,
+                "key": f"mismatch:{uuid4()}",
+            },
+        )
+    engine.dispose()

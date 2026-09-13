@@ -89,10 +89,17 @@ def checkpointer_pool(settings: Settings) -> Iterator[ConnectionPool]:
 def build_checkpointer(pool: ConnectionPool, *, run_setup: bool = False) -> PostgresSaver:
     """Wrap a pool in a saver.
 
-    `run_setup` defaults to **False**, which is the whole point. It is passed
-    `True` only by the test harness, which builds a throwaway database without
-    running Alembic. A production process that called `setup()` would be doing
-    schema management at boot with privileges it should not have.
+    `run_setup` defaults to **False**, and that default is the entire
+    protection. It is passed `True` only by a test harness building a
+    throwaway database without Alembic. A production process calling
+    `setup()` would be doing schema management at boot with privileges it
+    should not hold.
+
+    Worth knowing precisely, since it is easy to assume otherwise: calling
+    `setup()` against an Alembic-built database does **not** fail. LangGraph's
+    DDL is all `IF NOT EXISTS`, so it re-runs harmlessly. The danger is not a
+    crash — it is that the app needs `CREATE TABLE` privileges, and that a
+    library upgrade would silently apply new DDL nobody reviewed.
     """
     saver = PostgresSaver(pool)  # type: ignore[arg-type]
     if run_setup:
