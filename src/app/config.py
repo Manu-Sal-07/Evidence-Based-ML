@@ -10,7 +10,7 @@ from __future__ import annotations
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field, field_validator
+from pydantic import Field, ValidationInfo, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 Environment = Literal["local", "ci", "production"]
@@ -108,6 +108,61 @@ class Settings(BaseSettings):
     # time. Counts toward the same cluster-wide `max_connections` ceiling as
     # `db_pool_size + db_max_overflow`.
     checkpointer_pool_size: int = Field(default=3, ge=1)
+
+    # --- job queue (ADR-004) ----------------------------------------------
+    # How long a claimed job is protected from the reaper. The trade-off is
+    # symmetric and neither end is free: too short and a slow-but-healthy job
+    # is stolen and run twice; too long and a crashed worker's job sits
+    # invisible for that whole window before anyone retries it. 90s with a
+    # 30s heartbeat means a worker must miss three consecutive beats before
+    # it loses the job — enough slack for a GC pause or a brief database blip,
+    # and still under two minutes of dead air after a hard kill.
+    job_lease_seconds: int = Field(default=90, ge=5)
+    job_heartbeat_interval_seconds: float = Field(default=30.0, gt=0)
+    # ADR-004 accepts ~1s of polling latency for jobs measured in minutes.
+    # `LISTEN/NOTIFY` is the documented upgrade if that ever stops being true.
+    job_poll_interval_seconds: float = Field(default=1.0, gt=0)
+    job_reap_interval_seconds: float = Field(default=30.0, gt=0)
+
+    # --- sandbox (ADR-005) ------------------------------------------------
+    # Pinned by tag here and recorded per experiment, because "same spec +
+    # same dataset bytes + same image = same numbers" is the reproducibility
+    # claim the evidence model rests on. A floating tag quietly breaks it: a
+    # scikit-learn point release changing a default would move a stored metric
+    # with nothing in the plan or the data to explain it. Production should
+    # set this to a digest (`...@sha256:...`), which a tag cannot guarantee.
+    sandbox_image: str = "evidence-driven-ml-sandbox:dev"
+    # Sized for the datasets this system accepts (100 MB upload cap) with real
+    # headroom. A limit nobody ever reaches protects nothing.
+    sandbox_memory_mb: int = Field(default=2048, ge=128)
+    sandbox_cpus: float = Field(default=2.0, gt=0)
+    sandbox_pids_limit: int = Field(default=128, ge=16)
+    sandbox_tmpfs_mb: int = Field(default=256, ge=16)
+    sandbox_timeout_seconds: int = Field(default=900, ge=5)
+    sandbox_kill_grace_seconds: int = Field(default=10, ge=1)
+    # Where per-run staging directories are created on the host. `None` means
+    # the system temp dir. Worth being able to point elsewhere: on Docker
+    # Desktop a bind mount only works from a path the VM shares, and that set
+    # is configurable rather than universal.
+    sandbox_scratch_dir: str | None = None
+
+    @field_validator("job_heartbeat_interval_seconds")
+    @classmethod
+    def _heartbeat_must_beat_the_lease(cls, value: float, info: ValidationInfo) -> float:
+        """A heartbeat slower than the lease is a queue that eats itself.
+
+        Every job would lose its lease mid-run, be reaped, be claimed by
+        another worker, and run again — and the first worker would still be
+        working, so the duplicate is concurrent rather than sequential. It
+        fails at boot rather than at 3am, per the note at the top of this file.
+        """
+        lease = info.data.get("job_lease_seconds")
+        if lease is not None and value >= lease / 2:
+            raise ValueError(
+                f"job_heartbeat_interval_seconds ({value}) must be less than half of "
+                f"job_lease_seconds ({lease}), so a job survives a missed beat"
+            )
+        return value
 
     @field_validator("database_url")
     @classmethod

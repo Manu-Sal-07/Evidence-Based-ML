@@ -27,6 +27,7 @@ from app.infrastructure.db.repositories import (
     SqlAlchemyUnitOfWork,
 )
 from app.infrastructure.storage.object_store import S3ObjectStore
+from app.sandbox.inprocess import InProcessSandbox
 
 pytestmark = pytest.mark.integration
 
@@ -52,7 +53,7 @@ def uploaded(api: TestClient, login):
         files={"file": ("data.csv", io.BytesIO(CSV.encode()), "text/csv")},
         headers=headers,
     )
-    assert upload.status_code == 201, upload.text
+    assert upload.status_code == 202, upload.text
     return headers, upload.json()
 
 
@@ -67,6 +68,7 @@ def _version_id(api: TestClient, headers: dict[str, str], postgres_url: str) -> 
 def _service(postgres_url: str, app_settings) -> tuple[ProfilingService, Session]:
     session = Session(create_engine(postgres_url), expire_on_commit=False)
     service = ProfilingService(
+        sandbox=InProcessSandbox(),
         datasets=SqlAlchemyDatasetRepository(session),
         profiles=SqlAlchemyProfileRepository(session),
         object_store=S3ObjectStore(app_settings),

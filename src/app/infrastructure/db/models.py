@@ -19,10 +19,13 @@ from sqlalchemy import (
     BigInteger,
     Boolean,
     DateTime,
+    Float,
     ForeignKey,
+    ForeignKeyConstraint,
     Integer,
     LargeBinary,
     Numeric,
+    SmallInteger,
     Text,
     func,
 )
@@ -177,12 +180,31 @@ class PlanVersionRow(Base):
 class ExecutionRow(Base):
     __tablename__ = "executions"
 
-    id: Mapped[UUID] = mapped_column(primary_key=True)
-    investigation_id: Mapped[UUID] = mapped_column(
-        ForeignKey("investigations.id", ondelete="CASCADE")
+    # One composite foreign key, not two independent ones. `project_id` is
+    # denormalised from the investigation as an authz shortcut, which makes it
+    # a second source of truth — so the database enforces that the two agree.
+    # Two separate keys would each be satisfied by an execution whose
+    # investigation belongs to project A while its `project_id` claims project
+    # B, and every authorization query trusts the shortcut: a cross-project
+    # IDOR created by the optimisation itself.
+    #
+    # Declared here even though `Base.metadata` never creates a table (Alembic
+    # owns the DDL, and `tests/conftest.py` says why). This class is where the
+    # schema is *read*; a model that omits the constraint carrying the security
+    # property teaches the next reader the wrong shape.
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["investigation_id", "project_id"],
+            ["investigations.id", "investigations.project_id"],
+            name="executions_investigation_project_fk",
+            ondelete="CASCADE",
+        ),
     )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    investigation_id: Mapped[UUID] = mapped_column()
     plan_version_id: Mapped[UUID] = mapped_column(ForeignKey("plan_versions.id"))
-    project_id: Mapped[UUID] = mapped_column(ForeignKey("projects.id"))
+    project_id: Mapped[UUID] = mapped_column()
     status: Mapped[str] = mapped_column(Text, server_default="CREATED")
     idempotency_key: Mapped[str] = mapped_column(Text)
     error_code: Mapped[str | None] = mapped_column(Text)
@@ -190,3 +212,73 @@ class ExecutionRow(Base):
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class JobRow(Base):
+    """The queue table (ADR-004, migration `a4e93c17b508`).
+
+    No relationships and no foreign keys, deliberately. A job is generic: the
+    queue knows nothing about datasets, investigations or plans, and its
+    `payload` is a JSONB document of ids the handler interprets. Giving it a
+    `dataset_version_id` column would mean one nullable column per job type
+    and a table that has to change every time a handler is added.
+    """
+
+    __tablename__ = "jobs"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    type: Mapped[str] = mapped_column(Text)
+    payload: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    status: Mapped[str] = mapped_column(Text, server_default="QUEUED")
+    priority: Mapped[int] = mapped_column(SmallInteger, server_default="100")
+    attempts: Mapped[int] = mapped_column(SmallInteger, server_default="0")
+    max_attempts: Mapped[int] = mapped_column(SmallInteger, server_default="3")
+    idempotency_key: Mapped[str] = mapped_column(Text)
+    run_after: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    lease_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    locked_by: Mapped[str | None] = mapped_column(Text)
+    last_error: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class ExperimentRow(Base):
+    __tablename__ = "experiments"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    execution_id: Mapped[UUID] = mapped_column(ForeignKey("executions.id", ondelete="CASCADE"))
+    plan_version_id: Mapped[UUID] = mapped_column(ForeignKey("plan_versions.id"))
+    kind: Mapped[str] = mapped_column(Text)
+    model_key: Mapped[str] = mapped_column(Text)
+    hyperparams: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    validation_spec: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    executor_version: Mapped[str] = mapped_column(Text)
+    sandbox_image: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class ExperimentRunRow(Base):
+    __tablename__ = "experiment_runs"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    experiment_id: Mapped[UUID] = mapped_column(ForeignKey("experiments.id", ondelete="CASCADE"))
+    fold_index: Mapped[int | None] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(Text)
+    resource_usage: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    artifact_uri: Mapped[str | None] = mapped_column(Text)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class MetricRow(Base):
+    __tablename__ = "metrics"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    experiment_run_id: Mapped[UUID] = mapped_column(
+        ForeignKey("experiment_runs.id", ondelete="CASCADE")
+    )
+    name: Mapped[str] = mapped_column(Text)
+    # Float(53) is Postgres DOUBLE PRECISION. These are measurements produced
+    # by floating-point arithmetic, not money — NUMERIC would imply a
+    # precision the computation never had.
+    value: Mapped[float] = mapped_column(Float(53))

@@ -23,19 +23,26 @@ from sqlalchemy.orm import Session
 from app.agents.nodes import NodeContext
 from app.agents.planner import Planner
 from app.agents.runner import InvestigationRunner
+from app.application.execution import ExecutionService
 from app.application.plans import PlanService
 from app.config import Settings
 from app.domain.llm import LLMPort
+from app.domain.sandbox import SandboxPort
 from app.infrastructure.db.repositories import (
     SqlAlchemyDatasetRepository,
     SqlAlchemyExecutionRepository,
+    SqlAlchemyExperimentRepository,
     SqlAlchemyInvestigationRepository,
+    SqlAlchemyJobRepository,
     SqlAlchemyPlanRepository,
     SqlAlchemyProfileRepository,
     SqlAlchemyProjectRepository,
     SqlAlchemyUnitOfWork,
 )
 from app.infrastructure.langgraph.checkpointer import build_checkpointer, checkpointer_pool
+from app.infrastructure.storage.object_store import S3ObjectStore
+from app.sandbox.launcher import DockerSandbox
+from app.sandbox.limits import SandboxLimits
 
 
 def plan_service_factory(planner: Planner | None) -> Callable[[Session], PlanService]:
@@ -53,8 +60,50 @@ def plan_service_factory(planner: Planner | None) -> Callable[[Session], PlanSer
             profiles=SqlAlchemyProfileRepository(session),
             projects=SqlAlchemyProjectRepository(session),
             executions=SqlAlchemyExecutionRepository(session),
+            jobs=SqlAlchemyJobRepository(session),
             uow=SqlAlchemyUnitOfWork(session),
             planner=planner,
+        )
+
+    return build
+
+
+def execution_service_factory(
+    *, settings: Settings, sandbox: SandboxPort | None = None
+) -> Callable[[Session], ExecutionService]:
+    """Bind the sandbox adapter, leave the session open.
+
+    `sandbox` is injectable so a test can substitute a fake and exercise the
+    persistence path — experiments, folds, metrics, exit reasons — without a
+    Docker daemon. The isolation properties get their own tests against a real
+    container; mixing the two would make every persistence test depend on an
+    image build.
+    """
+    adapter = sandbox or DockerSandbox(
+        image=settings.sandbox_image,
+        limits=SandboxLimits(
+            memory_mb=settings.sandbox_memory_mb,
+            cpus=settings.sandbox_cpus,
+            pids_limit=settings.sandbox_pids_limit,
+            tmpfs_mb=settings.sandbox_tmpfs_mb,
+            timeout_seconds=settings.sandbox_timeout_seconds,
+            kill_grace_seconds=settings.sandbox_kill_grace_seconds,
+        ),
+        host_scratch_dir=settings.sandbox_scratch_dir,
+    )
+    object_store = S3ObjectStore(settings)
+
+    def build(session: Session) -> ExecutionService:
+        return ExecutionService(
+            executions=SqlAlchemyExecutionRepository(session),
+            experiments=SqlAlchemyExperimentRepository(session),
+            investigations=SqlAlchemyInvestigationRepository(session),
+            plans=SqlAlchemyPlanRepository(session),
+            datasets=SqlAlchemyDatasetRepository(session),
+            object_store=object_store,
+            sandbox=adapter,
+            sandbox_image=settings.sandbox_image,
+            uow=SqlAlchemyUnitOfWork(session),
         )
 
     return build
@@ -67,6 +116,7 @@ def investigation_runner(
     engine: Engine,
     llm: LLMPort,
     run_checkpointer_setup: bool = False,
+    sandbox: SandboxPort | None = None,
 ) -> Iterator[InvestigationRunner]:
     """Assemble a runner, and tear its pool down afterwards.
 
@@ -77,6 +127,7 @@ def investigation_runner(
     """
     planner = Planner(llm)
     build_service = plan_service_factory(planner)
+    build_executor = execution_service_factory(settings=settings, sandbox=sandbox)
 
     def session_factory() -> Session:
         # `expire_on_commit=False`, matching every other session in the
@@ -91,6 +142,7 @@ def investigation_runner(
                 session_factory=session_factory,
                 plan_service_factory=build_service,
                 planner=planner,
+                execution_service_factory=build_executor,
             ),
             checkpointer=checkpointer,
             session_factory=session_factory,

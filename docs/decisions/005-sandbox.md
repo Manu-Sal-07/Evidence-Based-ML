@@ -26,5 +26,50 @@ Option 2 is arguably the proportionate answer given ADR-003, and that trade-off 
 - I/O is via mounted paths: input dataset read-only in, results out. **No credentials, no environment secrets, no network.** The worker moves results to object storage.
 - Kills must be attributable: `SIGTERM`, then `SIGKILL` after a grace period, and the exit reason (`OOMKilled`, `timeout`, `nonzero_exit`) is recorded in `experiment_runs.resource_usage`. "Failed" with no reason is useless to a user.
 
+## Built in week 9 — what the decision actually cost, and what it caught
+
+Recorded after implementation rather than left as a plan, because the gap
+between the two is the interesting part.
+
+**Container granularity landed at one per *experiment*, not per fold.** The
+ADR says "per experiment run", which predates `experiment_runs` meaning folds.
+Five folds of one plan are the same code on the same data — they are not
+adversarial to each other — so per-fold containers would have bought
+separation between things that do not need separating, at 5x the container
+starts and 5x the CSV parse. Measured: ~1.7s end to end for a 5-fold logistic
+regression on 400 rows, of which ~1.2s is container start.
+
+**Three things were verified rather than assumed:**
+
+- `--memory` alone is not a limit. Without `--memory-swap` set equal to it, a
+  container that hits the ceiling starts swapping and runs indefinitely
+  instead of being killed. `SandboxLimits` sets both, plus `mem_swappiness=0`.
+- An OOM kill and a timeout kill **both exit 137**. `State.OOMKilled` is the
+  only discriminator, and telling a user "timed out" when they exceeded a
+  memory limit sends them to optimise the wrong thing.
+- Timeout detection is transport-dependent. `container.wait(timeout=...)`
+  raises `requests.ReadTimeout` over a Unix socket and a `ConnectionError`
+  wrapping `urllib3`'s `ReadTimeoutError` over a Windows named pipe — a type
+  with no "Timeout" in its name. The first implementation matched on the
+  outermost type, let the exception escape, and left the container running. A
+  timeout that is not detected is not a degraded timeout; it is none.
+
+**The image is a security control, not a packaging detail.** It installs only
+pandas, numpy, scikit-learn and pydantic, and copies only `domain/`, `ml/` and
+`sandbox/`. There is no SQLAlchemy, no psycopg, no boto3, no Docker SDK — so a
+compromised container has no database driver to connect with and no S3 client
+to exfiltrate through, even if it had credentials and a network, which it has
+neither of. The build fails if `app/sandbox/runner.py` acquires a forbidden
+import, which makes the rule physical rather than advisory; an import-linter
+contract catches the same thing faster in CI.
+
+**Consequence not anticipated in the original decision:** the executor became
+a *port*. `application/execution.py` is the use case that runs an experiment,
+and `application/` may not import `infrastructure/` — so the launcher could
+not be called directly without dragging the Docker SDK into the application
+layer. The contract moved to `domain/sandbox.py` as `SandboxPort` and the
+launcher became its adapter. Same correction as week 6's `PlannerPort` and
+week 7's runner, caught the same way, by the same contract.
+
 ## Revisit when
 Multi-tenant untrusted workloads at scale — then gVisor/Firecracker, or per-tenant node pools.

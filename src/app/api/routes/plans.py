@@ -49,9 +49,14 @@ class InvestigationResponse(BaseModel):
     status: str
     problem_spec: dict[str, Any] | None
     created_at: datetime
+    #: The job accepted alongside this resource. Present on the 202 responses,
+    #: absent on a plain GET — a read is not an acceptance of anything.
+    job_id: UUID | None = None
 
     @classmethod
-    def of(cls, investigation: Investigation) -> InvestigationResponse:
+    def of(
+        cls, investigation: Investigation, *, job_id: UUID | None = None
+    ) -> InvestigationResponse:
         return cls(
             id=investigation.id,
             project_id=investigation.project_id,
@@ -59,6 +64,7 @@ class InvestigationResponse(BaseModel):
             status=investigation.status,
             problem_spec=investigation.problem_spec,
             created_at=investigation.created_at,
+            job_id=job_id,
         )
 
 
@@ -71,10 +77,13 @@ class PlanVersionResponse(BaseModel):
     spec: dict[str, Any]
     rationale: str | None
     approved_at: datetime | None
+    #: The resume job the approval enqueued. Only ever set on the 202.
+    job_id: UUID | None = None
 
     @classmethod
-    def of(cls, version: PlanVersion) -> PlanVersionResponse:
+    def of(cls, version: PlanVersion, *, job_id: UUID | None = None) -> PlanVersionResponse:
         return cls(
+            job_id=job_id,
             id=version.id,
             plan_id=version.plan_id,
             version=version.version,
@@ -93,7 +102,11 @@ class PlanVersionResponse(BaseModel):
 
 @router.post(
     "/investigations",
-    status_code=status.HTTP_201_CREATED,
+    # 202: the investigation row exists, but the thing the caller actually
+    # wants — plans to approve — is produced by a graph run enqueued in the
+    # same transaction and executed in the worker. Returning 201 would claim
+    # the resource is finished when its interesting half has not started.
+    status_code=status.HTTP_202_ACCEPTED,
     response_model=InvestigationResponse,
 )
 def create_investigation(
@@ -101,7 +114,7 @@ def create_investigation(
     user: CurrentUser,
     service: PlanServiceDep,
 ) -> InvestigationResponse:
-    investigation = service.create_investigation(
+    created = service.create_investigation(
         dataset_version_id=body.dataset_version_id,
         user=user,
         user_request=body.user_request,
@@ -109,7 +122,7 @@ def create_investigation(
         target=body.target,
         time_column=body.time_column,
     )
-    return InvestigationResponse.of(investigation)
+    return InvestigationResponse.of(created.investigation, job_id=created.job.id)
 
 
 @router.get("/investigations/{investigation_id}", response_model=InvestigationResponse)
@@ -138,7 +151,11 @@ def get_plan_version(
     )
 
 
-@router.post("/plans/{plan_version_id}/approve", response_model=PlanVersionResponse)
+@router.post(
+    "/plans/{plan_version_id}/approve",
+    status_code=status.HTTP_202_ACCEPTED,
+    response_model=PlanVersionResponse,
+)
 def approve_plan_version(
     plan_version_id: UUID, user: CurrentUser, service: PlanServiceDep
 ) -> PlanVersionResponse:
@@ -148,14 +165,15 @@ def approve_plan_version(
     ambiguous the moment a revision exists, and an audit record that cannot
     say exactly what was approved is not an audit record.
 
-    `hld.md` §4.1 specifies `202 Accepted` here, because in the finished
-    system approval resumes the graph and schedules execution. Week 6 returns
-    **200** with the approved version: there is no job to accept yet, and
-    returning 202 for work nothing will do would be a lie the acceptance test
-    would have to be written around. It becomes 202 in week 8, when approval
-    genuinely enqueues something.
+    **202 at last** — `hld.md` §4.1 specified it in week 0 and week 6 returned
+    200 deliberately, because there was no job to accept and returning 202 for
+    work nothing would do is a lie the acceptance test would have had to be
+    written around. Now the approval transaction really does enqueue a
+    `resume_investigation` job, so 202 is the accurate answer: the decision is
+    recorded and durable, and the execution it triggers happens in the worker.
     """
-    return PlanVersionResponse.of(service.approve(plan_version_id=plan_version_id, user=user))
+    result = service.approve(plan_version_id=plan_version_id, user=user)
+    return PlanVersionResponse.of(result.version, job_id=result.job.id if result.job else None)
 
 
 @router.post("/plans/{plan_version_id}/reject", response_model=PlanVersionResponse)

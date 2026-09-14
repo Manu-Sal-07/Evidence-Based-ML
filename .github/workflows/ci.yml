@@ -84,8 +84,20 @@ jobs:
       - name: Install dependencies (incl. dev group)
         run: uv sync --locked --all-groups
 
+      - name: Build the sandbox image (ADR-005)
+        # Built here rather than left to the test fixture so a broken
+        # Dockerfile fails as a build step with readable output, instead of as
+        # a `pytest.skip` that would let the isolation suite pass by not
+        # running. The fixture still builds it when absent, for local runs.
+        #
+        # The build is itself a test: the image installs only pandas, numpy,
+        # scikit-learn and pydantic, and its final RUN imports the runner. A
+        # forbidden import in `app/sandbox/runner.py` fails right here.
+        run: docker build -f deploy/sandbox.Dockerfile -t evidence-driven-ml-sandbox:dev .
+
       - name: pytest (integration)
         # testcontainers talks to the Docker daemon that ubuntu-latest
         # runners already provide — no `services:` block needed, since each
-        # test owns the lifecycle of its own Postgres.
+        # test owns the lifecycle of its own Postgres. The same daemon runs
+        # the sandbox containers that `tests/security/` asserts against.
         run: uv run pytest -q -m integration

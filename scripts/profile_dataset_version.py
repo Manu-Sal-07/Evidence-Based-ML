@@ -1,13 +1,16 @@
-"""Profile one stored dataset version.
+"""Profile one stored dataset version, by hand.
 
-The queue is week 8. Until it exists, this script is how profiling is
-actually driven — and having it means `ProfilingService` has a real caller
-today rather than being scaffolding waiting for a worker (week 1 deleted
-`create_session_factory` for exactly that reason).
+**No longer the way profiling happens.** Week 8's queue took that over: an
+upload enqueues a `profile_dataset` job in the same transaction that writes
+the dataset version, and `app.worker` claims it. The prediction this script
+carried for four weeks turned out to be right — the worker's loop replaced
+the argument parsing and `ProfilingService.profile_version` did not change at
+all.
 
-It is also a preview of the worker's shape: build a session, build the
-service from repositories, call one function, commit. When week 8 lands, the
-worker's loop replaces the argument parsing and nothing else changes.
+Kept because it is still the shortest way to re-profile one version during
+development without waiting for a worker to pick it up, and because `--force`
+has no equivalent on the queue path (a job is keyed on the version, so a
+second enqueue while one is outstanding is deliberately a no-op).
 
     uv run python scripts/profile_dataset_version.py <dataset_version_id>
 """
@@ -32,6 +35,7 @@ from app.infrastructure.db.repositories import (
 )
 from app.infrastructure.logging import configure_logging
 from app.infrastructure.storage.object_store import S3ObjectStore
+from app.sandbox.inprocess import InProcessSandbox
 
 
 def main() -> int:
@@ -51,6 +55,7 @@ def main() -> int:
     try:
         with Session(engine, expire_on_commit=False) as session:
             service = ProfilingService(
+                sandbox=InProcessSandbox(),
                 datasets=SqlAlchemyDatasetRepository(session),
                 profiles=SqlAlchemyProfileRepository(session),
                 object_store=S3ObjectStore(settings),

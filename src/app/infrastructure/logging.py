@@ -19,6 +19,8 @@ from __future__ import annotations
 import logging
 import re
 import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Any, Literal
 
 import structlog
@@ -109,6 +111,26 @@ def clear_correlation_id() -> None:
     the next unrelated request handled by that thread.
     """
     structlog.contextvars.unbind_contextvars(CORRELATION_ID_KEY)
+
+
+@contextmanager
+def correlation_scope(correlation_id: str) -> Iterator[None]:
+    """Bind an ID for the duration of a block, and always unbind it.
+
+    The worker's equivalent of the API middleware: a job gets a correlation ID
+    the same way a request does, so every line a handler emits — including the
+    graph's, several layers down — joins back to the row that triggered it.
+
+    The `finally` is the whole reason this exists. Contextvars outlive the
+    block that set them, and the worker loop runs every job on the same
+    thread, so a leaked ID would quietly attach itself to the next unrelated
+    job. Same failure `clear_correlation_id` prevents for the threadpool.
+    """
+    bind_correlation_id(correlation_id)
+    try:
+        yield
+    finally:
+        clear_correlation_id()
 
 
 def get_logger(name: str | None = None) -> structlog.stdlib.BoundLogger:

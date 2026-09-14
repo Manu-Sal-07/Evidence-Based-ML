@@ -36,6 +36,7 @@ from app.infrastructure.db.repositories import (
 )
 from app.infrastructure.llm.stub import StubLLM
 from app.infrastructure.storage.object_store import S3ObjectStore
+from app.sandbox.inprocess import InProcessSandbox
 
 pytestmark = pytest.mark.integration
 
@@ -77,7 +78,7 @@ def investigation(api: TestClient, login, migrated_postgres_url: str, app_settin
         files={"file": ("data.csv", io.BytesIO(CSV.encode()), "text/csv")},
         headers=headers,
     )
-    assert upload.status_code == 201, upload.text
+    assert upload.status_code == 202, upload.text
 
     engine = create_engine(migrated_postgres_url)
     with engine.begin() as connection:
@@ -89,6 +90,7 @@ def investigation(api: TestClient, login, migrated_postgres_url: str, app_settin
     session = Session(create_engine(migrated_postgres_url), expire_on_commit=False)
     try:
         ProfilingService(
+            sandbox=InProcessSandbox(),
             datasets=SqlAlchemyDatasetRepository(session),
             profiles=SqlAlchemyProfileRepository(session),
             object_store=S3ObjectStore(app_settings),
@@ -107,7 +109,9 @@ def investigation(api: TestClient, login, migrated_postgres_url: str, app_settin
         },
         headers=headers,
     )
-    assert created.status_code == 201, created.text
+    # 202, not 201: creating an investigation enqueues the graph run that
+    # produces the plans, and that run happens in the worker.
+    assert created.status_code == 202, created.text
     return headers, created.json()
 
 
@@ -117,6 +121,12 @@ def _runner(app_settings: Settings, responses: list[str]):
         settings=app_settings,
         engine=engine,
         llm=StubLLM(responses),
+        # The in-process sandbox, named explicitly. These tests are about the
+        # graph, the checkpointer and the pause; the isolation properties are
+        # tested where they are the subject (`test_sandbox.py`), and a real
+        # container per test here would add a container start to every one of
+        # them to assert nothing they are about.
+        sandbox=InProcessSandbox(),
         # Alembic owns this DDL in production; the test database is built by
         # the migration too, so setup() is not needed — passing False here is
         # itself the assertion that the migration created what the library
@@ -210,7 +220,7 @@ def test_a_separate_operating_system_process_can_resume_the_run(
 
     plans = api.get(f"/api/v1/investigations/{investigation_id}/plans", headers=headers).json()
     approved = api.post(f"/api/v1/plans/{plans[0]['id']}/approve", headers=headers)
-    assert approved.status_code == 200, approved.text
+    assert approved.status_code == 202, approved.text
 
     # --- process 2: a genuinely separate OS process --------------------------
     environment = {
@@ -220,6 +230,11 @@ def test_a_separate_operating_system_process_can_resume_the_run(
         "S3_ACCESS_KEY": app_settings.s3_access_key,
         "S3_SECRET_KEY": app_settings.s3_secret_key,
         "S3_ENDPOINT_URL": app_settings.s3_endpoint_url or "",
+        # Week 9: the resumed graph now downloads the dataset to hand it to
+        # the sandbox, so the subprocess needs the test bucket rather than the
+        # default. Before the executor existed, resume touched no object
+        # storage at all and this was not needed.
+        "S3_BUCKET": app_settings.s3_bucket,
         "REDIS_URL": app_settings.redis_url,
         "LOG_FORMAT": "console",
     }
@@ -259,12 +274,20 @@ def test_resuming_records_that_execution_started(
     engine = create_engine(migrated_postgres_url)
     with engine.begin() as connection:
         row = connection.execute(
-            text("SELECT status, started_at FROM executions WHERE investigation_id = :i"),
+            text(
+                "SELECT status, started_at, finished_at FROM executions WHERE investigation_id = :i"
+            ),
             {"i": created["id"]},
         ).one()
     engine.dispose()
-    assert row.status == "RUNNING"
+    # Week 7 asserted RUNNING here, because `execute_plan` did nothing but
+    # record the transition. Week 9 put the executor underneath it without
+    # moving the interrupt boundary, so the node now runs the experiments and
+    # closes the execution out. `started_at` is still the thing that proves
+    # the resume arrived; `finished_at` is the new half.
+    assert row.status == "COMPLETED"
     assert row.started_at is not None
+    assert row.finished_at is not None
 
 
 def test_resuming_twice_does_not_rewrite_when_execution_started(

@@ -7,12 +7,15 @@ nothing above this layer ever holds a `Session`-attached object.
 
 from __future__ import annotations
 
+import json
+from collections.abc import Sequence
 from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any, cast
 from uuid import UUID
 
-from sqlalchemy import case, delete, func, select, update
+from sqlalchemy import case, delete, func, select, text, update
+from sqlalchemy.engine import CursorResult, Result, RowMapping
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -23,8 +26,13 @@ from app.domain.entities import (
     DatasetVersion,
     Execution,
     ExecutionStatus,
+    Experiment,
+    ExperimentKind,
+    ExperimentRun,
+    ExperimentRunStatus,
     Investigation,
     InvestigationStatus,
+    Metric,
     Plan,
     PlanAuthor,
     PlanVersion,
@@ -36,19 +44,28 @@ from app.domain.entities import (
     User,
 )
 from app.domain.errors import ConflictError
+from app.domain.jobs import Job, JobStatus, LeaseState
 from app.infrastructure.db.models import (
     DatasetFindingRow,
     DatasetProfileRow,
     DatasetRow,
     DatasetVersionRow,
     ExecutionRow,
+    ExperimentRow,
+    ExperimentRunRow,
     InvestigationRow,
+    JobRow,
+    MetricRow,
     PlanRow,
     PlanVersionRow,
     ProjectRow,
     RefreshTokenRow,
     UserRow,
 )
+
+# Enough to identify a failure, short enough that a job retried three times a
+# minute cannot fill a disk with somebody else's stack trace.
+_MAX_JOB_ERROR_CHARS = 2000
 
 
 class SqlAlchemyUnitOfWork:
@@ -312,6 +329,22 @@ class SqlAlchemyProfileRepository:
         self._session = session
 
     def add_profile(self, profile: DatasetProfile) -> None:
+        """Insert the profile, flushing so the conflict surfaces here.
+
+        The explicit `flush` is the point. Without it the INSERT is pending
+        until *something* triggers a flush — and in `_persist` that something
+        was the next statement's autoflush, which raised a raw SQLAlchemy
+        `IntegrityError` from a line that looked like an unrelated UPDATE,
+        several frames from the write that actually conflicted. Worse, it
+        escaped as an infrastructure exception rather than the `ConflictError`
+        the `UnitOfWork` port promises, because that conversion only happens
+        on `commit()`.
+
+        Flushing here makes the conflict deterministic, attributable to this
+        write, and typed — which is what lets the caller treat "another worker
+        already profiled this version" as the success it is. Still one
+        transaction: a later rollback undoes this flush like any other write.
+        """
         self._session.add(
             DatasetProfileRow(
                 id=profile.id,
@@ -321,6 +354,12 @@ class SqlAlchemyProfileRepository:
                 computed_at=profile.computed_at,
             )
         )
+        try:
+            self._session.flush()
+        except IntegrityError as exc:
+            if "dataset_profiles_version_uniq" not in str(exc.orig):
+                raise
+            raise ConflictError("this dataset version has already been profiled") from exc
 
     def get_profile(self, dataset_version_id: UUID) -> DatasetProfile | None:
         row = self._session.scalars(
@@ -626,6 +665,29 @@ class SqlAlchemyExecutionRepository:
             )
         )
 
+    def mark_finished(
+        self,
+        execution_id: UUID,
+        *,
+        status: str,
+        finished_at: datetime,
+        error_code: str | None = None,
+        error_detail: dict[str, Any] | None = None,
+    ) -> None:
+        # `finished_at` uses coalesce for the same reason `started_at` does:
+        # a redelivered job re-entering this path must not rewrite when the
+        # work actually ended.
+        self._session.execute(
+            update(ExecutionRow)
+            .where(ExecutionRow.id == execution_id)
+            .values(
+                status=status,
+                finished_at=func.coalesce(ExecutionRow.finished_at, finished_at),
+                error_code=error_code,
+                error_detail=error_detail,
+            )
+        )
+
     def list_for_investigation(self, investigation_id: UUID) -> list[Execution]:
         rows = self._session.scalars(
             select(ExecutionRow)
@@ -633,3 +695,551 @@ class SqlAlchemyExecutionRepository:
             .order_by(ExecutionRow.created_at)
         ).all()
         return [_to_execution(row) for row in rows]
+
+
+def _to_job(row: JobRow) -> Job:
+    return Job(
+        id=row.id,
+        type=row.type,
+        payload=dict(row.payload),
+        status=cast(JobStatus, row.status),
+        idempotency_key=row.idempotency_key,
+        created_at=row.created_at,
+        priority=row.priority,
+        attempts=row.attempts,
+        max_attempts=row.max_attempts,
+        run_after=row.run_after,
+        lease_expires_at=row.lease_expires_at,
+        locked_by=row.locked_by,
+        last_error=row.last_error,
+        updated_at=row.updated_at,
+    )
+
+
+def _rows_affected(result: Result[Any]) -> int:
+    """How many rows an UPDATE touched.
+
+    `rowcount` is a DBAPI cursor attribute, so it exists only on
+    `CursorResult` — `Session.execute` is typed as returning the more general
+    `Result`, which is why this needs a cast rather than a plain attribute
+    read. Worth a named helper: several queue methods report "did this
+    transition actually happen?" and the answer is always this number.
+    """
+    return cast("CursorResult[Any]", result).rowcount
+
+
+def _job_from_mapping(row: RowMapping) -> Job:
+    """Build a `Job` from a raw `RETURNING *` row.
+
+    The claim and enqueue statements are raw SQL, so what comes back is a
+    mapping rather than a `JobRow`. Mapped here rather than re-fetching
+    through the ORM: a second SELECT after the UPDATE would be a round trip to
+    read a row the database just handed us.
+    """
+    return Job(
+        id=row["id"],
+        type=row["type"],
+        payload=dict(row["payload"]),
+        status=cast(JobStatus, row["status"]),
+        idempotency_key=row["idempotency_key"],
+        created_at=row["created_at"],
+        priority=row["priority"],
+        attempts=row["attempts"],
+        max_attempts=row["max_attempts"],
+        run_after=row["run_after"],
+        lease_expires_at=row["lease_expires_at"],
+        locked_by=row["locked_by"],
+        last_error=row["last_error"],
+        updated_at=row["updated_at"],
+    )
+
+
+class SqlAlchemyJobRepository:
+    """The queue (ADR-004).
+
+    Written as raw `text()` SQL rather than through the ORM, which is a
+    departure from every other repository here and is worth the exception. The
+    claim is a CTE containing `FOR UPDATE SKIP LOCKED` feeding an `UPDATE ...
+    RETURNING`, and that shape *is* the design. Expressing it through a query
+    builder would hide the one query in this codebase most worth reading.
+
+    Every method below is a single statement. That is not stylistic: two
+    statements means a window between them, and every classic queue bug lives
+    in such a window.
+    """
+
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    # --- producing ------------------------------------------------------------
+
+    def enqueue(self, job: Job) -> Job:
+        """Insert, or return the live job that already holds this key.
+
+        `ON CONFLICT DO NOTHING` rather than catching `IntegrityError`, and the
+        difference matters more here than anywhere else in this codebase.
+
+        This runs **inside the caller's transaction** -- it is the third write
+        of the approval transaction (`hld.md` 4.4), alongside the plan and the
+        execution. In Postgres a constraint violation aborts the *entire*
+        transaction: every later statement fails with "current transaction is
+        aborted", and the approval could not be salvaged even by catching the
+        exception. There is no `except IntegrityError: pass` that works here
+        without a SAVEPOINT. `ON CONFLICT DO NOTHING` never raises, so a
+        duplicate enqueue is a no-op the surrounding transaction survives.
+
+        When nothing was inserted the existing live job is returned, so the
+        caller gets an id either way and never has to care which happened.
+        """
+        row = (
+            self._session.execute(
+                text(
+                    """
+                    INSERT INTO jobs (
+                        id, type, payload, status, priority, attempts, max_attempts,
+                        idempotency_key, run_after
+                    )
+                    VALUES (
+                        :id, :type, CAST(:payload AS JSONB), 'QUEUED', :priority, 0,
+                        :max_attempts, :idempotency_key, COALESCE(:run_after, now())
+                    )
+                    ON CONFLICT (idempotency_key)
+                        WHERE status IN ('QUEUED', 'RUNNING', 'CANCEL_REQUESTED')
+                        DO NOTHING
+                    RETURNING *
+                    """
+                ),
+                {
+                    "id": job.id,
+                    "type": job.type,
+                    "payload": json.dumps(dict(job.payload)),
+                    "priority": job.priority,
+                    "max_attempts": job.max_attempts,
+                    "idempotency_key": job.idempotency_key,
+                    "run_after": job.run_after,
+                },
+            )
+            .mappings()
+            .first()
+        )
+        if row is not None:
+            return _job_from_mapping(row)
+
+        existing = self.get_by_idempotency_key(job.idempotency_key)
+        if existing is None:  # pragma: no cover - only if the row vanished mid-statement
+            raise ConflictError("a job with this idempotency key already exists")
+        return existing
+
+    # --- consuming ------------------------------------------------------------
+
+    def claim(
+        self, *, worker_id: str, lease_seconds: int, types: Sequence[str], now: datetime
+    ) -> Job | None:
+        """Take the next runnable job. One statement, so there is no window.
+
+        Four things to be able to explain about this query, because all four
+        get asked:
+
+        1. **`FOR UPDATE SKIP LOCKED`.** Without `SKIP LOCKED`, ten workers
+           running this serialise behind one row lock: each waits for the row
+           the first took, then re-evaluates and finds it no longer QUEUED.
+           Concurrency of one. With it, a worker steps over rows another
+           transaction holds and takes the next available one. That single
+           keyword is the whole mechanism.
+        2. **`LIMIT 1` inside the CTE, not outside.** The lock is taken by the
+           inner SELECT. Limiting afterwards would lock every candidate row and
+           discard all but one -- holding locks this worker never intends to
+           use, and starving the others for as long as the transaction lives.
+        3. **`attempts + 1` here, at claim time.** A worker that is OOM-killed
+           never reaches its failure handler, so counting at failure time means
+           a job that kills its worker is retried forever.
+        4. **`run_after <= :now`.** Backoff is a timestamp, not a sleep. A
+           retrying job is simply invisible to this query until its time comes,
+           which is what lets a retry outlive the worker that scheduled it.
+        """
+        row = (
+            self._session.execute(
+                text(
+                    """
+                    WITH claimed AS (
+                        SELECT id FROM jobs
+                        WHERE status = 'QUEUED'
+                          AND run_after <= :now
+                          AND type = ANY(:types)
+                        ORDER BY priority, run_after
+                        FOR UPDATE SKIP LOCKED
+                        LIMIT 1
+                    )
+                    UPDATE jobs j
+                    SET status = 'RUNNING',
+                        locked_by = :worker_id,
+                        lease_expires_at = :now + make_interval(secs => :lease_seconds),
+                        attempts = j.attempts + 1,
+                        updated_at = :now
+                    FROM claimed c
+                    WHERE j.id = c.id
+                    RETURNING j.*
+                    """
+                ),
+                {
+                    "now": now,
+                    "types": list(types),
+                    "worker_id": worker_id,
+                    "lease_seconds": float(lease_seconds),
+                },
+            )
+            .mappings()
+            .first()
+        )
+        return _job_from_mapping(row) if row is not None else None
+
+    def heartbeat(
+        self, job_id: UUID, *, worker_id: str, lease_seconds: int, now: datetime
+    ) -> LeaseState:
+        """Extend the lease, and find out whether this worker still owns it.
+
+        `AND locked_by = :worker_id` is the clause that matters. If this worker
+        was paused long enough for the reaper to declare it dead, the job has
+        been requeued and possibly claimed by someone else -- the UPDATE then
+        matches nothing and the caller is told `LOST`. A heartbeat that skipped
+        the ownership check would cheerfully extend a lease belonging to
+        another worker, and two processes would run the same job to completion.
+
+        The same statement reports cancellation, because it is already the one
+        query the worker makes on a timer. Asking "was I cancelled?" separately
+        would be a second round trip to learn something this row already knows.
+        """
+        row = self._session.execute(
+            text(
+                """
+                UPDATE jobs
+                SET lease_expires_at = :now + make_interval(secs => :lease_seconds),
+                    updated_at = :now
+                WHERE id = :id
+                  AND locked_by = :worker_id
+                  AND status IN ('RUNNING', 'CANCEL_REQUESTED')
+                RETURNING status
+                """
+            ),
+            {
+                "id": job_id,
+                "worker_id": worker_id,
+                "lease_seconds": float(lease_seconds),
+                "now": now,
+            },
+        ).first()
+        if row is None:
+            return LeaseState.LOST
+        return LeaseState.CANCEL_REQUESTED if row[0] == "CANCEL_REQUESTED" else LeaseState.EXTENDED
+
+    def complete(self, job_id: UUID, *, owner: str | None, now: datetime) -> bool:
+        """Mark a job done — but only if this worker still holds it.
+
+        `owner` is the guard, and it is not decoration. A worker can lose its
+        lease without ever knowing: pause it long enough (a stop-the-world GC,
+        a hypervisor migration, a laptop lid) and the reaper concludes it is
+        dead, requeues the job, and a second worker claims it. If the first
+        worker then wakes up and writes COMPLETED, it stamps a terminal status
+        over a job another process is actively running — and the second
+        worker's own write lands afterwards, on a row nobody believes is in
+        flight.
+
+        With the guard, a worker whose lease was stolen writes nothing and
+        finds out (`False`), which is the only safe outcome. The side effects
+        it already performed are made harmless by the consumer's idempotency
+        key, not by this check — that is the division of labour ADR-004
+        describes as "at-least-once delivery plus idempotent consumers".
+        """
+        result = self._session.execute(
+            text(
+                """
+                UPDATE jobs
+                SET status = 'COMPLETED',
+                    lease_expires_at = NULL,
+                    last_error = NULL,
+                    updated_at = :now
+                WHERE id = :id
+                  -- Cast required: `:owner IS NULL` alone gives Postgres
+                  -- nothing to infer a type from, and it refuses the
+                  -- statement rather than guessing.
+                  AND (CAST(:owner AS TEXT) IS NULL OR locked_by = CAST(:owner AS TEXT))
+                  AND status IN ('RUNNING', 'CANCEL_REQUESTED')
+                """
+            ),
+            {"id": job_id, "owner": owner, "now": now},
+        )
+        return _rows_affected(result) > 0
+
+    def fail(
+        self,
+        job_id: UUID,
+        *,
+        error: str,
+        retry_at: datetime | None,
+        owner: str | None,
+        now: datetime,
+    ) -> bool:
+        """Record a failure: back to QUEUED with a future `run_after`, or DEAD.
+
+        Ownership-guarded for the same reason `complete` is — see there.
+
+        `error` is truncated. It is written from an exception message, and an
+        exception message is attacker-influenced in at least one path here (the
+        parse error from a malformed CSV). An unbounded TEXT written on every
+        attempt of every job is a patient way to fill a disk.
+        """
+        result = self._session.execute(
+            text(
+                """
+                UPDATE jobs
+                SET status = CASE
+                        WHEN CAST(:retry_at AS TIMESTAMPTZ) IS NULL THEN 'DEAD'
+                        ELSE 'QUEUED'
+                    END,
+                    run_after = COALESCE(CAST(:retry_at AS TIMESTAMPTZ), run_after),
+                    lease_expires_at = NULL,
+                    last_error = :error,
+                    updated_at = :now
+                WHERE id = :id
+                  -- Cast required: `:owner IS NULL` alone gives Postgres
+                  -- nothing to infer a type from, and it refuses the
+                  -- statement rather than guessing.
+                  AND (CAST(:owner AS TEXT) IS NULL OR locked_by = CAST(:owner AS TEXT))
+                  AND status IN ('RUNNING', 'CANCEL_REQUESTED')
+                """
+            ),
+            {
+                "id": job_id,
+                "retry_at": retry_at,
+                "error": error[:_MAX_JOB_ERROR_CHARS],
+                "owner": owner,
+                "now": now,
+            },
+        )
+        return _rows_affected(result) > 0
+
+    def mark_cancelled(self, job_id: UUID, *, owner: str | None, now: datetime) -> bool:
+        result = self._session.execute(
+            text(
+                """
+                UPDATE jobs
+                SET status = 'CANCELLED', lease_expires_at = NULL, updated_at = :now
+                WHERE id = :id
+                  -- Cast required: `:owner IS NULL` alone gives Postgres
+                  -- nothing to infer a type from, and it refuses the
+                  -- statement rather than guessing.
+                  AND (CAST(:owner AS TEXT) IS NULL OR locked_by = CAST(:owner AS TEXT))
+                  AND status IN ('RUNNING', 'CANCEL_REQUESTED')
+                """
+            ),
+            {"id": job_id, "owner": owner, "now": now},
+        )
+        return _rows_affected(result) > 0
+
+    def request_cancellation(self, job_id: UUID, *, now: datetime) -> bool:
+        """Ask a job to stop, in whichever way its current state allows.
+
+        A QUEUED job is cancelled outright: nothing has started, so there is
+        nobody to cooperate with, and leaving it QUEUED would mean some worker
+        later picks up work the user has already withdrawn. A RUNNING job moves
+        to CANCEL_REQUESTED and **keeps its lease** -- it is still being worked
+        on, and clearing the lease here would let the reaper requeue the very
+        job we are trying to stop. A terminal job is left alone, and `False`
+        says so.
+        """
+        result = self._session.execute(
+            text(
+                """
+                UPDATE jobs
+                SET status = CASE
+                        WHEN status = 'QUEUED' THEN 'CANCELLED'
+                        ELSE 'CANCEL_REQUESTED'
+                    END,
+                    updated_at = :now
+                WHERE id = :id
+                  AND status IN ('QUEUED', 'RUNNING')
+                """
+            ),
+            {"id": job_id, "now": now},
+        )
+        return _rows_affected(result) > 0
+
+    def reap_expired_leases(self, *, now: datetime) -> int:
+        """Recover jobs whose worker stopped heartbeating.
+
+        The only thing standing between `kill -9` and work that silently never
+        happens. A row lock could not do this job: it dies with its connection
+        and is invisible from outside, so nothing could tell "a worker is busy"
+        from "a worker is gone". `lease_expires_at < now()` is a fact any
+        process can read.
+
+        Jobs that have also spent their attempt budget go DEAD rather than back
+        to QUEUED. Without that branch a job that reliably kills its worker is
+        reaped, requeued, and kills the next one -- forever, with `attempts`
+        climbing past `max_attempts` and nothing ever looking at it.
+        """
+        result = self._session.execute(
+            text(
+                """
+                UPDATE jobs
+                SET status = CASE
+                        WHEN attempts >= max_attempts THEN 'DEAD'
+                        ELSE 'QUEUED'
+                    END,
+                    lease_expires_at = NULL,
+                    run_after = :now,
+                    last_error = COALESCE(last_error, 'lease expired; worker presumed dead'),
+                    updated_at = :now
+                WHERE status IN ('RUNNING', 'CANCEL_REQUESTED')
+                  AND lease_expires_at < :now
+                """
+            ),
+            {"now": now},
+        )
+        return _rows_affected(result)
+
+    # --- reading --------------------------------------------------------------
+
+    def get(self, job_id: UUID) -> Job | None:
+        row = self._session.get(JobRow, job_id)
+        if row is not None:
+            # The raw statements above bypass the ORM, so an instance already
+            # in this session's identity map can be stale. Refreshing keeps
+            # "claim it, then read it" honest within one session -- which is
+            # exactly what the tests do.
+            self._session.refresh(row)
+        return _to_job(row) if row else None
+
+    def get_by_idempotency_key(self, key: str) -> Job | None:
+        row = self._session.scalars(
+            select(JobRow).where(JobRow.idempotency_key == key).order_by(JobRow.created_at.desc())
+        ).first()
+        return _to_job(row) if row else None
+
+    def list_for_idempotency_prefix(self, prefix: str) -> list[Job]:
+        rows = self._session.scalars(
+            select(JobRow)
+            .where(JobRow.idempotency_key.startswith(prefix))
+            .order_by(JobRow.created_at)
+        ).all()
+        return [_to_job(row) for row in rows]
+
+
+def _to_experiment(row: ExperimentRow) -> Experiment:
+    return Experiment(
+        id=row.id,
+        execution_id=row.execution_id,
+        plan_version_id=row.plan_version_id,
+        kind=cast(ExperimentKind, row.kind),
+        model_key=row.model_key,
+        hyperparams=dict(row.hyperparams),
+        validation_spec=dict(row.validation_spec),
+        executor_version=row.executor_version,
+        sandbox_image=row.sandbox_image,
+        created_at=row.created_at,
+    )
+
+
+def _to_experiment_run(row: ExperimentRunRow) -> ExperimentRun:
+    return ExperimentRun(
+        id=row.id,
+        experiment_id=row.experiment_id,
+        fold_index=row.fold_index,
+        status=cast(ExperimentRunStatus, row.status),
+        resource_usage=dict(row.resource_usage) if row.resource_usage else None,
+        artifact_uri=row.artifact_uri,
+        started_at=row.started_at,
+        finished_at=row.finished_at,
+    )
+
+
+class SqlAlchemyExperimentRepository:
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def add_experiment(self, experiment: Experiment) -> None:
+        self._session.add(
+            ExperimentRow(
+                id=experiment.id,
+                execution_id=experiment.execution_id,
+                plan_version_id=experiment.plan_version_id,
+                kind=experiment.kind,
+                model_key=experiment.model_key,
+                hyperparams=experiment.hyperparams,
+                validation_spec=experiment.validation_spec,
+                executor_version=experiment.executor_version,
+                sandbox_image=experiment.sandbox_image,
+                created_at=experiment.created_at,
+            )
+        )
+
+    def get_by_execution_and_plan(
+        self, execution_id: UUID, plan_version_id: UUID
+    ) -> Experiment | None:
+        row = self._session.scalars(
+            select(ExperimentRow).where(
+                ExperimentRow.execution_id == execution_id,
+                ExperimentRow.plan_version_id == plan_version_id,
+            )
+        ).first()
+        return _to_experiment(row) if row else None
+
+    def add_run(self, run: ExperimentRun) -> None:
+        self._session.add(
+            ExperimentRunRow(
+                id=run.id,
+                experiment_id=run.experiment_id,
+                fold_index=run.fold_index,
+                status=run.status,
+                resource_usage=run.resource_usage,
+                artifact_uri=run.artifact_uri,
+                started_at=run.started_at,
+                finished_at=run.finished_at,
+            )
+        )
+
+    def add_metrics(self, metrics: list[Metric]) -> None:
+        self._session.add_all(
+            MetricRow(
+                id=metric.id,
+                experiment_run_id=metric.experiment_run_id,
+                name=metric.name,
+                value=metric.value,
+            )
+            for metric in metrics
+        )
+
+    def list_experiments(self, execution_id: UUID) -> list[Experiment]:
+        rows = self._session.scalars(
+            select(ExperimentRow)
+            .where(ExperimentRow.execution_id == execution_id)
+            .order_by(ExperimentRow.created_at)
+        ).all()
+        return [_to_experiment(row) for row in rows]
+
+    def list_runs(self, experiment_id: UUID) -> list[ExperimentRun]:
+        rows = self._session.scalars(
+            select(ExperimentRunRow)
+            .where(ExperimentRunRow.experiment_id == experiment_id)
+            # NULLS FIRST so a holdout run (fold_index NULL) sorts ahead of
+            # numbered folds rather than being appended after them, which is
+            # the order a reader expects when both exist.
+            .order_by(ExperimentRunRow.fold_index.asc().nullsfirst())
+        ).all()
+        return [_to_experiment_run(row) for row in rows]
+
+    def list_metrics(self, experiment_run_id: UUID) -> list[Metric]:
+        rows = self._session.scalars(
+            select(MetricRow)
+            .where(MetricRow.experiment_run_id == experiment_run_id)
+            .order_by(MetricRow.name)
+        ).all()
+        return [
+            Metric(
+                id=row.id,
+                experiment_run_id=row.experiment_run_id,
+                name=row.name,
+                value=row.value,
+            )
+            for row in rows
+        ]

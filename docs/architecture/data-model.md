@@ -315,6 +315,39 @@ CREATE TABLE metrics (
 CREATE INDEX metrics_name_idx ON metrics (name);
 ```
 
+**Two columns were added when this was built in week 9**, and both exist for
+the same reason: a stored number is only evidence if you can say what produced
+it. `experiments.executor_version` records the version of `ml/training.py`,
+and `experiments.sandbox_image` records the image — which is what actually
+pins pandas and scikit-learn. Without them, a rerun that disagrees with a
+stored result has no explanation, because "the data changed", "our code
+changed" and "a library default changed" all look identical.
+
+`metrics.value` also carries a finiteness CHECK, and the way it is written is
+worth knowing:
+
+```sql
+CHECK (value <> 'NaN'::float8
+   AND value <> 'Infinity'::float8
+   AND value <> '-Infinity'::float8)
+```
+
+The usual portable finiteness test is `value = value`, because IEEE 754 says
+NaN equals nothing including itself. **That trick does not work in Postgres.**
+Postgres deliberately departs from the standard and defines NaN as equal to
+itself and greater than every other value, so that float columns have a total
+order for B-tree indexes:
+
+```
+SELECT 'NaN'::float8 = 'NaN'::float8;   -- t
+```
+
+The first version of the constraint used `value = value` and accepted NaN
+silently — a constraint that looks like a control, passes review, and enforces
+nothing. It matters because `nan > threshold` is False in Python, so a model
+that produced garbage would read to the Skeptic as one that merely
+underperformed.
+
 `model_key` is an **allow-listed string** (`'lightgbm_classifier'`), never an importable path. If the LLM could put `sklearn.pipeline.Pipeline` — or anything else — into a field that reaches `importlib`, you have handed it arbitrary code execution through the back door you closed in D1. Storing a key and resolving it through a factory keeps that door shut.
 
 Per-fold metric rows rather than a single averaged number: the Skeptic needs the **variance across folds** to judge whether a 1.5% improvement means anything. Storing only the mean throws away exactly the information the product exists to use.
@@ -399,10 +432,12 @@ CREATE TABLE decisions (
 ```sql
 CREATE TABLE jobs (
     id                UUID PRIMARY KEY,
-    type              TEXT NOT NULL,
+    type              TEXT NOT NULL CHECK (type IN
+                        ('profile_dataset','run_investigation','resume_investigation')),
     payload           JSONB NOT NULL,
     status            TEXT NOT NULL DEFAULT 'QUEUED' CHECK (status IN
-                        ('QUEUED','RUNNING','COMPLETED','FAILED','DEAD')),
+                        ('QUEUED','RUNNING','COMPLETED','FAILED','DEAD',
+                         'CANCEL_REQUESTED','CANCELLED')),
     priority          SMALLINT NOT NULL DEFAULT 100,
     attempts          SMALLINT NOT NULL DEFAULT 0,
     max_attempts      SMALLINT NOT NULL DEFAULT 3,
@@ -412,14 +447,45 @@ CREATE TABLE jobs (
     locked_by         TEXT,
     last_error        TEXT,
     created_at        TIMESTAMPTZ NOT NULL DEFAULT now(),
-    updated_at        TIMESTAMPTZ NOT NULL DEFAULT now()
+    updated_at        TIMESTAMPTZ NOT NULL DEFAULT now(),
+    -- A job holds a lease exactly when it is being worked on. An equivalence,
+    -- not an implication: a RUNNING row with no expiry is a job no reaper can
+    -- recover, and a QUEUED row with a stale expiry is one the reaper keeps
+    -- "recovering" forever.
+    CONSTRAINT jobs_lease_consistency_check CHECK
+        ((status IN ('RUNNING','CANCEL_REQUESTED')) = (lease_expires_at IS NOT NULL)),
+    CONSTRAINT jobs_locked_by_check CHECK
+        (status NOT IN ('RUNNING','CANCEL_REQUESTED') OR locked_by IS NOT NULL)
 );
-CREATE UNIQUE INDEX jobs_idempotency_uq ON jobs (idempotency_key);
+-- Partial: "one *outstanding* job per key", not "one ever". See below.
+CREATE UNIQUE INDEX jobs_idempotency_uq ON jobs (idempotency_key)
+    WHERE status IN ('QUEUED','RUNNING','CANCEL_REQUESTED');
 CREATE INDEX jobs_claim_idx ON jobs (priority, run_after)
     WHERE status = 'QUEUED';
 CREATE INDEX jobs_lease_idx ON jobs (lease_expires_at)
-    WHERE status = 'RUNNING';
+    WHERE status IN ('RUNNING','CANCEL_REQUESTED');
 ```
+
+**Two corrections made when this was built in week 8**, recorded here rather
+than left for someone to discover by diffing the migration.
+
+*`CANCEL_REQUESTED` and `CANCELLED` were added to the status set.* As
+originally specified, cancellation lived only on `executions`. That fails in
+two ways. A QUEUED job that is cancelled must never start, and nothing
+downstream can express that — by the time a handler could consult an
+execution's status, a worker has already claimed the job and begun the work
+the user withdrew. And `profile_dataset` produces no execution row at all, so
+cancellation modelled only there would be a feature that silently does not
+exist for two of the three job types. Cancellation belongs on the job.
+
+*The idempotency index is partial.* As written, `CREATE UNIQUE INDEX ... ON
+jobs (idempotency_key)` is unique over all time, which makes a key single-use
+forever. That is right for `executions` — approving a plan version twice must
+never produce two runs — but wrong for a queue: re-profiling a version after a
+profiler upgrade would be permanently blocked by a COMPLETED row from last
+month. Restricting the index to live statuses gives the invariant that was
+actually wanted, and it is also what makes `ON CONFLICT DO NOTHING` meaningful
+on the enqueue path.
 
 The claim query:
 
@@ -446,7 +512,9 @@ Four things to be able to explain about this query, because all four are asked i
 1. **`SKIP LOCKED`** — without it, ten workers serialise behind one row lock and your queue has a concurrency of one. With it, each worker skips rows another worker already holds. This is the entire trick.
 2. **The partial indexes** — `WHERE status = 'QUEUED'` keeps the index proportional to the *backlog*, not to the table. After a month of history the queue is millions of completed rows and a handful of pending ones; a full index would make every claim slower over time while a partial index stays constant. This is a genuinely good `EXPLAIN ANALYZE` demo for the README.
 3. **The lease, not a lock** — a held row lock dies with the connection, but a crashed worker's *lease* is a timestamp a reaper can see. `UPDATE jobs SET status='QUEUED' WHERE status='RUNNING' AND lease_expires_at < now()` recovers orphaned work. Long jobs must heartbeat the lease forward or they get stolen mid-run.
-4. **`attempts` incremented at claim time, not at failure time** — a worker that is OOM-killed never gets to run its failure handler. Counting at claim time means even a hard kill is counted, so poison jobs eventually hit `max_attempts` and go `DEAD` instead of looping forever.
+4. **`attempts` incremented at claim time, not at failure time** — a worker that is OOM-killed never gets to run its failure handler. Counting at claim time means even a hard kill is counted, so poison jobs eventually hit `max_attempts` and go `DEAD` instead of looping forever. The reaper carries the same rule: a reaped job whose attempts are already spent goes `DEAD` rather than back to `QUEUED`, or a job that reliably kills its worker would be reaped and re-killed forever.
+
+A fifth, learned while building it: **every terminal write is guarded by `AND locked_by = :worker_id`.** A worker can lose its lease without noticing — pause it long enough (a stop-the-world GC, a hypervisor migration) and the reaper concludes it died, requeues the job, and a second worker claims it. An unguarded `UPDATE ... SET status='COMPLETED'` from the first worker would then stamp a terminal status over a job another process is actively running, and the second worker's result would land on a row nobody believes is in flight. With the guard the stale write affects zero rows and the worker is told so.
 
 **Delivery semantics, stated precisely:** the queue is at-least-once. Effectively-once comes from the consumer being idempotent — the unique index on `executions.idempotency_key` means a duplicate delivery hits a constraint violation instead of training a second model. *Never* check with `SELECT ... IF NOT EXISTS` then `INSERT`; that is a TOCTOU race that two concurrent workers will lose. Let the database's unique index be the arbiter and catch the violation.
 

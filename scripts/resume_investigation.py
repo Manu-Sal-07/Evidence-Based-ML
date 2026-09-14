@@ -8,10 +8,15 @@ object, no open connection. It is handed an id, reads a checkpoint out of
 Postgres, and continues a computation another process began, possibly days
 ago and possibly on another machine.
 
-Week 8 replaces this with a worker claiming a `resume_investigation` job that
-the approval transaction enqueued. The body it calls is
-`InvestigationRunner.resume`, unchanged — the queue changes *who* triggers the
-resume, not what resuming is.
+**Week 8 replaced this**, exactly as predicted: the approval transaction
+enqueues a `resume_investigation` job and `app.worker` claims it. The body it
+calls is `InvestigationRunner.resume`, unchanged — the queue changed *who*
+triggers the resume, not what resuming is, which is the clearest evidence that
+week 7 drew the boundary in the right place.
+
+Kept for `--show-state`, which prints a checkpoint without advancing it. That
+has no HTTP or queue equivalent and is the fastest way to see that a paused
+run is really just rows.
 
 The LLM here is a stub with **no responses queued**, deliberately. Everything
 past the interrupt is meant to be deterministic, so if resuming ever tries to

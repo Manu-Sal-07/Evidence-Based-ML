@@ -1613,10 +1613,390 @@ uv run pytest -q -m integration                            # 94 passed
 
 ---
 
-## Week 8 onward
+## Week 8 — the job queue — COMPLETE
 
-Not started. Next: the job queue — `SELECT ... FOR UPDATE SKIP LOCKED`, workers, leases,
-idempotency, retries, cancellation, execution lifecycle (ADR-004). The two scripts that
-stand in for a worker today become job handlers, and the approval transaction gains its
-third write: the `resume_investigation` job that `hld.md` §4.4 calls an outbox for free.
-That is also when `POST /plans/{id}/approve` finally returns **202** rather than 200.
+ADR-004 chose a Postgres table over Celery on one argument, and building it made
+that argument concrete rather than theoretical: **the outbox is the queue.** With an
+external broker, "write the row, then publish the message" half-succeeds in both
+directions — a dataset nothing will ever profile, or a job for a version that rolled
+back. Because the queue is a table in the same database, `INSERT INTO jobs` is simply
+the last statement of a transaction that was happening anyway, and there is no window
+for it to fail in. `test_a_rolled_back_transaction_leaves_neither_the_row_nor_its_job`
+is that sentence as an assertion.
+
+**Four decisions taken (Sri, this session):**
+
+1. **One job at a time per worker process; scale by process count.** The work is
+   CPU-bound — pandas profiling now, sklearn training from week 9 — so threads buy no
+   parallelism under the GIL while costing K leases to heartbeat, K jobs to drain on
+   shutdown, and a blast radius of K jobs per crash. Stated cost: the process is idle
+   during the I/O parts (S3, LLM), and N concurrent jobs need N processes, each
+   holding its own connections against the cluster-wide `max_connections` ceiling.
+2. **Cooperative cancellation now; a hard kill arrives with week 9's sandbox.** A
+   cancel sets `CANCEL_REQUESTED`; the handler calls `ctx.check_cancelled()` at points
+   where stopping is safe. Nothing is interrupted mid-write, so no half-written state
+   is possible. Honest limitation: a job inside one long pandas call ignores the
+   request until that call returns. Week 9 gets the hard path free, because the
+   expensive work will be in a container the worker can kill from outside.
+3. **The queue retries infrastructure failures only.** The planner already reprompts
+   once internally (week 6), so a queue that retried everything would multiply the
+   two: three attempts × two prompts is six LLM calls billed to reach a conclusion the
+   first attempt already had. A handler that *recorded* a domain failure — planner
+   produced nothing valid, investigation parked in `NEEDS_LLM` — returns normally and
+   the job is COMPLETED. That is a result, not a queue failure.
+4. **Tests drive handlers directly; a separate set uses real concurrency.** Most
+   integration tests claim and run jobs inline, deterministically. The properties only
+   threads can prove get their own tests — eight workers racing for five jobs, a
+   stolen lease, a redelivery.
+
+- [X] **`domain/jobs.py`** — the state machine and the policy, pure.
+
+  `RetryPolicy` (exponential, full jitter, capped), `classify_failure`,
+  `resolve_failure`, `LeaseState`, and one constructor per job type so the idempotency
+  key is derived in exactly one place. The `rng` is injected, which is the only reason
+  "with jitter off the sequence is exactly 1s, 2s, 4s" is assertable at all.
+
+  **Why jitter is not optional:** an LLM provider going down fails every in-flight job
+  at the same instant. Without jitter they all retry at the same instant too, and keep
+  doing so in lockstep — a self-inflicted thundering herd that re-creates the spike on
+  every round.
+
+- [X] **Migration 0007 and the claim query.**
+
+  Three indexes, all partial, each named for one query. `jobs_claim_idx` is
+  proportional to the *backlog* rather than to the table: after a month of running
+  this table is millions of COMPLETED rows and a handful of pending ones, and a full
+  index would make every claim slower over time.
+  `test_the_claim_query_uses_the_partial_index_rather_than_scanning_history` runs
+  `EXPLAIN` and asserts the plan names the index — measured, not claimed (CLAUDE.md
+  §4.5).
+
+  Two deliberate departures from `data-model.md` §3.7, both now corrected in that
+  document: cancellation statuses had to live on the **job** (a QUEUED job must be
+  stoppable before it starts, and `profile_dataset` has no execution row to carry the
+  state), and the idempotency index had to be **partial** ("one *outstanding* job per
+  key", not "one ever" — otherwise re-profiling after a profiler upgrade is blocked
+  forever by a COMPLETED row from last month).
+
+- [X] **The lease, the heartbeat and the reaper.**
+
+  A lease is a timestamp, not a held row lock, and the difference is the week's
+  clearest idea: a lock dies with its connection and is invisible from outside, so
+  nothing can tell a busy worker from a dead one. `lease_expires_at < now()` is a fact
+  any process can read, which makes crash recovery a plain `UPDATE`.
+
+  The heartbeat runs on **its own session, on its own connection** — not an
+  optimisation. A `Session` is not thread-safe, and worse, the heartbeat must *commit*
+  to make the extended lease visible; sharing the handler's connection would commit
+  the handler's half-finished transaction along with it.
+
+- [X] **Three handlers, two enqueue sites, and the 202s.**
+
+  `profile_dataset`, `run_investigation`, `resume_investigation` behind a registry
+  that resolves a type string through an **allow-list, never `importlib`** — `jobs.type`
+  comes out of a database row, and a row is untrusted input. `POST /datasets` and
+  `POST /plans/{id}/approve` both return **202** now, each naming the job it accepted,
+  and `hld.md` §4.4's third write finally commits alongside the plan and the execution.
+
+- [X] **The worker process** (`app/worker/`, `uv run python -m app.worker`) — ADR-001's
+  second process, with SIGTERM/SIGINT meaning *finish the current job, then stop*.
+
+- [X] **A seventh import-linter contract: nothing imports the worker.** Verified the
+  way week 7 verified its own: planted `from app.worker.loop import Worker` in
+  `application/jobs.py`, watched it break, removed it, confirmed green.
+
+- [X] **Tests** — 34 unit, 34 integration.
+
+  ```
+  uv run pytest -q -m "not integration and not acceptance"   # 291 passed
+  uv run pytest -q -m integration                            # 128 passed
+  uv run lint-imports                                        # 7 kept, 0 broken
+  uv run mypy src/app                                        # 84 files, clean
+  ```
+
+  The one that decides the week is `test_concurrent_workers_never_claim_the_same_job`:
+  eight threads on eight separate connections hit the claim query behind a barrier, so
+  they contend in the same instant. Five jobs, five claims, five distinct workers.
+  Without `SKIP LOCKED` they would serialise behind one row lock and the queue's
+  concurrency would be one; with a naive `SELECT` then `UPDATE` two of them would claim
+  the same job.
+
+**Four findings:**
+
+1. **A worker that lost its lease could still write a terminal status.** The first
+   version of `complete()` and `fail()` matched on `id` alone. The sequence that breaks
+   it: worker-1 claims, is paused past its lease, the reaper requeues, worker-2 claims
+   and starts — and then worker-1 wakes up and writes COMPLETED over a job that is
+   actively running. Fixed with `AND locked_by = :owner` on every terminal write, which
+   also means the executor can *detect* it and report `LEASE_LOST` rather than
+   reporting success for work another process owns. This is the subtlest bug in the
+   week and it was not in the plan; `data-model.md` §3.7 now records it as the fifth
+   thing to be able to explain about the claim query.
+
+2. **Postgres would not infer the type of a bare parameter in `:owner IS NULL`.**
+   `AmbiguousParameter: could not determine data type of parameter $5`. Fixed with
+   `CAST(:owner AS TEXT)`, and the same for `CAST(:retry_at AS TIMESTAMPTZ)` inside a
+   `CASE`. Small, but a good reminder that raw SQL gives up the type information the
+   ORM was quietly supplying — the cost of the exception this module makes for the
+   claim query.
+
+3. **The reaper sets `run_after` to the time it ran, which broke a test that moved the
+   clock for the reaper but not for the claim.** The test was wrong, not the code, but
+   it is worth recording: the tests that reason about expiry inject `now` rather than
+   sleeping, and every call in such a test has to share the same shifted clock or it is
+   quietly asking a different question.
+
+4. **The losing side of a split-brain race treated success as failure** — found while
+   grading the week-8 learning loop, by tracing the scenario in question 1 through the
+   code rather than through the design. `ProfilingService.profile_version` checks for an
+   existing profile *before* the parse, so two workers overlapping on one job both pass
+   that check and the second only discovers the first at its INSERT. The data was never
+   at risk (`dataset_profiles` is UNIQUE per version, so exactly one profile exists
+   either way), but the loser propagated the violation as a failure and burned a retry
+   plus a full re-parse to reach a conclusion that was already true.
+
+   Two things had to change. The conflict now surfaces as a typed `ConflictError` at
+   the write that caused it — `add_profile` flushes explicitly, because otherwise the
+   INSERT stayed pending until the *next* statement's autoflush raised a raw SQLAlchemy
+   `IntegrityError` from a line that looked like an unrelated UPDATE, bypassing the
+   `UnitOfWork` port's promise that conflicts arrive as `ConflictError`. And
+   `profile_version` now catches it, re-reads, and returns the winner's profile with
+   `was_cached=True`.
+
+   This is the consumer half of ADR-004's "at-least-once delivery plus idempotent
+   consumers", and `data-model.md` §3.7 had already specified it exactly: never
+   check-then-insert, let the unique index be the arbiter, and **catch the violation**.
+   We were doing the first two and not the third. **Losing a race to another worker is
+   success, not failure** — the work the caller asked for is done.
+
+**Verified in a real process**, not only in tests. A job enqueued by hand, then
+`uv run python -m app.worker --once` against the running stack:
+
+```
+job.claimed   job_type=profile_dataset  attempt=1  correlation_id=<job id>
+job.finished  outcome=DEAD  error="NotFoundError: dataset version not found"
+```
+
+DEAD on the first attempt rather than retried three times, which is the failure
+policy behaving as designed: a dataset version that does not exist will not exist in
+thirty seconds either. The job id is the correlation id on every line.
+
+**Verified end to end** — `test_upload_investigate_approve_and_resume_are_all_driven_by_the_queue`:
+four HTTP calls and a worker, no scripts, no in-process graph.
+
+```
+POST /datasets                  → 202 PROFILING, profile_dataset queued
+worker.run_once()               → profile + findings written
+POST /investigations            → 202, run_investigation queued
+worker.run_once()               → graph runs to the interrupt, AWAITING_APPROVAL, 2 plans
+POST /plans/{id}/approve        → 202, plan + execution + resume job in ONE transaction
+worker.run_once()               → resumed from the checkpoint, execution RUNNING
+```
+
+The three scripts from weeks 4 and 7 are no longer how anything happens. Their bodies
+were not touched: the queue changed *who* triggers the work, which is the clearest
+evidence weeks 4 and 7 drew their boundaries in the right place.
+
+**Deliberately not built:** a dead-letter *replay* endpoint (nothing consumes DEAD
+jobs yet — `SELECT * FROM jobs WHERE status = 'DEAD'` is the interface for now), a
+cancellation HTTP route (`request_cancellation` exists and is tested; no route needs
+it until there is a UI in week 12), `LISTEN/NOTIFY` (ADR-004 accepts ~1s of polling
+for jobs measured in minutes, and there is no measurement saying otherwise), and a
+Dockerfile for the worker (compose still ships infra only; that arrives with the
+sandbox in week 9).
+
+---
+
+## Week 9 — the sandbox and the experiment executor — COMPLETE
+
+`execute_plan` had been recording that execution started and stopping there since
+week 7. Week 9 put the real thing underneath it **without moving the interrupt
+boundary**, which was the point of week 7 building the boundary first.
+
+The framing that decided every design choice: **a sandbox is not a filter on inputs,
+it is an assumption that the code inside it is already compromised.** The container
+gets a CSV and a JSON document. It gets no database URL, no S3 key, no token, no route
+to the internet. If it is entirely owned, the worst outcome is a wrong number in a
+JSON file — and week 11's Skeptic exists to be suspicious of numbers.
+
+**Four decisions taken (Sri, this session):**
+
+1. **One container per experiment, folds inside.** Five folds of one plan are the same
+   code on the same data; they are not adversarial to each other, so per-fold
+   containers would buy separation between things that do not need separating at 5x
+   the container starts and 5x the CSV parse. Measured: ~1.7s end to end for a 5-fold
+   logistic regression, of which ~1.2s is container start.
+2. **Our own runner module, shipped into the image.** `app/sandbox/runner.py` is real
+   code in this repo, so the whole training path is importable and gets millisecond
+   unit tests, while the isolation gets its own slow tests against real containers. It
+   also reuses `PlanSpec` directly — the document the executor interprets is the exact
+   model Pydantic validated, with no second parser to drift.
+3. **Close `threat-model.md` §90.1 this week.** Week 4 accepted un-isolated CSV parsing
+   as a residual risk with an explicit closing condition. It is closed, not re-dated.
+4. **Metrics only; `artifact_uri` stays NULL.** Nothing in V1 reads a fitted model
+   back, and a stored model is a pickle — the deserialisation vector ADR-005 names. The
+   column stays, documented as unused, for when a download feature has a consumer.
+
+- [X] **`ml/training.py`** — ADR-003's executor, pure.
+
+  `PlanSpec` in, numbers out. No database, no object store, no Docker. A literal dict
+  from allow-listed `model_key` to constructor, with no `importlib`, no `getattr`, no
+  dotted-path parsing — `test_a_model_key_never_reaches_a_dynamic_import` asserts that
+  against the **AST**, after the first version grepped the source and failed on its own
+  docstrings saying importlib is never used.
+
+  The test that matters most is
+  `test_preprocessing_is_fitted_inside_the_fold_not_on_the_whole_dataset`. Fitting a
+  scaler or imputer before splitting leaks the test fold's mean into training, the
+  score comes out optimistic, every fold agrees, and nothing about the plan looks
+  wrong. Committing that in our own executor would be the most embarrassing possible
+  bug in this project.
+
+- [X] **`domain/sandbox.py`, `sandbox/{runner,launcher,limits,inprocess}.py`**
+
+  The contract is a **port in `domain/`**, not a module in `sandbox/`. It was written
+  in `sandbox/protocol.py` first and that placement did not survive the layering:
+  `application/execution.py` would have had to import the launcher, dragging
+  `infrastructure.logging` and the Docker SDK into the application layer — exactly as
+  week 7's runner dragged in LangGraph. Same correction, third time, caught by the
+  same contract.
+
+- [X] **`deploy/sandbox.Dockerfile`** — the image as a security control.
+
+  Installs pandas, numpy, scikit-learn and pydantic; copies `domain/`, `ml/` and
+  `sandbox/` only. No SQLAlchemy, no psycopg, no boto3, no Docker SDK — a compromised
+  container has no driver to connect with and no client to exfiltrate through. Its
+  final `RUN` imports the runner, so a forbidden import fails the **build**. The rule
+  is physical, not advisory.
+
+- [X] **Migration 0008** — `experiments`, `experiment_runs`, `metrics`.
+
+  Per-fold rows rather than an averaged number, because week 11 judges an improvement
+  against fold-to-fold variance and a mean computed at write time has already
+  destroyed the evidence. `experiments (execution_id, plan_version_id)` is unique, and
+  that constraint is what makes the whole execution path idempotent under ADR-004's
+  at-least-once delivery.
+
+- [X] **`application/execution.py`** — the use case, and one real judgement call.
+
+  It runs **two** experiments from one approval. `hld.md` §4.3 says "baseline first,
+  then candidates", but approval approves one *version*: a reviewer who picks the
+  candidate has not separately clicked approve on the baseline beside it. Executing
+  only what was clicked would produce a candidate's ROC AUC with nothing to compare it
+  to — the exact "0.94 sounds good" failure this product exists to prevent. So
+  approving a candidate is treated as approving its comparison floor, which is
+  defensible because the behaviour is specified, a registry baseline is trivially safe
+  by construction, and the baseline comes from the same proposed set the reviewer saw.
+  A second *non-baseline* model is never run.
+
+- [X] **§90.1 closed.** `ProfilingService` takes a `SandboxPort` as a **required**
+  argument and parses inside the container. `profile_csv` is byte-for-byte week 4's
+  function and the caps still run first; what changed is where.
+  `test_a_normal_csv_profiles_identically_inside_and_outside_the_container` asserts
+  moving it did not perturb the answer — a closing condition honoured by accidentally
+  changing the output would not be honoured at all.
+
+- [X] **§95 opened, honestly.** The worker holds the Docker socket, which is
+  root-equivalent on the host. A sandbox whose control plane can start a privileged
+  container has *moved* the trust boundary, not removed it. Recorded with what is
+  mitigated (the socket is unreachable from anything sandboxed; the SDK is not even in
+  the image), what is not (worker compromise is host compromise), and a closing
+  condition (a socket proxy, which is week 12's deploy work).
+
+- [X] **Two more import contracts, both verified against a planted violation.**
+  scikit-learn may only be imported by `ml/` and `sandbox/` — a model fitted anywhere
+  else is a model fitted with no memory limit and the worker's credentials. And
+  `app.sandbox.runner` may reach nothing with credentials or a network.
+
+- [X] **Tests** — 24 unit, 27 integration (13 execution + 14 isolation).
+
+  ```
+  uv run pytest -q -m "not integration and not acceptance"   # 315 passed
+  uv run lint-imports                                        # 9 kept, 0 broken
+  uv run mypy src/app                                        # 92 files, clean
+  ```
+
+  The isolation suite starts a real container per test, and there is no honest
+  alternative: a mock would assert that we passed some keyword arguments, not that a
+  process is confined. It checks no network, no DNS, read-only rootfs, `noexec`
+  scratch, non-root uid, `CapEff` all zeros read from `/proc/self/status`, no
+  credentials in the environment, and a binding pid limit — plus
+  `test_the_launcher_passes_every_flag_these_probes_assert`, which exists because those
+  probes reproduce the flags through the CLI and would otherwise keep passing if
+  `launcher.py` silently dropped one.
+
+**Five findings, and three of them were silently-useless controls:**
+
+1. **`value = value` does not detect NaN in Postgres.** The classic IEEE 754 finiteness
+   test relies on NaN being equal to nothing including itself. Postgres deliberately
+   departs from the standard — NaN equals itself and sorts above everything, so float
+   columns have a total order for B-tree indexes. Measured:
+
+   ```
+   SELECT 'NaN'::float8 = 'NaN'::float8;   -- t
+   ```
+
+   The constraint shipped accepting NaN and only the parametrised `[NaN]` case caught
+   it. The worst class of constraint bug: one that looks like a control, passes review,
+   and enforces nothing. Now `value <> 'NaN'::float8`.
+
+2. **Timeout detection was broken on Windows and would have shipped.** `container.wait`
+   surfaces a timeout as `requests.ReadTimeout` over a Unix socket but as a
+   `ConnectionError` wrapping `urllib3`'s `ReadTimeoutError` over a named pipe — a type
+   with no "Timeout" in its name. The first `_is_timeout` matched the outermost type
+   only, so the exception escaped and the container was left running. It now walks
+   `__cause__`/`__context__` and matches names *and* messages.
+
+3. **A mislabelled error code would have sent somebody to debug the wrong system.**
+   `execute_plan` mapped every `ServiceUnavailableError` to `sandbox_unavailable` — but
+   `ObjectStore.download_to_file` raises the same type, so a wrong-bucket S3 failure
+   was reported as a sandbox problem. Renamed `EXECUTION_DEPENDENCY_UNAVAILABLE`, which
+   is what the node can actually know; the message, from the adapter that failed, says
+   which.
+
+4. **The service had a hidden precondition, and a week-7 constraint found it.**
+   `ExecutionService.execute` relied on the graph node having called
+   `mark_execution_running` first. `executions_timing_check` — "finished_at IS NULL OR
+   started_at IS NOT NULL" — rejected the closing UPDATE the moment anything else
+   called it. The constraint was right and the code was wrong; the service now owns its
+   whole lifecycle.
+
+5. **A leaked `Session` in a test helper hung the suite rather than failing it.** The
+   first `_service` helper returned a service holding a session nobody closed, so each
+   test left a connection idle in a transaction and `clean_tables`' `TRUNCATE` blocked
+   forever. No assertion, no traceback, just a suite that never finished — the worst
+   way for a test bug to present.
+
+   A sixth, smaller: `docker/` as a directory name at the repo root shadowed the
+   `docker` package for mypy under `namespace_packages`, which reported that the SDK
+   "has no attribute from_env". Runtime was never affected, which is exactly what makes
+   a type-checker-only collision worth an afternoon. Renamed to `deploy/`.
+
+**Verified end to end**, with real containers, in genuinely separate processes:
+
+```
+POST /datasets           → 202, profile_dataset queued
+worker                   → parsed INSIDE a container, profile + findings written
+POST /investigations     → 202, run_investigation queued
+worker                   → graph runs to the interrupt, 2 plans proposed
+POST /plans/{id}/approve → 202 (the candidate), plan + execution + resume job, one txn
+worker                   → BASELINE container, then CANDIDATE container
+                           10 experiment_runs, 20 metrics, execution COMPLETED
+```
+
+and `test_a_separate_operating_system_process_can_resume_the_run` now drives the
+**real Docker sandbox** from a subprocess that shares nothing with the test but the
+database.
+
+**Deliberately not built:** fitted-model artifacts (decision 4 above), a socket proxy
+(§95's closing condition, week 12), per-node cancellation inside a super-step (week 11
+adds the longer graphs that need it), and GPU or distributed training (out of V1).
+
+---
+
+## Week 10 onward
+
+Not started. Next: evidence, claims, provenance and the `claim ↔ evidence` graph
+modelled relationally (`data-model.md` §3.5) — turning the metrics week 9 produces into
+evidence rows that cite the dataset version, the execution and the experiment that
+produced them. That is what week 11's Skeptic reasons over.

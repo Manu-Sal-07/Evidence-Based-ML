@@ -25,6 +25,7 @@ from app.infrastructure.db.repositories import (
     SqlAlchemyUnitOfWork,
 )
 from app.infrastructure.storage.object_store import S3ObjectStore
+from app.sandbox.inprocess import InProcessSandbox
 
 pytestmark = pytest.mark.integration
 
@@ -46,7 +47,7 @@ def investigation(api: TestClient, login, migrated_postgres_url: str, app_settin
         files={"file": ("data.csv", io.BytesIO(CSV.encode()), "text/csv")},
         headers=headers,
     )
-    assert upload.status_code == 201, upload.text
+    assert upload.status_code == 202, upload.text
 
     engine = create_engine(migrated_postgres_url)
     with engine.begin() as connection:
@@ -58,6 +59,7 @@ def investigation(api: TestClient, login, migrated_postgres_url: str, app_settin
     session = Session(create_engine(migrated_postgres_url), expire_on_commit=False)
     try:
         ProfilingService(
+            sandbox=InProcessSandbox(),
             datasets=SqlAlchemyDatasetRepository(session),
             profiles=SqlAlchemyProfileRepository(session),
             object_store=S3ObjectStore(app_settings),
@@ -76,7 +78,9 @@ def investigation(api: TestClient, login, migrated_postgres_url: str, app_settin
         },
         headers=headers,
     )
-    assert created.status_code == 201, created.text
+    # 202, not 201: creating an investigation enqueues the graph run that
+    # produces the plans, and that run happens in the worker.
+    assert created.status_code == 202, created.text
     return headers, created.json()
 
 
@@ -177,9 +181,13 @@ def test_approving_a_plan_version_records_the_approver_and_the_time(
     version_id = _seed_plan(migrated_postgres_url, created["id"])
 
     response = api.post(f"/api/v1/plans/{version_id}/approve", headers=headers)
-    assert response.status_code == 200, response.text
+    assert response.status_code == 202, response.text
     assert response.json()["status"] == "APPROVED"
     assert response.json()["approved_at"] is not None
+    # The 202 names the job it accepted. Without this the status code would be
+    # the only evidence anything was scheduled, and a 202 that scheduled
+    # nothing is precisely the lie week 6 returned 200 to avoid telling.
+    assert response.json()["job_id"] is not None
 
     engine = create_engine(migrated_postgres_url)
     with engine.begin() as connection:
@@ -197,7 +205,7 @@ def test_approving_twice_is_refused_rather_than_silently_rewriting_the_timestamp
     headers, created = investigation
     version_id = _seed_plan(migrated_postgres_url, created["id"])
 
-    assert api.post(f"/api/v1/plans/{version_id}/approve", headers=headers).status_code == 200
+    assert api.post(f"/api/v1/plans/{version_id}/approve", headers=headers).status_code == 202
     second = api.post(f"/api/v1/plans/{version_id}/approve", headers=headers)
     assert second.status_code == 409
 
@@ -276,7 +284,7 @@ def test_an_approved_plan_spec_cannot_be_edited_even_with_raw_sql(
     """
     headers, created = investigation
     version_id = _seed_plan(migrated_postgres_url, created["id"])
-    assert api.post(f"/api/v1/plans/{version_id}/approve", headers=headers).status_code == 200
+    assert api.post(f"/api/v1/plans/{version_id}/approve", headers=headers).status_code == 202
 
     engine = create_engine(migrated_postgres_url)
     with pytest.raises(DBAPIError, match="cannot modify spec"), engine.begin() as c:

@@ -39,6 +39,7 @@ from app.domain.entities import (
 )
 from app.domain.errors import ConflictError, InvalidInputError, NotFoundError
 from app.domain.ids import new_id
+from app.domain.jobs import Job, resume_investigation_job, run_investigation_job
 from app.domain.plan_spec import PlanSpec
 from app.domain.plan_validation import LeakageSummary
 from app.domain.planning import PlannerPort, PlannerRejectedError
@@ -47,6 +48,7 @@ from app.domain.repositories import (
     DatasetRepository,
     ExecutionRepository,
     InvestigationRepository,
+    JobRepository,
     PlanRepository,
     ProfileRepository,
     ProjectRepository,
@@ -79,6 +81,33 @@ class PlannedInvestigation:
     plans: list[tuple[Plan, PlanVersion]]
 
 
+@dataclass(frozen=True)
+class CreatedInvestigation:
+    """An investigation and the job that will run it.
+
+    The job comes back rather than being stashed on the service, so the route
+    has something concrete to put in its 202 and so this method stays free of
+    per-call state. A service that remembered its last result would be a
+    service that cannot be shared between two requests.
+    """
+
+    investigation: Investigation
+    job: Job
+
+
+@dataclass(frozen=True)
+class ApprovalResult:
+    """What the approval transaction wrote: the third write, made visible.
+
+    `job` is optional only because `approve` tolerates a plan version whose
+    investigation has vanished — which no route can produce, and which the
+    method already handled before the queue existed.
+    """
+
+    version: PlanVersion
+    job: Job | None
+
+
 class PlanService:
     def __init__(
         self,
@@ -95,6 +124,9 @@ class PlanService:
         # way from the cause. An optional dependency that silently changes
         # behaviour is worse than a constructor argument nobody can forget.
         executions: ExecutionRepository,
+        # Required for the same reason `executions` is — see above. The bug
+        # this prevents is "approval returns 202 and nothing ever resumes".
+        jobs: JobRepository,
         planner: PlannerPort | None = None,
         clock: Callable[[], datetime] | None = None,
     ) -> None:
@@ -104,6 +136,7 @@ class PlanService:
         self._profiles = profiles
         self._projects = projects
         self._executions = executions
+        self._jobs = jobs
         self._uow = uow
         self._planner = planner
         self._now = clock or (lambda: datetime.now(UTC))
@@ -119,7 +152,7 @@ class PlanService:
         task_type: str,
         target: str,
         time_column: str | None = None,
-    ) -> Investigation:
+    ) -> CreatedInvestigation:
         """Open an investigation, with a validated problem spec.
 
         The spec is validated here rather than at planning time on purpose: a
@@ -164,8 +197,17 @@ class PlanService:
             created_at=self._now(),
         )
         self._investigations.add(investigation)
+        # The second write of the same transaction: the graph run that will
+        # profile-read, detect leakage, and call the planner. Minutes of work
+        # and two LLM calls, so CLAUDE.md §6 forbids it inside this request —
+        # and enqueuing it here rather than after the commit is what makes
+        # "an investigation exists" and "something will run it" one fact
+        # instead of two that can disagree.
+        job = self._jobs.enqueue(
+            run_investigation_job(investigation_id=investigation.id, now=investigation.created_at)
+        )
         self._uow.commit()
-        return investigation
+        return CreatedInvestigation(investigation=investigation, job=job)
 
     def get_owned_investigation(self, *, investigation_id: UUID, user: User) -> Investigation:
         investigation = self._investigations.get(investigation_id)
@@ -244,7 +286,7 @@ class PlanService:
 
     # --- approval -------------------------------------------------------------
 
-    def approve(self, *, plan_version_id: UUID, user: User) -> PlanVersion:
+    def approve(self, *, plan_version_id: UUID, user: User) -> ApprovalResult:
         """The human-in-the-loop gate.
 
         Deliberately narrow: it approves one specific *version*, not "the
@@ -282,6 +324,7 @@ class PlanService:
         # re-approved.
         plan = self._plans.get_plan(version.plan_id)
         investigation = self._investigations.get(plan.investigation_id) if plan else None
+        resume_job: Job | None = None
         if investigation is not None:
             self._executions.add(
                 Execution(
@@ -292,11 +335,22 @@ class PlanService:
                     status="CREATED",
                     # Derived from the plan version, not random: approving the
                     # same version twice must collide on the unique index
-                    # rather than produce a second run. Week 8's queue
-                    # redelivers jobs, and this key is what makes a redelivery
-                    # harmless.
+                    # rather than produce a second run. The queue redelivers
+                    # jobs, and this key is what makes a redelivery harmless.
                     idempotency_key=f"execute:{plan_version_id}",
                     created_at=now,
+                )
+            )
+            # The third write, and the one week 6 left a TODO for. All three
+            # commit together or none of them do, which closes a gap that
+            # would otherwise be unrecoverable: a plan marked APPROVED is
+            # immutable, so an approval that committed without its resume job
+            # could never be re-approved to produce one.
+            resume_job = self._jobs.enqueue(
+                resume_investigation_job(
+                    investigation_id=investigation.id,
+                    plan_version_id=plan_version_id,
+                    now=now,
                 )
             )
             self._investigations.set_status(investigation.id, "EXECUTING")
@@ -306,7 +360,7 @@ class PlanService:
         approved = self._plans.get_version(plan_version_id)
         if approved is None:  # pragma: no cover - just written in this transaction
             raise NotFoundError("plan version not found")
-        return approved
+        return ApprovalResult(version=approved, job=resume_job)
 
     def reject(self, *, plan_version_id: UUID, user: User) -> PlanVersion:
         version, _plan = self._authorized_version_and_plan(plan_version_id, user)

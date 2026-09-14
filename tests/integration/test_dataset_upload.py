@@ -38,7 +38,7 @@ def test_upload_stores_bytes_and_records_a_matching_checksum(api, login, app_set
     project_id = _create_project(api, headers)
 
     response = _upload(api, headers, project_id)
-    assert response.status_code == 201, response.text
+    assert response.status_code == 202, response.text
     body = response.json()
 
     # The checksum in the response is of the bytes we actually sent.
@@ -72,7 +72,7 @@ def test_storage_key_never_contains_the_client_filename(api, login, app_settings
     project_id = _create_project(api, headers)
 
     response = _upload(api, headers, project_id, filename="../../../etc/passwd.csv")
-    assert response.status_code == 201
+    assert response.status_code == 202
 
     import boto3
     from botocore.config import Config
@@ -193,7 +193,7 @@ def test_second_upload_creates_version_2_without_overwriting_version_1(api, logi
         headers=headers,
     )
 
-    assert second.status_code == 201, second.text
+    assert second.status_code == 202, second.text
     assert second.json()["version"]["version"] == 2
     assert second.json()["version"]["checksum_sha256"] == hashlib.sha256(revised).hexdigest()
 
@@ -298,7 +298,7 @@ def test_concurrent_versions_never_share_a_storage_key(
         files={"file": ("a.csv", io.BytesIO(b"a,b\n1,2\n"), "text/csv")},
         headers=headers,
     )
-    assert dataset.status_code == 201, dataset.text
+    assert dataset.status_code == 202, dataset.text
     dataset_id = dataset.json()["dataset"]["id"]
 
     for payload in (b"a,b\n3,4\n", b"a,b\n5,6\n"):
@@ -307,7 +307,7 @@ def test_concurrent_versions_never_share_a_storage_key(
             files={"file": ("v.csv", io.BytesIO(payload), "text/csv")},
             headers=headers,
         )
-        assert response.status_code == 201, response.text
+        assert response.status_code == 202, response.text
 
     engine = create_engine(migrated_postgres_url)
     with engine.begin() as connection:

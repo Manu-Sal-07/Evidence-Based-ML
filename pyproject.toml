@@ -29,6 +29,18 @@ dependencies = [
     "numpy>=1.26,<2.1",
     "langgraph>=1.2.11",
     "langgraph-checkpoint-postgres>=3.1.2",
+    # Week 9. Imported only by `ml/training.py` and `sandbox/runner.py`, and an
+    # import-linter contract keeps it that way: nothing in `api/`,
+    # `application/` or `worker/` may import it, because a model fitted
+    # anywhere but inside the sandbox is a model fitted without a memory
+    # limit, a pid limit or a network namespace.
+    "scikit-learn>=1.5,<2.0",
+    # The sandbox's control plane (ADR-005). Used by `sandbox/docker.py` only.
+    # Chosen over shelling out to the `docker` CLI for one concrete reason:
+    # `State.OOMKilled` is what separates "killed for exceeding its memory
+    # limit" from "killed by our own timeout" — both exit 137 — and parsing
+    # that out of CLI text would be guesswork.
+    "docker>=7.1,<8.0",
 ]
 
 [dependency-groups]
@@ -107,6 +119,14 @@ strict_equality = true
 module = ["boto3.*", "botocore.*"]
 ignore_missing_imports = true
 
+[[tool.mypy.overrides]]
+# Week 9. Same treatment and the same reasoning as boto3: scikit-learn and the
+# Docker SDK ship no py.typed marker, so the override names the *libraries*.
+# `app.ml.training` and `app.sandbox.*` stay fully type-checked; only the
+# third-party imports are silenced.
+module = ["sklearn.*", "docker.*"]
+ignore_missing_imports = true
+
 # --- import-linter: enforces domain/application purity (CLAUDE.md §6) --------
 [tool.importlinter]
 root_package = "app"
@@ -172,6 +192,74 @@ forbidden_modules = [
     "sqlalchemy",
     "boto3",
     "redis",
+]
+
+# ADR-001: two processes, `api` and `worker`. Both are entry points, and an
+# entry point is something you *run*, never something you import. Without this
+# contract nothing stops `application` importing the worker — and then a single
+# HTTP request could construct a claim loop and start racing the real workers
+# for jobs, inside a request thread, with a 30-second gateway timeout waiting
+# for it. The same argument as ADR-006's "LangGraph stays inside agents/",
+# applied to the process boundary instead of the framework boundary.
+[[tool.importlinter.contracts]]
+name = "the worker is an entry point: nothing imports it"
+type = "forbidden"
+source_modules = [
+    "app.api",
+    "app.application",
+    "app.domain",
+    "app.ml",
+    "app.security",
+    "app.agents",
+    "app.infrastructure",
+]
+forbidden_modules = ["app.worker"]
+
+# ADR-005 in one rule. A model fitted outside the sandbox is a model fitted
+# with no memory limit, no pid limit, no network namespace and the worker's
+# credentials — which is exactly the in-process execution the ADR rejected.
+# `ml/training.py` is the interpreter and `sandbox/runner.py` is the process
+# that runs it; nothing else may even import the library, so "we train inside
+# the sandbox" stops being a convention somebody can forget.
+[[tool.importlinter.contracts]]
+name = "scikit-learn may only be imported by ml/ and sandbox/"
+type = "forbidden"
+source_modules = [
+    "app.api",
+    "app.application",
+    "app.domain",
+    "app.agents",
+    "app.infrastructure",
+    "app.security",
+    "app.worker",
+]
+forbidden_modules = ["sklearn"]
+
+# The runner is the one module in this repository that is assumed to be
+# compromised (ADR-005). What makes that assumption survivable is that there
+# is nothing useful in reach: no database driver to connect with, no S3 client
+# to exfiltrate through, no Docker SDK to escalate with, no HTTP framework.
+#
+# `deploy/sandbox.Dockerfile` enforces this physically by not installing those
+# packages at all, so a forbidden import fails the image build. This contract
+# is the fast feedback that catches it in CI first, at the line that caused it
+# rather than at a pip-install layer.
+[[tool.importlinter.contracts]]
+name = "the sandbox runner reaches nothing with credentials or a network"
+type = "forbidden"
+source_modules = ["app.sandbox.runner"]
+forbidden_modules = [
+    "app.infrastructure",
+    "app.application",
+    "app.api",
+    "app.worker",
+    "app.agents",
+    "sqlalchemy",
+    "psycopg",
+    "boto3",
+    "redis",
+    "fastapi",
+    "docker",
 ]
 
 # Nothing under app/ may import a package that a production install

@@ -49,11 +49,21 @@ class UploadResponse(BaseModel):
     dataset: DatasetResponse
     version: DatasetVersionResponse
     status: str
+    #: The profiling job enqueued in the same transaction. Returned so a 202
+    #: is a receipt rather than a promise: the caller has something concrete
+    #: to point at when asking "did the work I was accepted for happen?".
+    job_id: UUID | None = None
 
 
 @router.post(
     "/{project_id}/datasets",
-    status_code=status.HTTP_201_CREATED,
+    # 202, not 201, and `hld.md` §4.1 has said so since week 0. The
+    # distinction is not pedantry: 201 claims the resource is complete, and
+    # this one is not — it has been stored and a profiling job has been
+    # enqueued, and the useful part (the profile, the leakage findings)
+    # happens in another process, later. Saying 202 is how the API tells the
+    # truth about that.
+    status_code=status.HTTP_202_ACCEPTED,
     response_model=UploadResponse,
     # Uploads are expensive: they consume bandwidth, disk and object storage
     # before any of the work is useful. Fails closed — without a working
@@ -81,10 +91,10 @@ def upload_dataset(
             size_bytes=result.version.size_bytes,
             checksum_sha256=result.version.checksum_sha256.hex(),
         ),
-        # hld.md §4.1 has this as PROFILING, because the upload transaction
-        # also enqueues a profiling job. The queue is week 8, so the dataset
-        # is simply STORED until there is a worker to move it on.
-        status="STORED",
+        # `hld.md` §4.1's contract, finally honest: the upload transaction
+        # enqueued the profiling job, so the dataset really is PROFILING.
+        status="PROFILING",
+        job_id=result.profile_job.id if result.profile_job else None,
     )
 
 
@@ -105,7 +115,9 @@ versions_router = APIRouter(prefix="/api/v1/datasets", tags=["datasets"])
 
 @versions_router.post(
     "/{dataset_id}/versions",
-    status_code=status.HTTP_201_CREATED,
+    # 202 for the same reason as the first upload: a new version is profiled
+    # by the same job type, in the same other process.
+    status_code=status.HTTP_202_ACCEPTED,
     response_model=UploadResponse,
     dependencies=[Depends(rate_limit(bucket="upload", fail_closed=True))],
 )
@@ -125,5 +137,6 @@ def upload_dataset_version(
             size_bytes=result.version.size_bytes,
             checksum_sha256=result.version.checksum_sha256.hex(),
         ),
-        status="STORED",
+        status="PROFILING",
+        job_id=result.profile_job.id if result.profile_job else None,
     )

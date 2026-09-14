@@ -87,56 +87,75 @@ The IDOR family is the single highest-probability real vulnerability in this sys
 | Threat | Vector | Mitigation | Test |
 |---|---|---|---|
 | DoS | Decompression bomb (`.csv.gz` → 40 GB) | Cap decompressed size during streaming; abort past the limit | `test_zip_bomb_aborted` |
-| DoS | 10M-column CSV, pathological quoting | Column, row, cell-size and byte caps enforced **before** the parse (`ml/profiling.py`, `ParseLimits`); parse inside the sandbox — **week 9, not yet built** (see §90.1) | `test_pathological_csv_rejected`, `test_pathological_quoting_does_not_crash_the_profiler`, `test_row_cap_refuses_rather_than_silently_profiling_a_prefix` |
-| RCE | Pickle deserialisation | Never `pickle.load` user-supplied files. Model artifacts we write are read only inside the sandbox | `test_pickle_upload_rejected` |
+| DoS | 10M-column CSV, pathological quoting | Column, row, cell-size and byte caps enforced **before** the parse (`ml/profiling.py`, `ParseLimits`), **and the parse itself runs inside the sandbox** since week 9 (§90.1 closed) | `test_pathological_csv_rejected`, `test_pathological_quoting_does_not_crash_the_profiler`, `test_row_cap_refuses_rather_than_silently_profiling_a_prefix`, `test_a_hostile_csv_is_parsed_inside_the_container` |
+| RCE | Pickle deserialisation | Never `pickle.load` user-supplied files. **V1 writes no model artifacts at all** — `experiment_runs.artifact_uri` stays NULL, because nothing reads a fitted model back and storing one would create a deserialisation liability with no consumer | `test_pickle_upload_rejected` |
 | Spoofing | `.csv` that is actually an executable | Sniff magic bytes; validate against the declared type; allow-list extensions | `test_content_type_mismatch_rejected` |
 | Path traversal | `../../etc/passwd` as a filename | Never use the client filename; storage keys are generated from UUIDs | `test_filename_never_used_for_path` |
 
-### §90.1 — Accepted residual risk: CSV parsing is not yet isolated (until week 9)
+### §90.1 — CLOSED in week 9: CSV parsing now happens inside the sandbox
 
-Week 4 implements the first half of §90's mitigation (caps) and not the
-second (sandbox isolation). Recorded here rather than left implicit, because
-an undocumented gap is indistinguishable from an oversight.
+Week 4 shipped the first half of §90's mitigation (caps) and accepted the
+second (isolation) as a residual risk, with an explicit closing condition:
+*this section is deleted when week 9 moves `ProfilingService._compute` inside
+the sandbox.* Week 9 did that, so the risk is closed rather than re-dated. The
+history is kept rather than the text deleted, because "we said we would and we
+did" is worth more than a clean page.
 
-**What is mitigated.** The DoS vector in §90 is a *shape* attack, not a size
-attack: a file well under the 100 MB upload cap can declare millions of
-columns, and pandas allocates per column. `ml/profiling.py` rejects that
-before any parser runs — a byte-level scan of the header line counts
-separators and refuses past `ParseLimits.max_columns`. Row count, total bytes
-and cell size are capped the same way, and a file over the row cap is
-**rejected rather than silently truncated**, because a profile computed over
-a prefix would be stored and cited as evidence describing a dataset nobody
-uploaded.
+**What changed.** `ProfilingService` now takes a `SandboxPort` as a
+**required** constructor argument and runs `profile_csv` through it. A pandas
+defect reached by a CSV that passes every cap now lands in a process with
+`--network=none`, `--cap-drop=ALL`, a read-only rootfs, a non-root uid and a
+memory ceiling, instead of in the worker with the worker's credentials.
 
-**Measured, and worth recording.** The first implementation of the column cap
-used `pd.read_csv(path, nrows=0)` — "just read the header". On a
-200,000-column header that call did not return within 60 seconds, because
-pandas still constructs an Index and a block manager per column. The cap
-check was itself the denial of service it existed to prevent. The byte-level
-gate rejects the same file in under a millisecond, and
-`test_pathological_csv_rejected` asserts the elapsed time so the parser-based
-version cannot be reintroduced silently.
+**What did not change.** `profile_csv` is byte-for-byte the function week 4
+wrote, and the caps still run before it.
+`test_a_normal_csv_profiles_identically_inside_and_outside_the_container`
+asserts the isolated profile is the *same* profile — moving a computation
+behind a namespace must not change its answer, and a closing condition
+honoured by accidentally altering the output would not be honoured at all.
 
-**What is not mitigated.** Caps bound what the parser is *asked* to do; they
-cannot bound what a parser bug does with input that passes them. A
-memory-safety or unbounded-allocation defect in pandas or its C parser,
-reached by input inside every cap, would still land in the worker process
-with the worker's privileges and network access. Week 9's sandbox is the
-control that actually addresses this: `--network=none`, a memory limit, a pid
-limit, a read-only rootfs and a non-root user turn that class of bug from a
-compromise into a killed container.
+**Why the caps stay.** Defence in depth, with a division of labour worth
+stating: the caps produce a clean, explainable error ("this file declares
+50,000 columns"), and the container's memory limit converts a cap that is
+*wrong* into a killed container rather than a dead worker.
 
-**Why the risk is acceptable in the interim.** The parse runs in the worker,
-not the API process, so a hang or an OOM degrades background work rather than
-request serving; the upload path already rejects non-CSV signatures, NUL
-bytes and anything over 100 MB before an object is ever stored; and the caps
-stay in place after week 9 as defence in depth, where the container's memory
-limit converts a cap breach into a kill instead of a clean error message.
+| Test | Asserts |
+|---|---|
+| `test_a_hostile_csv_is_parsed_inside_the_container` | a 50,000-column CSV is refused, inside the sandbox |
+| `test_a_normal_csv_profiles_identically_inside_and_outside_the_container` | isolation did not perturb the result |
+| `tests/security/test_sandbox_isolation.py` (14 tests) | the walls themselves, against real containers |
 
-**Closing condition.** This section is deleted when week 9 moves
-`ProfilingService._compute` inside the sandbox.
+### §95 — Accepted residual risk: the sandbox's control plane is root-equivalent
 
+ADR-005 names this and it is repeated here because it is the most important
+sentence in week 9: **the worker talks to the Docker socket, and the Docker
+socket is root-equivalent on the host.** Anything that can reach it can start
+a privileged container with the host filesystem mounted. A sandbox whose
+control plane has that power has *moved* the trust boundary, not removed it.
 
+**What is mitigated.** The socket is not reachable from anything sandboxed.
+Containers get `--network=none`, so they cannot reach a TCP-exposed daemon;
+they get no bind mount of `/var/run/docker.sock`; and the image does not
+contain the Docker SDK at all — an import-linter contract forbids
+`app.sandbox.runner` from importing it, and `deploy/sandbox.Dockerfile` does
+not install it, so the rule is enforced physically as well as by lint.
+
+**What is not mitigated.** The *worker* holds socket access, so a compromise
+of the worker process is a host compromise. Week 9 does not change that, and
+no arrangement of container flags can: the thing that starts containers is
+necessarily privileged.
+
+**Why it is acceptable in V1.** The worker runs on the host rather than inside
+a container with the socket bind-mounted, so there is no second boundary being
+falsely relied on. The worker's inputs are a database row and an object it
+downloads, both written by the API after authentication and validation. And
+nothing the sandbox produces is executed — results are JSON parsed through
+Pydantic.
+
+**Closing condition.** A socket proxy in front of the daemon, restricting the
+API to `create/start/wait/logs/rm` and refusing `privileged`, `--pid=host`
+and host bind mounts. That is a deployment change rather than an application
+one, so it belongs with week 12's deploy work rather than here.
 
 ### B5 — LLM boundary (A4, confused deputy)
 

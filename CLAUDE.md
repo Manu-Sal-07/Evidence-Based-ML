@@ -291,10 +291,50 @@ in week 8** with a script standing in for the worker. A sixth import-linter
 contract keeps LangGraph inside `agents/` — it caught the runner, which had
 been written in `application/`.
 
-**Next:** week 8 — the job queue: `SELECT ... FOR UPDATE SKIP LOCKED`, workers,
-leases, idempotency, retries, cancellation, execution lifecycle (ADR-004). The
-two stand-in scripts become job handlers, the approval transaction gains its
-third write, and `POST /plans/{id}/approve` finally returns 202.
+**Phase 8 (week 8) — complete.** The `jobs` table and migration 0007, the
+`SELECT ... FOR UPDATE SKIP LOCKED` claim query with partial indexes, leases
+with a heartbeat thread and a reaper, deterministic retry/backoff with full
+jitter, cooperative cancellation, the `app.worker` process (ADR-001's second
+process), three handlers behind an allow-listed registry, and a seventh
+import-linter contract keeping the worker an entry point nothing imports.
+`POST /datasets` and `POST /plans/{id}/approve` both return **202** now, and
+`hld.md` §4.4's third write commits alongside the plan and the execution.
+Decided this week: **one job at a time per process** (the work is CPU-bound,
+so threads buy nothing under the GIL), **cooperative cancellation** until
+week 9's sandbox makes a hard kill safe, and **the queue retries
+infrastructure failures only** — a handler that recorded a domain failure
+returns normally, because retrying it would re-bill the same LLM calls to
+reach the same conclusion. `data-model.md` §3.7 was corrected twice: the
+cancellation statuses belong on the job, and the idempotency index must be
+partial or a key becomes single-use forever.
+
+**Phase 9 (week 9) — complete.** The sandbox (ADR-005) and the experiment
+executor. `ml/training.py` turns a `PlanSpec` into fitted models and per-fold
+metrics with no `importlib` anywhere; `sandbox/runner.py` runs inside the
+container and `sandbox/launcher.py` outside it; `deploy/sandbox.Dockerfile`
+installs only pandas/numpy/scikit-learn/pydantic and copies only `domain/`,
+`ml/` and `sandbox/`, so a forbidden import fails the **build**. Migration
+0008 adds `experiments`, `experiment_runs` and `metrics` — per-fold rows,
+because week 11 judges an improvement against variance. `execute_plan` now
+trains without the interrupt boundary moving. Decided this week: **one
+container per experiment** (folds inside), **our own runner in the image**
+(so the training path is unit-testable and `PlanSpec` is not re-parsed),
+**close §90.1** — CSV parsing now happens inside the sandbox — and **write
+metrics only**, leaving `artifact_uri` NULL because nothing reads a model back
+and a stored model is a pickle. Approving a candidate also runs its baseline:
+a number with no floor beneath it is the failure this product exists to
+prevent. Two more import contracts (scikit-learn confined to `ml/` and
+`sandbox/`; the runner reaches nothing with credentials). `threat-model.md`
+§90.1 is **closed**; §95 records the Docker socket as root-equivalent, with a
+closing condition. Found this week: **`value = value` does not detect NaN in
+Postgres** (it defines NaN as equal to itself for B-tree ordering), and
+timeout detection was broken on Windows because the SDK wraps the timeout in a
+`ConnectionError`.
+
+**Next:** week 10 — evidence, claims, provenance and the `claim ↔ evidence`
+graph modelled relationally (`data-model.md` §3.5): turning week 9's metrics
+into evidence rows that cite the dataset version, execution and experiment
+that produced them. That is what week 11's Skeptic reasons over.
 
 Plan and weekly breakdown: `00 scope and plan.md` (repo root).
 

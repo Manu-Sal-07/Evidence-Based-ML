@@ -25,8 +25,10 @@ from uuid import UUID
 from app.domain.entities import Dataset, DatasetVersion, User
 from app.domain.errors import NotFoundError
 from app.domain.ids import new_id
+from app.domain.jobs import Job, profile_dataset_job
 from app.domain.repositories import (
     DatasetRepository,
+    JobRepository,
     ObjectStore,
     ProjectRepository,
     UnitOfWork,
@@ -38,6 +40,10 @@ from app.security.upload_validation import HEAD_BYTES, validate_extension, valid
 class UploadedDataset:
     dataset: Dataset
     version: DatasetVersion
+    #: The profiling job enqueued in the same transaction (`hld.md` §4.1).
+    #: Returned so the route can hand the caller something to poll, which is
+    #: what makes a 202 honest rather than a promise with no receipt.
+    profile_job: Job | None = None
 
 
 class DatasetService:
@@ -49,11 +55,19 @@ class DatasetService:
         object_store: ObjectStore,
         uow: UnitOfWork,
         max_upload_bytes: int,
+        # Required, not optional. Week 7 learned this the expensive way: a
+        # `PlanService` that took `executions=None` let the API forget to pass
+        # it, and approvals committed with nothing to resume into. An optional
+        # dependency that silently switches off a business rule is worse than
+        # one nobody can forget — and "the upload succeeded but nothing ever
+        # profiled it" is exactly that class of bug.
+        jobs: JobRepository,
         clock: Callable[[], datetime] | None = None,
     ) -> None:
         self._datasets = datasets
         self._projects = projects
         self._object_store = object_store
+        self._jobs = jobs
         self._uow = uow
         self._max_upload_bytes = max_upload_bytes
         self._now = clock or (lambda: datetime.now(UTC))
@@ -120,16 +134,24 @@ class DatasetService:
             created_at=now,
         )
 
-        # One transaction for both rows. A dataset with no version is a
-        # half-created object nothing can use, so the two are written
-        # together or not at all — the same reason hld.md §4.1 puts the
-        # dataset, its version and (later) its profiling job in a single
-        # transaction.
+        # One transaction for all three rows — `hld.md` §4.1, complete at
+        # last. A dataset with no version is a half-created object nothing can
+        # use; a version with no profiling job is an upload that returns 202
+        # and then silently never profiles.
+        #
+        # **This is the outbox, and it is the whole argument for ADR-004.**
+        # With an external broker the enqueue would be a second system, and
+        # "commit the rows, then publish the message" can half-succeed in both
+        # directions: a dataset nothing will ever profile, or a job for a
+        # version that rolled back. Because the queue is a table in the same
+        # database, there is no second system and no window — the job becomes
+        # visible in the same commit that makes the dataset visible.
         self._datasets.add(dataset)
         self._datasets.add_version(version)
+        job = self._jobs.enqueue(profile_dataset_job(dataset_version_id=version.id, now=now))
         self._uow.commit()
 
-        return UploadedDataset(dataset=dataset, version=version)
+        return UploadedDataset(dataset=dataset, version=version, profile_job=job)
 
     def upload_version(
         self,
@@ -203,10 +225,17 @@ class DatasetService:
             created_by=user.id,
             created_at=self._now(),
         )
+        # Same transaction, same reason as `upload`. A new version of an
+        # existing dataset is profiled exactly like a first one — the
+        # profiling job is keyed on the *version*, which is content-addressed
+        # and immutable, so re-uploading identical bytes cannot produce two.
         self._datasets.add_version(version)
+        job = self._jobs.enqueue(
+            profile_dataset_job(dataset_version_id=version.id, now=version.created_at)
+        )
         self._uow.commit()
 
-        return UploadedDataset(dataset=dataset, version=version)
+        return UploadedDataset(dataset=dataset, version=version, profile_job=job)
 
     def get_owned_dataset(self, *, dataset_id: UUID, user: User) -> Dataset:
         return self._owned_dataset(dataset_id=dataset_id, user=user)

@@ -24,6 +24,7 @@ from app.infrastructure.db.repositories import (
     SqlAlchemyDatasetRepository,
     SqlAlchemyExecutionRepository,
     SqlAlchemyInvestigationRepository,
+    SqlAlchemyJobRepository,
     SqlAlchemyPlanRepository,
     SqlAlchemyProfileRepository,
     SqlAlchemyProjectRepository,
@@ -84,6 +85,11 @@ def get_dataset_service(request: Request, session: SessionDep) -> DatasetService
         object_store=request.app.state.object_store,
         uow=SqlAlchemyUnitOfWork(session),
         max_upload_bytes=settings.max_upload_bytes,
+        # The same session, so the profiling job is enqueued inside the same
+        # transaction as the dataset and its version — `hld.md` §4.1's outbox.
+        # A separate session here would recreate exactly the dual-write
+        # problem ADR-004 chose a Postgres queue to avoid.
+        jobs=SqlAlchemyJobRepository(session),
     )
 
 
@@ -103,6 +109,7 @@ def get_plan_service(session: SessionDep) -> PlanService:
         profiles=SqlAlchemyProfileRepository(session),
         projects=SqlAlchemyProjectRepository(session),
         executions=SqlAlchemyExecutionRepository(session),
+        jobs=SqlAlchemyJobRepository(session),
         uow=SqlAlchemyUnitOfWork(session),
     )
 

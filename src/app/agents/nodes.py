@@ -31,8 +31,9 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from app.agents.state import InvestigationState, NodeError
+from app.application.execution import ExecutionService
 from app.application.plans import PlanService, leakage_summary
-from app.domain.errors import AppError, InvalidInputError
+from app.domain.errors import AppError, InvalidInputError, ServiceUnavailableError
 from app.domain.llm import LLMError, LLMUnavailableError
 from app.domain.plan_validation import LeakageSummary
 from app.domain.planning import PlannerPort, PlannerRejectedError
@@ -54,6 +55,13 @@ class NodeContext:
     session_factory: Callable[[], Session]
     plan_service_factory: Callable[[Session], PlanService]
     planner: PlannerPort | None = None
+    # Week 9. Optional so the graph can still be driven in tests that have no
+    # Docker daemon and no interest in training — `execute_plan` then records
+    # the transition and stops, exactly as it did in week 7. Anything that
+    # actually needs numbers passes one, and the node says plainly in its
+    # result which of the two happened rather than leaving a caller to guess
+    # from an empty `experiments` table.
+    execution_service_factory: Callable[[Session], ExecutionService] | None = None
 
 
 def understand_problem(state: InvestigationState, context: NodeContext) -> dict[str, Any]:
@@ -212,26 +220,69 @@ def await_approval(state: InvestigationState, context: NodeContext) -> dict[str,
 
 
 def execute_plan(state: InvestigationState, context: NodeContext) -> dict[str, Any]:
-    """**DETERMINISTIC.** Where the graph resumes after approval.
+    """**DETERMINISTIC.** Where the graph resumes after approval, and trains.
 
-    Week 9 puts the sandboxed executor here. Week 7 needs the node to exist
-    because it is the interrupt boundary — `interrupt_before=["execute_plan"]`
-    names it — and because resuming has to arrive *somewhere* observable, or
-    "the graph resumed" is not a claim any test can make.
+    The interrupt boundary — `interrupt_before=["execute_plan"]` names this
+    node rather than the edge into it, so the guard stays attached to the
+    thing being guarded when week 11 adds a second route here.
 
-    So it does the one thing that is genuinely week 7's: it records that
-    execution started, against the `executions` row approval created. That is
-    a real state transition a test can assert, and week 9 adds the training
-    beneath it without changing the boundary.
+    Week 9 put the real executor underneath without moving that boundary,
+    which was the point of week 7 building the boundary first. The node marks
+    the execution RUNNING, then hands off to `ExecutionService`, which runs
+    the approved plan and its baseline in **one container each** with no
+    network, no credentials and a memory ceiling (ADR-005).
+
+    Note what this node does *not* do: it does not catch the executor's
+    failures and turn them into graph errors. A container that was OOM-killed
+    is a recorded experiment with an `exit_reason`, not a node failure — the
+    run happened, and its outcome is evidence. Only being unable to *reach*
+    the sandbox is a node failure, because then nothing was learned.
     """
     with context.session_factory() as session:
         service = context.plan_service_factory(session)
         service.mark_execution_running(state.execution_id)
 
+    if context.execution_service_factory is None or state.execution_id is None:
+        _log.info(
+            "graph.execute_plan.resumed",
+            investigation_id=str(state.investigation_id),
+            execution_id=str(state.execution_id),
+            executed=False,
+        )
+        return {"current_node": "execute_plan"}
+
+    try:
+        with context.session_factory() as session:
+            result = context.execution_service_factory(session).execute(state.execution_id)
+    except ServiceUnavailableError as exc:
+        # A dependency this node needs is down: the Docker daemon, the sandbox
+        # image, or object storage — `download_to_file` raises the same type.
+        # The code is deliberately *not* `SANDBOX_UNAVAILABLE`: the first
+        # version said that, and it labelled a wrong-bucket S3 failure as a
+        # sandbox problem, which is the kind of error message that sends
+        # somebody to debug the wrong system for an hour. The node cannot tell
+        # which dependency failed and does not pretend to; the message, which
+        # comes from the adapter that actually failed, says.
+        #
+        # Reported as a node failure rather than as a failed experiment
+        # because nothing ran — there is no result to record — and because it
+        # is retryable, so ADR-010 parks the investigation for a clean resume.
+        return _fail(
+            state,
+            "execute_plan",
+            "EXECUTION_DEPENDENCY_UNAVAILABLE",
+            str(exc),
+            retryable=True,
+        )
+
     _log.info(
         "graph.execute_plan.resumed",
         investigation_id=str(state.investigation_id),
         execution_id=str(state.execution_id),
+        executed=True,
+        was_replayed=result.was_replayed,
+        experiments=len(result.experiments),
+        exit_reasons=[e.exit_reason for e in result.experiments],
     )
     return {"current_node": "execute_plan"}
 

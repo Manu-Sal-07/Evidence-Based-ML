@@ -10,6 +10,7 @@ speculative methods is an interface nobody has validated.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from datetime import datetime
 from pathlib import Path
 from typing import IO, Any, Protocol
@@ -21,7 +22,10 @@ from app.domain.entities import (
     DatasetProfile,
     DatasetVersion,
     Execution,
+    Experiment,
+    ExperimentRun,
     Investigation,
+    Metric,
     Plan,
     PlanVersion,
     Project,
@@ -29,6 +33,7 @@ from app.domain.entities import (
     StoredObject,
     User,
 )
+from app.domain.jobs import Job, LeaseState
 
 
 class UnitOfWork(Protocol):
@@ -215,4 +220,156 @@ class ExecutionRepository(Protocol):
 
     def mark_running(self, execution_id: UUID, *, started_at: datetime) -> None: ...
 
+    def mark_finished(
+        self,
+        execution_id: UUID,
+        *,
+        status: str,
+        finished_at: datetime,
+        error_code: str | None = None,
+        error_detail: dict[str, Any] | None = None,
+    ) -> None:
+        """Close out an execution, successfully or not.
+
+        `error_code` is a stable machine-readable string and `error_detail` a
+        document — the same split the HTTP error model uses, for the same
+        reason: a client switches on the code, a human reads the detail, and
+        neither should have to parse the other.
+        """
+        ...
+
     def list_for_investigation(self, investigation_id: UUID) -> list[Execution]: ...
+
+
+class JobRepository(Protocol):
+    """The queue, expressed as a port (ADR-004).
+
+    Every method here is one statement. That is not a coincidence: a queue
+    operation split across two statements is a TOCTOU race in waiting, and the
+    whole point of putting the queue in Postgres is that `UPDATE ... WHERE
+    status = 'QUEUED'` is atomic against every other worker for free.
+    """
+
+    def enqueue(self, job: Job) -> Job:
+        """Insert a job, or return the one that already claims its key.
+
+        **Must be `INSERT ... ON CONFLICT (idempotency_key) DO NOTHING`, never
+        a `SELECT` followed by an `INSERT`.** Two reasons, and the second one
+        is the one that bites.
+
+        First, check-then-insert is a race two concurrent callers will lose:
+        both find nothing, both insert, one gets a constraint violation
+        anyway. Let the unique index be the arbiter.
+
+        Second, and specific to enqueueing: this runs *inside* the caller's
+        transaction — approval's third write (`hld.md` §4.4), alongside the
+        plan and the execution. In Postgres, a constraint violation aborts the
+        entire transaction, so "catch the duplicate and carry on" is not
+        available: the approval would be unrecoverable from that point on.
+        `ON CONFLICT DO NOTHING` never raises, so the surrounding transaction
+        survives a duplicate enqueue intact.
+        """
+        ...
+
+    def claim(
+        self, *, worker_id: str, lease_seconds: int, types: Sequence[str], now: datetime
+    ) -> Job | None:
+        """Take the next runnable job, or return None if there is none.
+
+        `SELECT ... FOR UPDATE SKIP LOCKED` inside a CTE, then `UPDATE ...
+        RETURNING` — one statement, so there is no window in which a job is
+        chosen but not yet claimed.
+        """
+        ...
+
+    def heartbeat(
+        self, job_id: UUID, *, worker_id: str, lease_seconds: int, now: datetime
+    ) -> LeaseState:
+        """Push the lease forward and report what the row says.
+
+        Returns `LOST` when the row no longer belongs to this worker — the
+        reaper decided it was dead and someone else took the job. The caller
+        must abandon its work at that point rather than finish and write a
+        result, because the other worker is going to write one too.
+        """
+        ...
+
+    def complete(self, job_id: UUID, *, owner: str | None, now: datetime) -> bool:
+        """Mark a job done, if `owner` still holds its lease. Did it write?
+
+        Every terminal write is guarded by ownership, because a worker can
+        lose its lease without noticing: pause it long enough and the reaper
+        declares it dead, requeues the job, and a second worker claims it. An
+        unguarded COMPLETED from the first worker would stamp a terminal
+        status over a job another process is actively running.
+        """
+        ...
+
+    def fail(
+        self,
+        job_id: UUID,
+        *,
+        error: str,
+        retry_at: datetime | None,
+        owner: str | None,
+        now: datetime,
+    ) -> bool:
+        """Record a failure. `retry_at=None` means the budget is spent: DEAD."""
+        ...
+
+    def mark_cancelled(self, job_id: UUID, *, owner: str | None, now: datetime) -> bool: ...
+
+    def request_cancellation(self, job_id: UUID, *, now: datetime) -> bool:
+        """Ask for a job to stop. Returns whether anything changed.
+
+        A QUEUED job is cancelled outright — it has not started, so there is
+        nothing to cooperate with. A RUNNING one moves to CANCEL_REQUESTED and
+        the worker learns about it on its next heartbeat. A terminal one is
+        left alone.
+        """
+        ...
+
+    def reap_expired_leases(self, *, now: datetime) -> int:
+        """Requeue jobs whose worker stopped heartbeating. Returns how many.
+
+        The counterpart to the lease: this is the only thing standing between
+        a `kill -9` and work that never runs. Jobs that have also exhausted
+        `max_attempts` go DEAD instead of QUEUED, because a job that reliably
+        kills its worker would otherwise be reaped forever.
+        """
+        ...
+
+    def get(self, job_id: UUID) -> Job | None: ...
+
+    def get_by_idempotency_key(self, key: str) -> Job | None: ...
+
+    def list_for_idempotency_prefix(self, prefix: str) -> list[Job]: ...
+
+
+class ExperimentRepository(Protocol):
+    """Experiments, their folds, and the numbers (`data-model.md` §3.4)."""
+
+    def add_experiment(self, experiment: Experiment) -> None: ...
+
+    def get_by_execution_and_plan(
+        self, execution_id: UUID, plan_version_id: UUID
+    ) -> Experiment | None:
+        """Find the experiment a previous delivery of this job already created.
+
+        The idempotency lookup. `experiments (execution_id, plan_version_id)`
+        is unique, so a redelivered resume job that already trained this plan
+        must find the existing row rather than attempt a second insert — and,
+        more importantly, must not spend another two minutes fitting models to
+        produce numbers that already exist.
+        """
+        ...
+
+    def add_run(self, run: ExperimentRun) -> None: ...
+
+    def add_metrics(self, metrics: list[Metric]) -> None: ...
+
+    def list_experiments(self, execution_id: UUID) -> list[Experiment]: ...
+
+    def list_runs(self, experiment_id: UUID) -> list[ExperimentRun]: ...
+
+    def list_metrics(self, experiment_run_id: UUID) -> list[Metric]: ...

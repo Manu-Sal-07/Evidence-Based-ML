@@ -2,10 +2,12 @@
 
     uv run python scripts/run_investigation.py <investigation_id>
 
-The worker stand-in for the first half of `hld.md` §4.4. Week 8's queue will
-call `InvestigationRunner.start` from a job handler; until then this script is
-the caller, exactly as `scripts/profile_dataset_version.py` was for profiling
-in week 4.
+**No longer the way an investigation starts.** Week 8's queue took that over:
+`POST /api/v1/investigations` enqueues a `run_investigation` job in the same
+transaction that writes the investigation, and `app.worker` claims it. This
+script now exists for demos and debugging — it is the only way to drive a run
+with a *specific* scripted LLM response, which is what makes it readable as a
+walkthrough.
 
 **This process is meant to exit.** That is not incidental — it is the property
 under test. When it returns, the graph is parked at the interrupt with its

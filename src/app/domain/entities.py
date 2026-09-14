@@ -233,3 +233,70 @@ class Execution:
     started_at: datetime | None = None
     finished_at: datetime | None = None
     error_code: str | None = None
+
+
+ExperimentKind = Literal["BASELINE", "CANDIDATE"]
+ExperimentRunStatus = Literal["RUNNING", "COMPLETED", "FAILED"]
+
+
+@dataclass(frozen=True)
+class Experiment:
+    """One approved plan, executed once.
+
+    `executor_version` and `sandbox_image` are the reproducibility record and
+    are not decoration. "Same spec + same dataset bytes = same numbers" is the
+    claim the whole evidence model rests on, and it is only true while the
+    code and the library versions are held still. Without these two columns, a
+    rerun that disagrees with a stored result has no explanation — "the data
+    changed", "our code changed" and "scikit-learn changed" would all look
+    identical.
+    """
+
+    id: UUID
+    execution_id: UUID
+    plan_version_id: UUID
+    kind: ExperimentKind
+    model_key: str
+    hyperparams: dict[str, Any]
+    validation_spec: dict[str, Any]
+    executor_version: str
+    sandbox_image: str
+    created_at: datetime
+
+
+@dataclass(frozen=True)
+class ExperimentRun:
+    """One fold of one experiment.
+
+    Per fold rather than per experiment, because week 11's Skeptic judges an
+    improvement against fold-to-fold variance. A mean stored at write time has
+    already thrown away the only evidence that could support or refute it.
+
+    `resource_usage` carries `exit_reason`, which ADR-005 requires: a user told
+    only "failed" cannot act, while one told `oom_killed` knows to shrink the
+    model and one told `timeout` knows to cut the folds.
+    """
+
+    id: UUID
+    experiment_id: UUID
+    fold_index: int | None
+    status: ExperimentRunStatus
+    resource_usage: dict[str, Any] | None = None
+    artifact_uri: str | None = None
+    started_at: datetime | None = None
+    finished_at: datetime | None = None
+
+
+@dataclass(frozen=True)
+class Metric:
+    """One measured number.
+
+    A row rather than a JSONB key so that "every pr_auc in this investigation"
+    is an indexed join, and so a metric name that nothing computes is a
+    constraint violation rather than a key silently absent from a document.
+    """
+
+    id: UUID
+    experiment_run_id: UUID
+    name: str
+    value: float

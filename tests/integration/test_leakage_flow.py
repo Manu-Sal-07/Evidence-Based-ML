@@ -24,6 +24,7 @@ from app.infrastructure.db.repositories import (
     SqlAlchemyUnitOfWork,
 )
 from app.infrastructure.storage.object_store import S3ObjectStore
+from app.sandbox.inprocess import InProcessSandbox
 
 pytestmark = pytest.mark.integration
 
@@ -55,7 +56,7 @@ def profiled(api: TestClient, login, migrated_postgres_url: str, app_settings):
         files={"file": ("data.csv", io.BytesIO(_csv().encode()), "text/csv")},
         headers=headers,
     )
-    assert upload.status_code == 201, upload.text
+    assert upload.status_code == 202, upload.text
 
     engine = create_engine(migrated_postgres_url)
     with engine.begin() as connection:
@@ -67,6 +68,7 @@ def profiled(api: TestClient, login, migrated_postgres_url: str, app_settings):
     session = Session(create_engine(migrated_postgres_url), expire_on_commit=False)
     try:
         ProfilingService(
+            sandbox=InProcessSandbox(),
             datasets=SqlAlchemyDatasetRepository(session),
             profiles=SqlAlchemyProfileRepository(session),
             object_store=S3ObjectStore(app_settings),
