@@ -28,7 +28,8 @@ This project has **two goals of equal weight**:
 ### Current level (update this as it changes)
 
 - **Solid:** SQL basics, transactions/rollback, indexing intuition, foreign keys, row locking, HTTP request/response, ML fundamentals.
-- **Gaps:** distributed-systems failure handling (leases, retries, idempotency, at-least-once delivery), process vs thread trade-offs, the GIL, production security patterns.
+- **Improving (phase 14 quiz, 2026-09-28):** idempotency vs. at-least-once delivery, owner-guarded writes, exception masking in `finally`, transaction scoping for audit writes — answered correctly and with the right trade-offs.
+- **Gaps:** the *mechanism* of failure, as opposed to the reasoning about it — e.g. believed a slow LLM call pauses the heartbeat, when the heartbeat is a separate thread and I/O releases the GIL (a lease is lost to a frozen process, not a slow call); process vs thread trade-offs, the GIL, production security patterns.
 - **Style:** answers honestly, says "no idea" rather than bluffing — which is good. Do not punish it. Do not over-praise either. Say plainly what was right, what was wrong, and what was missing.
 
 ---
@@ -103,7 +104,7 @@ Decided in Phase 0. Full reasoning in `docs/decisions/`. Reopen only if a **new 
 | Object storage      | MinIO locally, S3-compatible in production                                                                              | 007 |
 | Auth                | Access JWT in memory (~15 min) + rotating refresh cookie, hashed at rest, with**reuse detection**                 | 008 |
 | MCP                 | Not in V1.`ToolGateway` + `PolicyEngine` instead, deliberately MCP-shaped                                           | 009 |
-| LLM                 | Provider-agnostic`LLMPort`; hosted primary, Ollama for dev/CI                                                         | 010 |
+| LLM                 | Provider-agnostic`LLMPort`. **Ollama is the reference path; hosted is an optional accelerator; the default is `stub`, which fails loud** | 010, 012 |
 | DB access           | **Sync SQLAlchemy in both processes.**`def` endpoints run in FastAPI's threadpool                                | 011 |
 | Frontend            | Minimal React + Vite + TS, built week 12                                                                                | —  |
 | Out of V1           | RAG/pgvector, Kafka, Kubernetes, microservices, deep learning, read replicas                                            | —  |
@@ -331,12 +332,158 @@ Postgres** (it defines NaN as equal to itself for B-tree ordering), and
 timeout detection was broken on Windows because the SDK wraps the timeout in a
 `ConnectionError`.
 
-**Next:** week 10 — evidence, claims, provenance and the `claim ↔ evidence`
-graph modelled relationally (`data-model.md` §3.5): turning week 9's metrics
-into evidence rows that cite the dataset version, execution and experiment
-that produced them. That is what week 11's Skeptic reasons over.
+**Phase 10 (week 10) — complete.** The evidence graph (`data-model.md` §3.5):
+`domain/evidence.py` (pure derivation, stdlib statistics only), migration 0009
+(`evidence`, `claims`, `claim_evidence`, with the composite FK to
+`investigations (id, project_id)`), `application/evidence.py`, the
+`collect_evidence` node — added as one node and one edge on the existing graph
+— and two read-only endpoints with their authorization tests. Decided this
+week: **claims come from the planner's own rationale, and the
+SUPPORTS/CONTRADICTS relation is computed** from the signed delta and the
+registry's `greater_is_better` — the claim is prose, the edge is arithmetic —
+and **four evidence kinds** including `DATASET_PROFILE`, so week 11's
+class-balance check has something to cite. Idempotency is by `derivation_key`,
+not by execution: the execution-scoped version was a bug, because a failed
+execution writes no execution-scoped rows and week 11's rerun re-derives the
+same leakage keys. Folds are paired by `fold_index`, never by position. A
+week-6 gap surfaced: `PlannerOutcome.rationale` was never set, so every
+`plan_versions.rationale` was NULL — the planner now asks for one per plan and
+`_split_rationale` strips it **before** `PlanSpec.model_validate`, keeping
+prose out of the contract the sandbox executes.
 
-Plan and weekly breakdown: `00 scope and plan.md` (repo root).
+**Phase 11 (week 11) — complete.** The Skeptic and the Decision engine —
+`00 scope and plan.md`'s own finish line: "Skeptic check registry + verdict
+policy + Decision engine → golden-path test goes green," and it does, against
+real Postgres, MinIO and a sandboxed training run. `domain/significance.py`
+(a hand-rolled exact paired t-test — the regularized incomplete beta via a
+continued fraction, checked against five rows of a printed t-table, not
+scipy, following `ml/association.py`'s own precedent for the same trade-off),
+`domain/skeptic.py` (eight checks behind a registry, `decide_verdict` as a
+pure function of `SkepticFinding` objects and nothing else), `domain/decision.py`
+(`recommendation`/`confidence` computed from the verdict, never asked of the
+model), migration 0011 (`skeptic_reports`, `decisions`), three new graph
+nodes and the graph's first **loop** (`skeptic` → `revise_plan` →
+`await_approval`, bounded by `_route_after_skeptic`, the only place
+`revisions < 2` is checked), and two read endpoints. Decided this week:
+**claims, checks and citations never share an author** — no
+`evidence_agent`, and every LLM-proposed evidence citation is validated
+against the investigation's real evidence before it is trusted
+(threat-model.md §166's `test_hallucinated_evidence_id_rejected`, by name).
+Corrected mid-build: `_paired_deltas` keyed folds by `fold_index` alone, so
+fold 0 of a 3-way split and fold 0 of a 5-way split — no pairing relationship
+at all — would be differenced anyway; `_same_split` now checks the stored
+`validation_spec` first. The golden-path test corrects its own week-0
+assumption too: a critically-leaking column is blocked before execution, so
+it is proven caught at `dataset_findings`, never at the Skeptic.
+
+**Phase 12 (week 12) — complete bar the demo recording.** Prometheus metrics
+(route-template labels, not raw paths), a provisioned Grafana dashboard,
+`deploy/app.Dockerfile`, `docker-compose.prod.yml` behind Caddy, the React
+frontend, `README.md`, `LICENSE`, and the load-test matrix. Two **real**
+`LLMPort` adapters — Ollama and any OpenAI-compatible provider — which
+verified ADR-010's port for the first time and **falsified its premise**: the
+3B local model's failure was a prompt defect (prose rules, no worked example
+of the JSON shape), not a capability ceiling. ADR-012 amends it: **Ollama is
+the reference path, hosted is an accelerator, the default stays `stub` and
+fails loud.** The load test found the real ceiling and it was **not** the one
+ADR-011 predicted: p95 27ms at 100 users, collapse at 250 with
+`QueuePool limit of size 5 overflow 5 reached` — the 10-connection database
+pool, not the 40-thread threadpool. ADR-011 said "including if we turn out to
+be wrong", and it was. Measuring client *and* server side mattered: client
+p99 ~2000ms against a server-side 37ms, so a client-only test would have sent
+someone hunting a bug that was never in the API. Found and fixed this week:
+`DatasetVersionResponse` never returned the version id (no client could reach
+`POST /investigations` at all), two missing list endpoints, an unreachable
+Caddy `respond` (Caddy orders directives by its own precedence, not file
+order), a prod compose that never created the MinIO bucket, and a
+containerised worker that could not launch sandboxes (Docker-outside-of-Docker
+path translation, plus a non-root uid that could not write to a default-mode
+output dir). Left open deliberately: pool exhaustion still surfaces as a 500
+where it should be a 503.
+
+**Phase 12.5 — the leakage detectors were never wired up.**
+`LeakageService.detect()` had **no caller in `src/`**: it ran only from tests
+that call it by hand as setup, so `leakage_summary()` returned empty for every
+real investigation, the leakage gate never fired in production, and
+`investigate_dataset` logged `critical: 0` for every dataset — including one
+with planted leakage. Week 5's measured recall of 1.000 was real and entirely
+disconnected. Fixed with a `detect_leakage` job that runs the detectors and
+**chains the graph job in the same transaction** (either both land or
+neither), migration `f3b81d0c92a5` for the `jobs_type_check` allow-list, and
+the CSV parse moved **into the sandbox** — wiring it up without that would
+have falsified `threat-model.md` §90, true until now only because the path was
+dead. Verified live through a real container: `LEAKAGE_TARGET_DUPLICATE` and
+`LEAKAGE_TEMPORAL` on a real upload, `critical: 2` where it was always 0.
+**The lesson worth keeping: the golden-path test proved the detectors work and
+proved the gate blocks a leaking plan, while never asking who calls the
+detectors — both halves true, the seam between them untested.**
+
+**Phase 13 — complete.** Engineer Override (`01 roadmap.md` §4):
+`POST /api/v1/plans/{id}/revise`, so a human can redirect a `PROPOSED` plan
+before ever approving it, not only Approve or Reject it. It enqueues a
+`revise_plan` job — no LLM call inside the request — handled outside the
+graph entirely by `PlanService.apply_human_revision`, built from the same
+`agents.composition.plan_service_factory` the graph's own planner uses, with
+no checkpointer opened. Migration `cc7bde459453` adds
+`investigations.human_revision_count`, D3's own `CHECK (<= 2)` budget,
+separate from the Skeptic's `revision_count` — the two were never the same
+resource. Decided this week: **candidates only, not the baseline** — revising
+a baseline into the non-baseline replacement every other revision path here
+must produce would make `ExecutionService._find_baseline` silently fall back
+to the just-superseded original, reviving a plan the human explicitly
+replaced. The gate still wins: a human-requested revision runs through
+`generate_revision` → `validate_plan`, identically to a Skeptic-triggered
+one, with the human's own text folded into a synthetic finding and sanitised
+exactly as dataset column names are — a user is not an authority either.
+Found and fixed in the same file this week already touched: neither planner
+prompt ever actually instructed the model to emit a `rationale` field despite
+week 10's entry claiming otherwise, so it had been coming back empty; both
+prompts and their worked examples now include it, framed as "what changed,
+why, and the trade-off" for a human-initiated revision. A second gap, found
+by the end-of-session quiz rather than review: `apply_human_revision` checked
+`PROPOSED` once, before the slow `generate_revision` call, not again before
+the write — a worker whose lease was reaped and redelivered mid-call could
+finish late and insert a superfluous second `PROPOSED` version, uncaught by
+either the version-uniqueness or the revision-count constraint, since
+neither's condition actually fires in that race. Fixed with a second status
+check immediately before the write. `docs/learning/phase-13-engineer-override.md`.
+
+**Phase 14 — complete.** `agent_runs` and `audit_logs` (migration
+`d7a2e5f1c083`), `GET /investigations/{id}/runs`, LLM Prometheus metrics, and
+a Cost & timing panel. Decided this week: **meter at the `LLMPort`
+boundary** (`agents/metering.py`), because usage reached the database only
+when the planner *succeeded* — rejected attempts and both narration calls
+were never costed; **one row per node execution, in its own transaction,
+deliberately not idempotent** (a ledger records every paid attempt); and
+**audit SUCCESS in the change's transaction, DENIED committed alone before
+the 404**. Store tokens, not money: cost is priced at read time and an
+unpriced model is `null`, never `$0`. Found building it: a login timing
+oracle the first version introduced, and SQLAlchemy flushing `audit_logs`
+before `users` because no `relationship()` declared the FK. The trigger that
+makes `audit_logs` append-only does not stop the table owner —
+`threat-model.md` §96. The LLM budget is still not built.
+
+**Phase 15 (part 1) — complete; tracing not started.** `GET /jobs/{id}`,
+`GET`/`POST .../cancel` on executions, `PATCH`/`DELETE /projects/{id}`,
+`GET /datasets/{id}`. Decided this week: a job has no owner column, so
+`JobReadService` dispatches ownership per job type, guarded by a coverage
+test against `JOB_TYPES`; `DELETE /projects/{id}` is a **soft** delete —
+found while designing it that `projects.deleted_at` and its partial index
+already existed, unwritten since week 2/3, which changed the plan already
+agreed with Sri from "hard delete, refuse if non-empty" to soft delete once
+he saw the corrected facts. Two real bugs found by this week's own tests:
+`ExecutionReadService.request_cancellation` had no `UnitOfWork` and silently
+committed nothing; `api/errors.py` turned any `ValueError`-raising
+`@model_validator` into a `500` because `json.dumps` cannot serialize the
+raw exception `errors()` carries, fixed once for every route with
+`pydantic_core.to_jsonable_python`. Also corrected: `01 roadmap.md` §1 still
+listed week 13's Engineer Override as an open gap.
+
+Plan and weekly breakdown for weeks 0–12: `00 scope and plan.md` (repo root).
+**Weeks 12–17, and every verified gap still open: `01 roadmap.md` (repo
+root).** Read that one before starting new work — it records which promised
+components were never actually built, and the five decisions that govern
+them.
 
 ---
 
@@ -345,11 +492,12 @@ Plan and weekly breakdown: `00 scope and plan.md` (repo root).
 ```
 CONTEXT.md                          original master specification (repo root)
 00 scope and plan.md                scope cut, 12-week plan, spec review (repo root)
+01 roadmap.md                       weeks 12–17, verified gaps, decisions D1–D5 (repo root)
 docs/
   architecture/hld.md               components, golden path, node table, failure modes
   architecture/data-model.md        domain model, full DDL, index strategy
   security/threat-model.md          trust boundaries, STRIDE, security test suite
-  decisions/                        ADRs 001–011
+  decisions/                        ADRs 001–012
   learning/                         interview notes — grows every session
 ```
 

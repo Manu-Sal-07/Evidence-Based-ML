@@ -18,5 +18,6 @@ A decision without a documented trigger for reconsidering it becomes dogma.
 | [007](007-object-storage.md) | MinIO / S3 for dataset and artifact bytes | Accepted |
 | [008](008-auth.md) | Access JWT + rotating refresh cookie with reuse detection | Accepted |
 | [009](009-no-mcp-in-v1.md) | No MCP servers in V1 | Accepted |
-| [010](010-llm-port.md) | Provider-agnostic LLM port, hosted primary, local fallback | Accepted |
+| [010](010-llm-port.md) | Provider-agnostic LLM port, hosted primary, local fallback | Accepted · amended by 012 |
 | [011](011-sync-sqlalchemy.md) | Sync SQLAlchemy in both processes, not async | Accepted |
+| [012](012-llm-provider-adapters.md) | Ollama is the reference LLM path, hosted is an accelerator | Accepted |

@@ -58,7 +58,7 @@ flowchart TB
 |---|---|---|---|
 | Spoofing | Forged JWT; `alg: none`; signature stripped | Verify signature **and** algorithm against an allow-list; reject `none`; verify `exp`, `iat`, `iss`, `aud` | `test_forged_token_rejected`, `test_alg_none_rejected` |
 | Spoofing | Credential stuffing | Rate limit 10/min/IP on auth; argon2id (slow by design); generic error text | `test_auth_rate_limited` |
-| Information disclosure | User enumeration via distinct login errors or timing | Identical response and comparable timing for unknown-user and wrong-password | `test_login_error_indistinguishable` |
+| Information disclosure | User enumeration via distinct login errors or timing | Identical response and comparable timing for unknown-user and wrong-password. **Week 14:** both failure paths write a DENIED audit row, so both pay for the same commit — auditing only the wrong-password path would have added a systematic timing difference of one database round trip | `test_login_error_indistinguishable`, `test_the_client_cannot_tell_the_two_failures_apart` |
 | DoS | Large or slow request bodies | Body size cap at the proxy; request timeouts; `--limit-concurrency` | `test_oversize_body_rejected` |
 
 ### B2 — Authenticated user → other users' resources
@@ -66,10 +66,12 @@ flowchart TB
 | Threat | Vector | Mitigation | Test |
 |---|---|---|---|
 | **Elevation (IDOR)** | `GET /datasets/{someone_elses_id}` | Every resource read/write goes through one authorization dependency that resolves ownership from the DB. **Never trust a project_id supplied in the body.** | `test_idor_*` for every resource type |
+| **Elevation (IDOR), no owner column** | `GET /jobs/{someone_elses_job_id}` — a job row carries no `user_id` or `project_id` at all; ownership only exists by walking whatever id its `payload` happens to hold, and which id that is depends on `type` (`domain/jobs.py`). **Built week 15.** `JobReadService._owned_by` dispatches per type to the right chain (dataset→project, investigation→project, or plan→investigation→project); a job type added to the allow-list without a matching branch is caught by a coverage test, not discovered by a leaked job | `test_every_job_type_resolves_an_owner`, plus one exercised case per `JOB_TYPES` member in `test_the_owner_can_read_every_job_type` / `test_a_foreign_job_of_every_type_is_indistinguishable_from_missing` |
+| Tampering | `POST /executions/{someone_elses_id}/cancel` — stopping work you did not start | Same ownership walk as the read, via `execution.project_id` (denormalised); a `409` on an already-terminal execution never reaches the job layer at all. **Built week 15** | `test_a_foreign_user_cannot_cancel_someone_elses_execution` |
 | Information disclosure | `404` vs `403` reveals existence | Return `404` for resources the user may not see | `test_foreign_resource_returns_404` |
 | Elevation | Role escalation via a writable `role` field | Role is never accepted from client input; admin promotion is out-of-band | `test_cannot_set_own_role` |
 | Tampering | Approving a plan the user does not own | Approval re-checks ownership inside the transaction | `test_cannot_approve_foreign_plan` |
-| Repudiation | "I never ran that" | Append-only `audit_logs` for every state-changing action, including denials | `test_audit_written_on_denied_action` |
+| Repudiation | "I never ran that" | Append-only `audit_logs` for every state-changing action, including denials. **Built week 14.** SUCCESS rows commit in the same transaction as the change; DENIED rows commit alone before the 404 is raised; UPDATE/DELETE/TRUNCATE refused by trigger. See §96 for what the trigger does not stop | `test_audit_written_on_denied_action`, `test_every_mutating_plan_verb_records_its_denial`, `test_a_refused_action_leaves_no_success_row`, `test_the_table_refuses_to_be_rewritten` |
 | DoS / cost | Queueing hundreds of expensive experiments | Per-user job quota (10/hr), per-investigation LLM budget, max 4 candidate models | `test_execution_quota_enforced` |
 
 The IDOR family is the single highest-probability real vulnerability in this system, and it is what a security-aware interviewer will ask about first. The defence is structural: **one dependency, used everywhere, that loads the resource and its owner together.** Not a check that each route remembers to write.
@@ -157,6 +159,34 @@ API to `create/start/wait/logs/rm` and refusing `privileged`, `--pid=host`
 and host bind mounts. That is a deployment change rather than an application
 one, so it belongs with week 12's deploy work rather than here.
 
+### §96 — Accepted residual risk: the audit trigger stops bugs, not the table owner
+
+`audit_logs` refuses UPDATE, DELETE and TRUNCATE by trigger (migration
+`d7a2e5f1c083`). **The application connects as the table's owner, and an
+owner can disable or drop a trigger.** `tests/conftest.py` does exactly that
+to clean up between tests, which is the plainest possible demonstration.
+
+**What is mitigated.** Every accidental rewrite: an ORM `delete()` in the
+wrong place, a hand-written `UPDATE` without a `WHERE`, a migration that
+"tidies up" old rows. The database refuses them, whatever path they arrive by.
+
+**What is not mitigated.** An attacker holding the application's database
+credential can switch the trigger off, rewrite history, and switch it back.
+
+**Why it is acceptable in V1.** That credential already grants every other
+table in the system; the audit log is not the weakest point it opens.
+
+**Closing condition.** A second role for the application with `INSERT`-only
+privilege on `audit_logs` (no `UPDATE`, `DELETE`, `TRUNCATE`, and not the
+owner), used by `AuditTrail`'s repository. The migration role keeps
+ownership. Shipping rows to an append-only external sink is the step after
+that, when there is an operator to read it.
+
+**Also recorded, not a risk:** a failed login for an email with no account
+stores no email. The count of such rows is the credential-stuffing signal;
+the typed text is sometimes a password entered into the wrong field, and an
+append-only table is the worst place to keep it.
+
 ### B5 — LLM boundary (A4, confused deputy)
 
 | Threat | Vector | Mitigation | Test |
@@ -201,8 +231,11 @@ Stated explicitly, because an unstated accepted risk is an unnoticed one.
 | Access token valid until expiry after logout | Statelessness is the point of a JWT | 15-minute lifetime; refresh family revoked immediately |
 | Single-node Postgres | Cost and complexity in V1 | Backups; `503` on unavailability rather than pretending |
 | Docker socket is root-equivalent | Simplicity in V1 | Worker on host; proxy documented as the production step |
+| Audit trigger can be disabled by the table owner (§96) | The app role already grants every table | INSERT-only role documented as the closing condition |
 | No RLS in Postgres | Application-layer authz is sufficient for one-owner-per-project | Uniform authorization dependency + IDOR test suite |
 | Dependencies trusted | No time for supply-chain auditing | Pinned lockfile; `pip-audit` in CI |
+| Deleting a project does not stop an investigation already running behind it (§15.6) | No worker checks `projects.deleted_at`, the same way none checks `users.is_active` mid-job | Deletion is soft and hides the project from every read; in-flight work is not silently cancelled as a side effect of it |
+| Cancelling an execution does not interrupt a container already training (§15.5) | Cooperative cancellation is checked once, at the top of a handler attempt — no per-node or mid-sandbox check exists | The endpoint states this rather than promising otherwise; closing condition unchanged since week 8: "the sandbox makes a hard kill safe" |
 
 ## 7. Security test suite (week 2 onward, not week 12)
 

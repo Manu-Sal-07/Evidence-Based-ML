@@ -138,6 +138,13 @@ CREATE TABLE datasets (
     UNIQUE (id, project_id)
 );
 CREATE INDEX datasets_project_idx ON datasets (project_id) WHERE deleted_at IS NULL;
+```
+
+**`projects.deleted_at` got its writer in week 15** (`DELETE /api/v1/projects/{id}`, `ProjectRepository.delete`) — built here in week 2/3, with the partial index above already shaped for it, and left unwritten for twelve weeks. `01 roadmap.md` 15.6 asked for the endpoint; designing it is what found the column. Soft, not the `ON DELETE CASCADE` every FK above still carries: nothing under a deleted project is touched, which is the whole reason this was picked over a hard delete — see `PROGRESS.md`, Week 15.
+
+**`datasets.deleted_at` still has no writer.** `DELETE /datasets/{id}` was not in week 15's scope; the column and its partial index remain exactly as unfinished as `projects.deleted_at` was, stated here so the next person to look does not have to rediscover it.
+
+```sql
 
 CREATE TABLE dataset_versions (
     id               UUID PRIMARY KEY,
@@ -396,6 +403,61 @@ CREATE TABLE claim_evidence (
 CREATE INDEX claim_evidence_evidence_idx ON claim_evidence (evidence_id);
 ```
 
+**One column was added to each of the first two tables when this was built in
+week 10**, and both exist for the same reason. `evidence.derivation_key` is
+NOT NULL and unique per investigation; `claims.derivation_key` is nullable and
+unique per investigation where present. They name what the row was derived
+*from* — `MODEL_COMPARISON:<candidate>:<baseline>`, `LEAKAGE_SIGNAL:<finding>`,
+`PLAN_RATIONALE:<plan_version>`.
+
+Without them, collection is not idempotent, and it has to be: `collect_evidence`
+runs in the same graph run as `execute_plan`, and ADR-004 delivers the resume
+job **at least once**. A worker that dies between the evidence write and the
+checkpoint write gets the node replayed, and a replay without a key writes a
+second row saying exactly the same thing. That is the worst kind of duplicate —
+not an error, just a quietly doubled weight of evidence under a Skeptic that
+counts facts.
+
+Keying on the derivation rather than on the execution matters for a second
+reason that only shows up in week 11: revise-and-rerun gives one investigation
+a *second* execution, which re-derives the same `LEAKAGE_SIGNAL` rows from the
+same findings. Scoped by execution, that is a unique violation; scoped by
+derivation, it is correctly a no-op, because a leakage signal is true of the
+dataset version and not of a training run.
+
+The asymmetry between NOT NULL and nullable rests on a Postgres detail worth
+knowing: **NULLs are distinct in a unique index.** Every evidence row is
+derived from something. A claim may be typed by a human and have no derivation
+at all — and because each NULL counts as distinct, one constraint permits any
+number of hand-written claims while still binding every derived one. No partial
+index is needed; that is the default behaviour.
+
+`evidence.kind` carries no CHECK constraint, unlike almost every other closed
+set in this schema, and that is deliberate rather than an omission. Week 10
+writes four kinds and week 11 adds more; a CHECK would mean a migration every
+time a new class of fact becomes citable. `claims.status` and `claims.created_by`
+*do* carry one, because a status is a state machine the verdict policy switches
+on — an unexpected value would fall silently through every branch — and an
+author is an accountability record, where "some component we did not enumerate
+wrote this" is precisely what must be impossible.
+
+Note what `created_by` does **not** include: there is no `evidence_agent`. The
+evidence layer records and links; a component that both asserts a claim and
+supplies the evidence for it has marked its own homework. The claims written in
+week 10 are the *planner's* — its stored `rationale`, verbatim — and the
+`SUPPORTS`/`CONTRADICTS` relation is computed from the sign of the measured
+delta and the metric registry's `greater_is_better`. The claim is prose; the
+edge is arithmetic.
+
+`claim_evidence` is a join table rather than a `claims.evidence_ids UUID[]`,
+and the four reasons are worth having ready: the relation is a property of the
+edge and not of either endpoint; an array element cannot be foreign-keyed, so
+the array could name evidence that was never written; "what else does this
+evidence bear on?" becomes a scan with an array containment operator instead of
+an index lookup; and appending one edge rewrites the whole claim row, so two
+writers linking different evidence to the same claim lose one of the two
+writes.
+
 ### 3.6 Skeptic and decision
 
 ```sql
@@ -520,22 +582,67 @@ A fifth, learned while building it: **every terminal write is guarded by `AND lo
 
 ### 3.8 Observability and audit
 
+Built in week 14 (migration `d7a2e5f1c083`). The DDL below is what shipped;
+three things changed from the original specification, each for a reason
+recorded here rather than silently:
+
+- **`agent_runs.cost_usd` was removed.** `01 roadmap.md` §5: store tokens,
+  not money. Token counts are a fact the provider reports; a price is a
+  number on a price sheet that changes without notice. Cost is computed at
+  read time (`domain/usage.py`) from `LLM_PRICES`, and a model with no
+  configured rate shows an *unknown* cost, never zero.
+- **`BUDGET_EXCEEDED` is not an allowed status**, and the "sum `cost_usd`
+  before each LLM node" budget below is **not built**. A status value nothing
+  writes would be a promise in a CHECK clause. When a budget is built it
+  sums `prompt_tokens + completion_tokens`, and gets its status back.
+- **`audit_logs.ip` was replaced by `correlation_id`.** Behind Caddy,
+  `request.client.host` is the proxy's own address, so every row would carry
+  the same wrong IP. `correlation_id` joins a row to the logs for the same
+  request, which is what `CONTEXT.md` §87 asks for.
+
+`tool_calls` is still absent, deliberately: there is no general tool-calling
+layer to populate it (`01 roadmap.md` §5). Its specification is kept below
+for when there is.
+
 ```sql
 CREATE TABLE agent_runs (
     id                UUID PRIMARY KEY,
     investigation_id  UUID NOT NULL REFERENCES investigations(id) ON DELETE CASCADE,
     node              TEXT NOT NULL,
     kind              TEXT NOT NULL CHECK (kind IN ('LLM','DETERMINISTIC')),
-    model             TEXT,
-    prompt_tokens     INTEGER,
-    completion_tokens INTEGER,
-    cost_usd          NUMERIC(10,6),
-    latency_ms        INTEGER,
-    status            TEXT NOT NULL CHECK (status IN ('OK','INVALID_OUTPUT','ERROR','BUDGET_EXCEEDED')),
-    error             TEXT,
-    created_at        TIMESTAMPTZ NOT NULL DEFAULT now()
+    model             TEXT,                 -- as the provider reported it
+    llm_calls         INTEGER NOT NULL DEFAULT 0,
+    prompt_tokens     INTEGER NOT NULL DEFAULT 0,
+    completion_tokens INTEGER NOT NULL DEFAULT 0,
+    duration_ms       INTEGER NOT NULL,
+    status            TEXT NOT NULL CHECK (status IN ('OK','FAILED','ERROR')),
+    error             TEXT,                 -- a node error code or exception class, never a message
+    correlation_id    TEXT,
+    started_at        TIMESTAMPTZ NOT NULL,
+    created_at        TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CHECK (llm_calls >= 0 AND prompt_tokens >= 0 AND completion_tokens >= 0 AND duration_ms >= 0),
+    -- the node table's labels, enforced: a DETERMINISTIC node cannot record a model call
+    CONSTRAINT agent_runs_deterministic_has_no_tokens
+        CHECK (kind = 'LLM' OR (llm_calls = 0 AND prompt_tokens = 0 AND completion_tokens = 0))
 );
+CREATE INDEX agent_runs_investigation_idx ON agent_runs (investigation_id, started_at);
 
+CREATE TABLE audit_logs (
+    id             UUID PRIMARY KEY,
+    actor_user_id  UUID REFERENCES users(id),      -- no ON DELETE: never removed as a side effect
+    action         TEXT NOT NULL,                  -- allow-listed in domain/entities.py::AuditAction
+    resource_type  TEXT NOT NULL,
+    resource_id    UUID,                           -- polymorphic, so no FK; outlives its resource
+    result         TEXT NOT NULL CHECK (result IN ('SUCCESS','DENIED')),
+    correlation_id TEXT,
+    metadata       JSONB NOT NULL DEFAULT '{}'::jsonb,
+    created_at     TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX audit_logs_actor_idx ON audit_logs (actor_user_id, created_at DESC);
+CREATE INDEX audit_logs_resource_idx ON audit_logs (resource_type, resource_id, created_at DESC);
+-- BEFORE UPDATE OR DELETE (row) and BEFORE TRUNCATE (statement) triggers both raise.
+
+-- Not built (no tool-calling layer exists):
 CREATE TABLE tool_calls (
     id              UUID PRIMARY KEY,
     agent_run_id    UUID NOT NULL REFERENCES agent_runs(id) ON DELETE CASCADE,
@@ -547,25 +654,32 @@ CREATE TABLE tool_calls (
     status          TEXT NOT NULL,
     created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
 );
-
-CREATE TABLE audit_logs (
-    id             UUID PRIMARY KEY,
-    actor_user_id  UUID REFERENCES users(id),
-    action         TEXT NOT NULL,
-    resource_type  TEXT NOT NULL,
-    resource_id    UUID,
-    result         TEXT NOT NULL CHECK (result IN ('SUCCESS','DENIED','ERROR')),
-    metadata       JSONB NOT NULL DEFAULT '{}'::jsonb,
-    ip             INET,
-    created_at     TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-CREATE INDEX audit_logs_actor_idx ON audit_logs (actor_user_id, created_at DESC);
-CREATE INDEX audit_logs_resource_idx ON audit_logs (resource_type, resource_id, created_at DESC);
 ```
 
-`tool_calls.allowed = FALSE` rows are the *denied* attempts. Keeping them is what lets you demonstrate that the policy engine actually fires, and gives you a metric — "N tool calls denied" — that proves the guardrail is load-bearing rather than decorative.
+**`agent_runs` is one row per node *execution*, and deliberately not
+idempotent.** Every other table here is made idempotent so that at-least-once
+delivery changes nothing on a redelivery. This one is a ledger: a node
+redelivered after a lease reap really ran twice and really spent twice, and a
+ledger that deduplicated attempts would under-report cost in exactly the runs
+that went wrong. Rows are written in their own transaction, so a node whose
+work rolled back still records what it spent.
 
-`agent_runs.cost_usd` is the per-investigation budget enforcement point: sum it before each LLM node, and refuse with `BUDGET_EXCEEDED` past the cap.
+**`audit_logs` has two write paths.** A SUCCESS row is staged in the same
+transaction as the change it describes (the outbox argument again: written
+after the commit, a crash in between leaves an action with no record). A
+DENIED row rolls back whatever the refused request had staged, then commits
+alone, before the error is raised — the same move refresh-token reuse
+detection already made for the family revocation.
+
+**One ORM trap, found building this.** SQLAlchemy's unit of work orders
+INSERTs across mappers by foreign key only when a `relationship()` declares
+the dependency; otherwise it falls back to an internal mapper order. That put
+`audit_logs` before `users`, and `register` — which inserts both in one
+transaction — failed its own FK at commit. `AuditLogRow.actor` exists for
+that side effect alone.
+
+`tool_calls.allowed = FALSE` rows would be the *denied* attempts, which is
+what would let you show that a policy engine actually fires.
 
 **LangGraph checkpoints** live in tables managed by its Postgres saver. We do not hand-model them; we do own the retention policy (drop checkpoints for investigations completed more than 30 days ago).
 

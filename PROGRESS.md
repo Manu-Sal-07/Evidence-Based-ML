@@ -1994,9 +1994,623 @@ adds the longer graphs that need it), and GPU or distributed training (out of V1
 
 ---
 
-## Week 10 onward
+## Week 10 — evidence, claims, and the claim graph — COMPLETE
 
-Not started. Next: evidence, claims, provenance and the `claim ↔ evidence` graph
-modelled relationally (`data-model.md` §3.5) — turning the metrics week 9 produces into
-evidence rows that cite the dataset version, the execution and the experiment that
-produced them. That is what week 11's Skeptic reasons over.
+Week 9 ended with rows in `metrics`: `pr_auc = 0.83` on fold 3 of experiment X.
+**A number is not evidence.** Week 10 is the layer that turns a measurement into
+something citable — a number plus its provenance plus the question it answers —
+because week 11's Skeptic cannot reason over raw floats, and CONTEXT.md §16's
+guardrail ("an LLM that cites evidence which does not exist fails the write")
+needs citable rows to exist before it means anything.
+
+The sentence that decided the week: **the claim is prose and the edge is
+arithmetic.** The planner wrote "logistic regression should beat the
+majority-class floor on pr_auc." Whether the row linking that sentence to the
+measurement says `SUPPORTS` or `CONTRADICTS` is decided by the sign of a
+subtraction and the metric registry's `greater_is_better`. A model that oversold
+itself gets a `CONTRADICTS` edge against its own sentence, written by code it
+cannot reach.
+
+**Two decisions taken (Sri, this session):**
+
+1. **Claims come from the planner, and the relation is computed.** The
+   alternative — evidence only, claims deferred to week 11 — would have shipped
+   `claim_evidence` untested against real data, and the untested table is the one
+   that breaks next week. The alternative in the other direction — the evidence
+   layer asserting its own claims — is why `claims.created_by` has no
+   `evidence_agent` member: a component that both states a claim and supplies the
+   evidence for it has marked its own homework.
+2. **Four evidence kinds, including `DATASET_PROFILE`.** Week 11's "was this
+   metric appropriate for a 3% positive class?" check has to cite an evidence id,
+   and without the profile summary its most important finding would be the one
+   with nothing behind it.
+
+**Built:**
+
+- `domain/evidence.py` — the derivation, pure and stdlib-only (`statistics`, no
+  numpy, no scipy). `domain/` and not `ml/` because no ML library is involved and
+  because week 11's verdict policy is domain policy that reads these types.
+- Migration 0009 — `evidence`, `claims`, `claim_evidence`, with the composite FK
+  to `investigations (id, project_id)` that week 7 established.
+- `application/evidence.py` — the use case: reads experiments, runs and metrics,
+  derives, and writes evidence + claims + edges in **one transaction**.
+- `collect_evidence` — a sixth graph node, added as one node and one edge on the
+  existing graph rather than as a second graph.
+- `GET /investigations/{id}/evidence` and `/claims`, read-only, with
+  `tests/security/test_evidence_access.py` holding the authorization to account.
+- The planner now writes a per-plan `rationale` (see below).
+
+**Four things worth being able to explain:**
+
+1. **Idempotency is by derivation key, not by execution — and that was a bug
+   before it was a design.** The first version asked "has this execution been
+   collected?". It fails twice: an execution whose containers all died writes no
+   execution-scoped evidence, so the check finds nothing and re-derives the
+   dataset-level rows into a unique violation; and week 11's revise-and-rerun
+   gives one investigation a second execution that re-derives the same
+   `LEAKAGE_SIGNAL` keys. Keying on what each row is derived *from* handles both.
+   Paired with `evidence_derivation_key_uq`, never the check alone — two
+   concurrent deliveries can both pass a check before either commits.
+2. **Folds are paired by index, never by position — and only when the split matches.** Both experiments ran the
+   same folds of the same data with the same seed, so differencing fold *i*
+   against fold *i* removes the difficulty both models faced and leaves the
+   difference between the *models*. A positional `zip` would produce a number
+   that looks exactly like a paired comparison while differencing fold 0 against
+   fold 3 — it never raises, and it makes every comparison quietly meaningless.
+   When the indexes do not line up, the payload says `paired: false` and reports
+   a difference of means instead of inventing pairs.
+
+   **Corrected during the learning loop:** index equality is not by itself evidence
+   that two folds are the same rows. Fold 0 of a 3-way split and fold 0 of a 5-way
+   split share an integer and nothing else, and the first version would happily
+   difference them and stamp `paired: true` on the result — a claimed precision that
+   does not exist, with nothing raising. `_same_split` now compares the two stored
+   `validation_spec` documents (strategy, `n_splits`, shuffle, seed) before any pairing
+   is attempted, failing closed on an unknown spec, and a `pairing` field records which
+   of `by_fold_index` / `validation_differs` / `no_common_folds` happened. The subtler
+   case is a differing *seed*: same strategy, same fold count, different rows, and
+   nothing about the shapes looks wrong.
+3. **`greater_is_better` comes from the registry.** On `rmse` the better number
+   is the lower one. The raw delta is stored as measured and a *signed* delta —
+   positive means better, whatever the metric — is what the relation reads.
+   `test_lower_is_better_metrics_are_not_inverted` is the test that fails if
+   anyone ever hard-codes "higher wins".
+4. **Week 10 decides direction; week 11 decides strength.** A comparison says the
+   candidate scored higher or it did not. It does not say the difference is
+   meaningful — so `+0.0001` still `SUPPORTS`, and the payload carries
+   `signed_delta_stdev` and the per-fold deltas so the Skeptic can disagree with
+   the direction on the evidence. `claim.status` stays `PROPOSED`,
+   `claim.confidence` and `claim_evidence.weight` stay NULL: those are the
+   verdict policy's to write, and a number here would be one nobody computed.
+
+**A week-6 gap this surfaced.** `PlannerOutcome.rationale` was a single
+outcome-level string that the planner never actually set, so every
+`plan_versions.rationale` was NULL — and the claim design depends on it. The fix
+keeps prose **out of the execution contract**: the model is asked for a
+`rationale` per plan, and `_split_rationale` pops it out of the document *before*
+`PlanSpec.model_validate`, because `PlanSpec` is `extra="forbid"` and would
+otherwise reject the whole plan for carrying a sentence. That is the right
+failure to design around rather than relax — the spec is what reaches the
+sandbox (ADR-003), and prose does not belong in it. Model output, so it is capped
+at 2,000 characters where it enters the system.
+
+**Two week-7 assertions were updated, not weakened.** `test_graph_flow` expected
+a resume to end at `execute_plan`; the graph is longer now, so ending there would
+mean it stopped early. They now assert `collect_evidence` **and**
+`evidence_count > 0` — so the subprocess test proves a process sharing nothing
+with the test but the database trains models *and* derives citable evidence from
+them.
+
+**Deliberately not built:** the Skeptic's verdict policy, `skeptic_reports`,
+`decisions` and `cited_evidence` validation (all week 11), evidence for `info`
+level findings (descriptive, not evidential — forty of them would bury the two a
+reviewer must read), and a significance test (week 11's, computed from the fold
+spread this week stores).
+
+**Verified**: 266 unit tests, the full integration suite and 97 security tests
+pass, `mypy --strict` clean on `domain/` and `application/`, and all nine
+import-linter contracts kept.
+
+---
+
+## Week 11 — the Skeptic, the Decision engine, and the revision loop — COMPLETE
+
+The week the plan names explicitly as the finish line: "Skeptic check registry +
+verdict policy + Decision engine → golden-path test goes green." It does — the
+week-0 acceptance test, red on purpose since week 0, now runs end to end against
+real Postgres, MinIO and a sandboxed training run, and passes.
+
+The sentence that decided the week, extending week 10's: **the claim is prose and
+the edge is arithmetic; the finding is a fact and the verdict is a policy.** Eight
+deterministic checks turn evidence into `SkepticFinding` objects; `decide_verdict`
+is a pure function of those findings and nothing else — no evidence, no database,
+no LLM — the same separation `ml/leakage.py`'s detector registry already proved
+out for findings themselves.
+
+**Three decisions taken (Sri, this session):**
+
+1. **A hand-rolled exact paired t-test, not scipy, not a critical-value table.**
+   `CONTEXT.md` §35's own worked example reports a p-value, which a table can never
+   produce; `ml/association.py` had already set this project's precedent — hand-roll
+   the ~50 lines of deterministic statistics rather than add a dependency for one
+   function. `domain/significance.py` implements the regularized incomplete beta
+   function via a continued fraction (Numerical Recipes §6.4) and is checked against
+   five rows of a printed t-table (df 1, 2, 4, 9, 19 at α=0.05) before anything
+   downstream trusts it.
+2. **Claims come from the planner, checks come from a registry, and the two only
+   ever meet inside `decide_verdict`.** No `evidence_agent`, no `skeptic_agent`
+   writing its own evidence — a component that both asserts a claim and supplies
+   the evidence for it has marked its own homework. Eight checks
+   (`ComparisonCheck`, `StatisticalSignificanceCheck`, `VarianceCheck`,
+   `LeakageResidualCheck`, `MetricAppropriatenessCheck`, `ValidationStrategyCheck`,
+   `DegenerateScoreCheck`, `DatasetProblemsCheck`) map to CONTEXT.md §35's eight
+   named categories, several deliberately defense-in-depth: `LeakageResidualCheck`'s
+   critical branch and `ValidationStrategyCheck` should never fire, because
+   `plan_validation.py` already gates both before execution — Open/Closed only means
+   something if a check registry does not quietly assume an earlier gate is
+   infallible.
+3. **`recommendation` and `confidence` are computed, never asked of the model** —
+   the same split `skeptic` uses, extended to `decide`. `domain/decision.py` maps
+   verdict → recommendation/confidence with two pure functions; the LLM narrates
+   `reasoning`/`tradeoffs`/`limitations`/`next_steps` and may cite evidence, and
+   every citation is validated against the investigation's real evidence set before
+   the narration is accepted — CONTEXT.md §16's guardrail, and
+   `tests/agents/test_decision.py::test_a_hallucinated_evidence_id_is_rejected_not_filtered`
+   is threat-model.md §166's `test_hallucinated_evidence_id_rejected` by name.
+
+**Built:**
+
+- `domain/significance.py` — the t-test, pure stdlib (`math`, `statistics`).
+- `domain/skeptic.py` — `SkepticFinding`, `SkepticContext`, eight checks, `run_checks`,
+  `decide_verdict` (`POLICY_VERSION`).
+- `domain/decision.py` — `recommendation_for`, `confidence_for`,
+  `DecisionNarratorPort`.
+- `agents/decision.py` — the LLM-calling implementation: reprompt-once-then-fail,
+  the same shape as `agents/planner.py`.
+- `agents/planner.py` extended with `generate_revision` — one plan, addressing the
+  Skeptic's findings, refusing a second baseline (the original stays valid and
+  `ExecutionService._find_baseline` finds it on its own).
+- Migration 0010 — `skeptic_reports` (`UNIQUE (execution_id)`, added beyond §3.6 for
+  the same idempotency reason every prior week's extension exists) and `decisions`
+  (`cited_evidence UUID[]`, the one place in this schema an array is correct rather
+  than the mistake `claim_evidence` avoided — see the migration for why the two
+  cases differ).
+- `application/skeptic.py`, `application/decision.py` — the use cases; `evaluate`
+  takes no `LLMPort` at all, so the verdict is provably a function of evidence.
+- Three new graph nodes — `skeptic`, `revise_plan`, `decide` — and the graph's first
+  **loop**: `_route_after_skeptic` (the only place `revisions < 2` is checked)
+  sends an unsupported verdict to `revise_plan`, which always leads back to
+  `await_approval`, so a revision gets the same human review a first proposal did.
+- `GET /investigations/{id}/skeptic-reports` and `/decision`, read-only, with
+  `tests/security/test_skeptic_access.py` holding the authorization to account.
+
+**Corrected mid-build, twice, both caught by testing rather than assumed:**
+
+1. **The pairing guard had a real gap, caught in the learning-loop quiz, not by
+   me.** The first `_paired_deltas` keyed folds by `fold_index` alone. Fold 0 of a
+   3-way split and fold 0 of a 5-way split share an integer and nothing else — no
+   pairing relationship at all — and the function would difference them anyway,
+   stamping `paired: true` on a number that claims a precision it does not have.
+   `_same_split` now compares the stored `validation_spec` (strategy, `n_splits`,
+   shuffle, seed) before any pairing is attempted, and the payload carries a
+   `pairing` field (`by_fold_index` / `validation_differs` / `no_common_folds`)
+   naming which happened and why.
+2. **Two of this week's own integration tests assumed a happy path the data never
+   promised.** The existing toy fixture CSV (`churn = i % 2`, independent of every
+   feature by construction) produces a real, honest `UNSUPPORTED` verdict — p ≈
+   0.50 on a 0.7-percentage-point edge, which is CONTEXT.md §35's own worked
+   example playing out on real numbers nobody staged to match it. The tests that
+   assumed `SUPPORTED` were wrong, not the system; fixed to assert the verdict the
+   real numbers actually produce, which is a stronger test than the one it
+   replaced. The golden-path acceptance test uses a **separately engineered**
+   dataset for exactly this reason — 2,000 rows with genuine signal in `tenure`
+   and `support_tickets`, so the happy path is deterministic rather than hoped for.
+
+**A correction to the week-0 acceptance test's own assumption, made explicit rather
+than worked around quietly.** Its draft expected "skeptic_reports findings
+referencing the planted temporal leak." That cannot be literally true in a
+correctly-behaving system: `plan_validation.py` hard-blocks a plan that uses a
+critically-leaking column before it is ever approved, so the leak never reaches
+`execute_plan`, `collect_evidence`, or the Skeptic — it is caught at the gate, not
+narrated afterward. The rewritten test proves the leak at the layer that actually
+catches it (`dataset_findings`) and proves the Skeptic against the clean plan a
+reviewer actually approved.
+
+**Deliberately not built:** automatic leakage detection triggered by the graph
+(`LeakageService.detect` is still driven by a script and by tests, the same gap
+`hld.md` §124 already named — closing it is not a week-11 concern), a real
+train/test gap for `DegenerateScoreCheck` (week 9 persists only per-fold *test*
+metrics, so "overfitting" is checked via a documented proxy — a suspiciously
+perfect score — rather than a measurement that does not exist), and a UI for any
+of this (week 12).
+
+**Verified**: 611 tests pass — the full unit, agent, integration and security
+suites plus the now-green acceptance test — `mypy --strict` clean on `domain/`
+and `application/`, and all nine import-linter contracts kept.
+
+---
+
+## Week 12
+
+**Complete, apart from the demo recording**, which needs a screen and is the
+one item nobody but Sri can produce.
+
+**Built:** Prometheus metrics on the API and worker with route-template
+labels (raw paths would have exploded cardinality), a provisioned Grafana
+dashboard, `deploy/app.Dockerfile`, `docker-compose.prod.yml` behind Caddy
+with automatic TLS, the React frontend over the whole flow, `README.md`,
+`LICENSE`, and the load-test matrix.
+
+**Two real LLM adapters**, which was not in the week-12 plan and became the
+week's most useful result. ADR-010 shipped a port and a stub only, deferring
+adapters "until a provider can actually be verified". Week 12 verified two:
+Ollama and any OpenAI-compatible provider. That exercised ADR-010's central
+claim for the first time — swapping providers touched one adapter and zero
+agents — and **falsified its premise**. The ADR predicted small local models
+could not produce valid `PlanSpec` JSON. A 3B model failed twice, but on
+*shape*, not capability: correct model keys and metrics in a flat object
+where the schema nests them. The prompt described the rules in prose and
+never showed the shape. `_example_plan_json` now dumps a real `PlanSpec` into
+the prompt, and the same 3B model got it right first try. ADR-012 records the
+amendment: **Ollama is the reference path, hosted is an accelerator, the
+default stays `stub` and fails loud.**
+
+**The load test found the ceiling, and it was not the one we predicted.** Up
+to 100 users: p95 27 ms against a 200 ms target, zero failures, throughput
+scaling linearly. At 250 it collapses — throughput *down* to 15.5 RPS, CPU
+*down*, 43.9 % failures — with
+`QueuePool limit of size 5 overflow 5 reached, connection timed out`. So the
+binding constraint is the **10-connection database pool**, not the 40-thread
+threadpool. ADR-011 had named both candidates, picked the threadpool, and
+written "including if we turn out to be wrong." It was wrong, which is the
+best thing a written-down prediction can do. Full numbers, both client- and
+server-side, in `docs/deploy/load-test-results.md`.
+
+Measuring both sides mattered independently: client p99 sat at ~2000 ms at
+low concurrency while the server's own histogram said 37 ms. A client-only
+test would have sent someone hunting a bug inside the API that was never
+there.
+
+**A defect the load test exposed, not yet fixed:** pool exhaustion surfaces
+as `500 internal_error`. It is a capacity condition and should be a 503 with
+`Retry-After`. Tracked in `01 roadmap.md`.
+
+**Also corrected this week:** `DatasetVersionResponse` never returned the
+version's own id, so no client could reach `POST /investigations` at all —
+found while building the frontend against the real API. Added
+`GET /datasets/{id}/versions` and `GET /projects/{id}/investigations`, both
+of which the UI needed and neither of which existed. A Caddy `respond` for
+`/metrics` was silently unreachable because Caddy orders directives by its
+own precedence, not file order. `docker-compose.prod.yml` never created the
+MinIO bucket, because `ensure_bucket()` is gated to `local` on the reasoning
+that production has IaC — which is not true when the compose file *is* the
+infrastructure. And the containerised worker could not launch sandboxes at
+all: a bind-mount path computed inside the worker's own filesystem means
+nothing to the host's Docker daemon (Docker-outside-of-Docker), plus the
+sandbox's fixed non-root uid could not write to a default-mode output
+directory.
+
+---
+
+## Week 12.5 — the leakage detectors were never wired up
+
+Found while preparing the demo, by tracing what a real upload triggers
+instead of trusting this file.
+
+**`LeakageService.detect()` had no caller anywhere in `src/`.** It ran from
+`test_leakage_flow.py` and `test_golden_path.py` — both of which call it *by
+hand as setup*. There was no `detect_leakage` job, and
+`agents/nodes.py::investigate_dataset` only ever *reads* findings, with a
+docstring pointing at "profiling and leakage jobs". The profiling job
+existed. The leakage one did not.
+
+So `leakage_summary()` — which counts only codes starting with `LEAKAGE_` —
+returned empty for every investigation ever created through the API, the
+leakage gate in plan validation never fired once in production, and
+`graph.investigate_dataset` logged `critical: 0` for every dataset including
+one with planted leakage. The measured recall of 1.000 was real, and
+entirely disconnected from the product.
+
+The golden-path test is what hid it: it proves the detectors work *and*
+proves the gate blocks a leaking plan, while never asking who calls the
+detectors. Both halves true, the seam between them untested.
+
+**Fixed (Option A of three, chosen deliberately):** a `detect_leakage` job,
+enqueued by `create_investigation` in place of the graph job, which runs the
+detectors and **chains the graph job in the same transaction**. Either both
+land or neither does — findings with no graph job parks the investigation
+forever, and a graph job with no findings approves a plan against a check
+that never ran. Migration `f3b81d0c92a5` widens `jobs_type_check`; the
+database constraint caught the missing type on the very first run, which is
+exactly what §6's "make bad states unrepresentable" is for.
+
+**And the parse moved into the sandbox.** `LeakageService._load()` called
+`pd.read_csv` in the worker process. That was harmless only because the code
+was dead — wiring it up as-is would have put untrusted CSV parsing back in
+the worker and quietly falsified `threat-model.md` §90's claim that the parse
+runs inside the sandbox, which week 9 earned. So the sandbox protocol gained
+`LeakageRequest`/`LeakageOutcome` (`PROTOCOL_VERSION` → 1.1.0) and
+`LeakageService` now takes a required `SandboxPort`, exactly as
+`ProfilingService` does. The detectors were already in the image —
+`sandbox.Dockerfile` copies `ml/` wholesale — so they had been sitting there
+since week 9 with nothing calling them.
+
+**Verified live, not only in tests:** a real upload through the real API and
+a real container produced `LEAKAGE_TARGET_DUPLICATE` on `churn_status` and
+`LEAKAGE_TEMPORAL` on `activity_date`, and `investigate_dataset` logged
+`critical: 2` where it had logged `critical: 0` for its entire history.
+`tests/integration/test_leakage_wiring.py` asserts the thing nothing
+asserted before: that *creating an investigation causes the detectors to
+run*. 659 tests pass.
+
+---
+
+## Week 13 — Engineer Override
+
+`01 roadmap.md` §4: `CONTEXT.md` §5 and §38 promise a human can redirect a
+plan before it runs — "use gradient boosting instead, our infrastructure
+already runs it" — and get a revised plan back. Until this week the only
+verbs on a `PROPOSED` plan were Approve and Reject; the revision machinery
+(`plan_versions.status`, the `SUPERSEDED` transition,
+`created_by IN ('planner_agent','user')`) already existed but was reachable
+only when the Skeptic rejected an *approved, executed* plan automatically.
+
+**Built:** `POST /api/v1/plans/{id}/revise` (`requested_change`, `reason`),
+which — like every other expensive path in this codebase — enqueues a job
+rather than calling the LLM inside the request. The new `revise_plan` job
+type (migration `cc7bde459453`, widening `jobs_type_check` exactly as
+`f3b81d0c92a5` did for `detect_leakage`) is handled outside the graph
+entirely: `PlanService.apply_human_revision`, built via the same
+`agents.composition.plan_service_factory` the graph's own planner uses, with
+no checkpointer opened, because a human revision is not a step in the
+graph's state machine.
+
+**Candidates only, not the baseline** — the one design decision this week
+that was genuinely open rather than forced by an existing pattern.
+`ExecutionService._find_baseline` resolves an investigation's baseline by
+scanning every non-`REJECTED` version of every plan, including a
+`SUPERSEDED` one. Letting this endpoint revise a baseline into the
+non-baseline replacement every other revision path in this codebase is
+required to produce would make `_find_baseline` silently fall back to the
+original, just-superseded baseline — reviving a plan the human explicitly
+replaced. `request_revision` refuses a baseline target outright (422).
+
+**D3's separate budget**, not a reuse of the Skeptic's `revision_count`:
+`investigations.human_revision_count`, its own column, its own `CHECK (<= 2)`
+(same migration), its own atomic increment. The Skeptic's loop and a human's
+own judgement were never the same resource, and `MAX_REVISIONS = 2` in
+`agents/nodes.py` was never supposed to ration both.
+
+**The gate still wins.** A human-requested revision runs through
+`generate_revision` → `validate_plan` exactly as the Skeptic's own revisions
+do — same schema, same leakage check, same reprompt-once-then-fail — with
+the human's `requested_change`/`reason` text folded into a synthetic finding
+and sanitised through the identical `_sanitise` call dataset column names go
+through. A user is not an authority any more than a CSV header is.
+
+**A latent gap, found and closed in the same file this week touched anyway:**
+neither `_system_prompt` nor `_revision_system_prompt` ever actually
+instructed the model to emit a `rationale` field, despite this file's own
+week-10 entry claiming "the planner now asks for one per plan." The worked
+examples never showed one either. `PlannerOutcome.rationale` would have kept
+coming back empty for exactly the reason it did before — nothing told the
+model the key existed. Both prompts and their worked examples now include
+it, and the revision prompt frames it as "what changed, why, and the
+trade-off" when human-initiated, which is what `01 roadmap.md` §4's
+"From/To/Why/Trade-off" requirement actually needs on the wire — one prose
+field, not a new schema, because prose still has no business in the
+declarative `PlanSpec` (ADR-003).
+
+**Order matters, and is tested:** the revision is generated and validated
+*before* anything is written. If `generate_revision` exhausts its retry
+budget, nothing changes — v1 stays `PROPOSED`, still reviewable — rather than
+superseding it first and discovering there is nothing valid to replace it
+with.
+
+**Frontend:** a "Request changes" form on each non-baseline `PROPOSED` plan,
+and `PlanCard` now shows the version number and "Requested by you" for a
+`created_by: 'user'` version, so a superseded v1 sitting next to its v2 in
+the existing plan list reads as a lineage rather than two unrelated cards.
+
+**Verified:** `tests/integration/test_human_revision.py` — the same two-level
+split week 12.5's `test_leakage_wiring.py` established: one path through the
+real API and the real job registry (a human's HTTP request produces a real
+v2, written by a worker that received nothing but a job row, and a
+redelivered job does not spend a second turn of the budget), the rest calling
+`apply_human_revision` directly to exercise the baseline restriction, the
+budget `CHECK`, the leakage gate, and the no-planner-configured refusal
+without a container start.
+
+**A race found by the end-of-session quiz, not by review, and fixed the same
+day.** `apply_human_revision` checked `version.status == 'PROPOSED'` once, at
+the top of the method, *before* calling `generate_revision` — the slow step,
+an LLM round trip with up to one reprompt. A worker whose lease is reaped and
+redelivered to a second worker mid-call would return from that call holding
+a stale, unrechecked belief that the version was still `PROPOSED`, then write
+anyway: `supersede_version` no-ops harmlessly against the already-superseded
+row, but `next_version_number` recomputes fresh at write time and
+`add_version` is an unguarded insert, so it would land a second, superfluous
+`PROPOSED` version alongside the one the first worker had already written.
+Neither `plan_versions_plan_version_uniq` nor
+`investigations_human_revision_count_check` would have caught it — the
+version numbers never collide, and a count of `2` from two genuine (if
+redundant) revision attempts doesn't exceed the budget. Fixed with a second
+status check immediately before the write, re-reading the row after
+`generate_revision` returns rather than trusting the read from before it.
+Regression test:
+`test_a_worker_that_finishes_late_does_not_duplicate_a_completed_revision`,
+using a fake planner that mutates the row mid-call to stand in for the
+second worker's entire commit. Full trace: `docs/learning/phase-13-engineer-override.md`
+§4.
+
+**Final numbers:** 672 tests pass, `mypy --strict` clean on `domain/` and
+`application/`, all nine import-linter contracts kept.
+
+Remaining work and every still-open gap: `01 roadmap.md` (repo root).
+
+## Week 14 — cost, usage, and a real audit trail
+
+`01 roadmap.md` §5. Two of `CONTEXT.md` §51's core tables, neither of which
+existed: `agent_runs` (ADR-010 had said since week 6 that usage was
+"recorded per node in `agent_runs`") and `audit_logs` (`threat-model.md` B2's
+Repudiation row). Migration `d7a2e5f1c083`.
+
+**The roadmap's premise was wrong, and that decided the design.** 14.1 said
+`LLMUsage` "already flows through every call; it only needs persisting." It
+reached the database on exactly one path — a planner that *succeeded*. A
+planner rejected twice raised `PlannerRejectedError`, which carries no
+usage; the Skeptic's and the Decision's narration never read
+`response.usage` at all. Persisting what flowed would have costed the cheap
+runs and lost the expensive failures. Decided with Sri: meter at the port.
+`agents/metering.py::MeteredLLM` wraps `LLMPort` once per path
+(`investigation_runner`, and the human-revision `Planner` in
+`build_registry`); `metered()` is idempotent because a double wrap would
+double-count. Each graph node runs inside `agent_run_scope`, a contextvar
+the port adds usage to, and writes **one row per node execution** —
+deterministic nodes included, so `execute_plan`'s sandbox time is visible —
+in **its own transaction**, so a node that rolled back still records what it
+spent. The human-revision job is metered as its own step, `human_revision`.
+
+**Not idempotent, on purpose.** Every other table here survives
+at-least-once delivery by changing nothing on a redelivery. A ledger must do
+the opposite: a node redelivered after a lease reap ran twice and paid twice.
+
+**`NODE_KINDS` in `graph.py`** makes `hld.md`'s LLM/DETERMINISTIC column
+data, and `agent_runs_deterministic_has_no_tokens` makes the database refuse
+a DETERMINISTIC row with tokens. `skeptic` and `decide` are LLM: their
+narration spends tokens.
+
+**Store tokens, not money.** `domain/usage.py` prices at read time from
+`LLM_PRICES`. A step with zero tokens costs exactly `0.000000`; a step with
+tokens on an unpriced model costs `null` — never zero, which would claim a
+hosted call was free — and one unpriced step makes the total `null` with the
+model named. `GET /api/v1/investigations/{id}/runs` serves it; the
+investigation page has a "Cost & timing" panel.
+
+**Audit, decided with Sri.** SUCCESS rows staged in the same transaction as
+the change (register, login, upload, new version, investigation create,
+approve/reject/revise); DENIED rows via `AuditTrail.deny` — rollback, stage,
+commit, then raise — from the ownership helpers, for mutating callers only,
+with `reason: foreign | not_found` visible to a reviewer and never to the
+client. Append-only by trigger, including TRUNCATE. Residual risk: the table
+owner can disable the trigger (`threat-model.md` §96).
+
+**Three bugs found while building it:**
+1. *A timing oracle I introduced.* The first version audited a wrong password
+   but not an unknown email — so one path paid for a commit and the other did
+   not, a systematic difference `verify_dummy_password` exists to remove. Both
+   paths now write a row; the unknown-email row stores no email.
+2. *SQLAlchemy flush order.* Without a `relationship()`, the unit of work does
+   not order INSERTs by FK; `audit_logs` flushed before `users` and `register`
+   failed its own FK. `AuditLogRow.actor` exists for that side effect.
+   (`datasets` → `dataset_versions` has only ever worked by the same accident
+   of mapper ordering.) Flushing in `add()` was rejected: it would raise a
+   duplicate email as a raw `IntegrityError`, outside `UnitOfWork.commit`'s
+   409 translation.
+3. *Format drift:* zero cost serialised as `"0"` beside `"0.000256"`.
+
+**Also:** five tests that hand-built `PlanService` now use
+`plan_service_factory`, since `audit` is a required argument — required
+because `PlanService`'s own constructor comment records what happened the
+last time a collaborator was optional. LLM Prometheus metrics
+(`llm_requests_total`, `llm_request_duration_seconds`, `llm_tokens_total`),
+labelled by tier/outcome/model only — never an investigation id.
+
+**Not built:** the per-investigation LLM *budget*. `agent_runs` is what it
+would read.
+
+**Final numbers:** 729 tests pass (golden path included), `mypy` clean on
+`src/app`, nine import-linter contracts kept, frontend `tsc -b && vite build`
+clean. The panel was type-checked and built, **not viewed in a browser**.
+
+## Week 15 (part 1) — the missing API surface
+
+`01 roadmap.md` §6, deliverables 15.4–15.7. Tracing (15.1–15.3) is deliberately
+not part of this entry — split out because it is a new external service and a
+cross-cutting instrumentation decision, not an extension of a pattern already
+in the codebase. Four gaps closed, one of which needed its own decision.
+
+**15.4 — `GET /api/v1/jobs/{job_id}`.** A `jobs` row has no owner column at
+all: `payload` is ids only, and which id it holds depends on `type`
+(`domain/jobs.py`). `JobReadService` (`application/jobs.py`) resolves
+ownership by dispatching per type to the right chain — dataset→project for
+`profile_dataset`, investigation→project for `detect_leakage` /
+`run_investigation` / `resume_investigation`, plan→investigation→project for
+`revise_plan` — and `test_every_job_type_resolves_an_owner` fails if a future
+job type is added to `JOB_TYPES` without a matching branch, turning a silent
+IDOR into a red test. Verified live: one real job of every type, produced by
+the real API and the real worker registry, not seeded by hand
+(`tests/integration/test_jobs_route.py`).
+
+**15.5 — `GET`/`POST .../cancel` on executions.** A new `ExecutionReadService`,
+deliberately not `ExecutionService` — that class owns `.execute()`, real
+sandbox work CLAUDE.md §6 forbids inside a request, and the split is the same
+structural trick `get_plan_service` uses to keep the planner unreachable from
+HTTP. Cancel resolves the backing job by `resume:{plan_version_id}`, matching
+`resume_investigation_job`'s own idempotency key, and calls the same
+`request_cancellation` week 8 built with no caller. **Stated honestly, not
+oversold:** cooperative cancellation is checked once, at the top of a handler
+attempt — there is no per-node or mid-sandbox check, so a container already
+training runs to completion or its own timeout. The endpoint's docstring and
+`threat-model.md` §6 both say so; this did not change what week 8 already
+decided, only who can reach it.
+
+**A real bug, found by the tests this deliverable required.** The first
+version of `request_cancellation` returned `202` and the job's status never
+changed — `ExecutionReadService` had no `UnitOfWork` at all, so nothing ever
+committed and `get_session`'s default rollback silently discarded the write.
+Fixed by giving the service its own `uow` and committing explicitly, the same
+shape every other write in this codebase follows. Caught by
+`test_cancelling_marks_the_execution_and_requests_the_job_stop` reading the
+job's row back from a second connection, not by trusting the response body.
+
+**15.6 — `PATCH`/`DELETE /projects/{id}`, `GET /datasets/{id}`.** The dataset
+GET reuses `DatasetService.get_owned_dataset`, built in week 14 with no route
+until now. `DELETE` is the interesting one, and the decision changed mid-design.
+
+The first plan, agreed with Sri, was a hard delete relying on the `ON DELETE
+CASCADE` already on every FK from `datasets`, `investigations`, `plans`,
+`executions`, `evidence`, `claims`, `skeptic_reports`, `decisions` and
+`agent_runs` back to `projects` — refused unless the project was empty, S3-bucket
+style. **Building the endpoint surfaced that `projects.deleted_at` and
+`datasets.deleted_at` already existed** — columns and partial indexes
+(`projects_owner_idx`, `datasets_project_idx`, both `WHERE deleted_at IS
+NULL`) built in week 2/3, filtered by every read since, with no writer for
+twelve weeks. That fact changes the correct answer: soft delete needs no
+"refuse if non-empty" guard at all, because nothing cascades — a project with
+a full evidence history deletes exactly as cleanly as an empty one. Went back
+to Sri with the corrected framing before writing the DELETE handler; soft
+delete is what shipped. `ProjectRepository.delete` sets `deleted_at`; nothing
+under the project is touched, and `datasets.deleted_at` remains exactly as
+unwritten as `projects.deleted_at` was — recorded in `data-model.md` §3.2
+rather than left for the next person to rediscover.
+
+Known and stated, not silently assumed: deleting a project does not stop an
+investigation already running behind it. No worker checks `projects.deleted_at`
+mid-job, the same way none checks `users.is_active` mid-job — both take effect
+on the next thing a user does, not on work already in flight
+(`threat-model.md` §6).
+
+**A second real bug, found writing 15.6's own tests.** `UpdateProjectRequest`
+added this codebase's first Pydantic `@model_validator` that raises a plain
+`ValueError` ("at least one of name or description must be provided"). Every
+call to it returned a `500`, not a `422`: FastAPI's `RequestValidationError.errors()`
+puts the raw exception object in `errors()[i]["ctx"]["error"]`, and
+`api/errors.py`'s handler shelled straight out to `json.dumps`, which cannot
+serialize an exception. Fixed once, at the one place every route shares, with
+`pydantic_core.to_jsonable_python(..., serialize_unknown=True)` — pydantic-core's
+own answer to exactly this — and a standalone regression test
+(`tests/unit/test_error_mapping.py`) so the next custom validator anywhere in
+the codebase does not rediscover it as a customer-facing 500.
+
+**Also corrected while auditing `01 roadmap.md` §1 for this week's closures:**
+"User-initiated plan revision" was still listed as an open gap, though week 13
+closed it — the strikethrough was never applied. Fixed in the same pass as
+this week's four real closures.
+
+**Final numbers:** 764 tests pass, `mypy` clean on `src/app`
+(119 source files), nine import-linter contracts kept.
+
+Tracing (15.1–15.3) is next: OpenTelemetry instrumentation, Jaeger in both
+compose files, and a trace id joined to the structured logs that already
+carry a correlation id.
