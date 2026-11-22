@@ -22,6 +22,7 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
+from pydantic_core import to_jsonable_python
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.api.dependencies.rate_limit import RateLimitExceededError
@@ -125,12 +126,24 @@ async def handle_validation_error(request: Request, exc: Exception) -> JSONRespo
     # Pydantic's raw errors can contain the submitted input; `errors()` output
     # is echoed back deliberately because it tells the caller which field is
     # wrong, but the exception's own repr is never used.
+    #
+    # **`to_jsonable_python`, not a bare `exc.errors()`.** A `@model_validator`
+    # that raises a plain `ValueError` (`api/routes/projects.py`'s
+    # `UpdateProjectRequest`, first one in this codebase to do so) puts that
+    # *exception object* in `errors()[i]["ctx"]["error"]` — not its message,
+    # the object itself. `JSONResponse` shells out to stdlib `json.dumps`,
+    # which cannot serialize an exception, and the request that triggered the
+    # 422 got a 500 instead: a validation failure turning into an unhandled
+    # crash, found while adding week 15's first custom validator. This is
+    # pydantic-core's own answer to "how do I make `errors()` JSON-safe" —
+    # it recurses through the structure and stringifies whatever a bare
+    # `json.dumps` cannot handle, exceptions included.
     return _render(
         request,
         status_code=422,
         code="invalid_input",
         message="Request validation failed.",
-        details={"errors": exc.errors()},
+        details={"errors": to_jsonable_python(exc.errors(), serialize_unknown=True)},
     )
 
 

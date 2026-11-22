@@ -14,8 +14,22 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from app.api.errors import register_exception_handlers
-from app.api.middleware import CorrelationIdMiddleware
-from app.api.routes import auth, datasets, health, plans, profiles, projects
+from app.api.middleware import CorrelationIdMiddleware, MetricsMiddleware
+from app.api.routes import (
+    agent_runs,
+    auth,
+    datasets,
+    evidence,
+    executions,
+    health,
+    jobs,
+    metrics,
+    plans,
+    profiles,
+    projects,
+    registry,
+    skeptic,
+)
 from app.config import Settings, get_settings
 from app.domain.errors import ServiceUnavailableError
 from app.infrastructure.db.engine import create_db_engine, create_session_factory
@@ -91,12 +105,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
 
     app.add_middleware(CorrelationIdMiddleware)
+    app.add_middleware(MetricsMiddleware)
     register_exception_handlers(app)
     app.include_router(health.router)
+    app.include_router(metrics.router)
     app.include_router(auth.router)
     app.include_router(projects.router)
     app.include_router(datasets.router)
     app.include_router(datasets.versions_router)
     app.include_router(profiles.router)
     app.include_router(plans.router)
+    app.include_router(evidence.router)
+    app.include_router(skeptic.router)
+    app.include_router(agent_runs.router)
+    app.include_router(jobs.router)
+    app.include_router(executions.router)
+    app.include_router(registry.router)
     return app

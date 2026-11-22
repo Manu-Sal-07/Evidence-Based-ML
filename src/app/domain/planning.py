@@ -54,7 +54,22 @@ class PlannerOutcome:
     # How many model calls it took. Stored because "the planner needed its
     # retry" is a quality signal about the prompt worth watching over time.
     attempts: int = 1
-    rationale: str = ""
+    # One sentence of the model's prose per plan, positionally parallel to
+    # `plans`, and **deliberately not a field on `PlanSpec`**. The spec is the
+    # declarative contract that reaches the sandbox (ADR-003); prose has no
+    # business travelling into an executor. Keeping the two apart here is what
+    # lets week 10 store the sentence as a `claim` while the spec stays
+    # machine-only.
+    #
+    # Empty when the model offered no rationale, which is allowed: a plan
+    # without a stated reason is a plan that simply makes no claim, and
+    # inventing one on the model's behalf would be this system asserting
+    # something and then supplying its own evidence for it.
+    rationales: tuple[str, ...] = ()
+
+    def rationale_for(self, index: int) -> str:
+        """The prose attached to plan `index`, or empty if there is none."""
+        return self.rationales[index] if index < len(self.rationales) else ""
 
     @property
     def is_valid(self) -> bool:
@@ -81,4 +96,15 @@ class PlannerPort(Protocol):
         problem: Any,
         profile: dict[str, Any],
         leakage: LeakageSummary | None = None,
+    ) -> PlannerOutcome: ...
+
+    def generate_revision(
+        self,
+        *,
+        problem: Any,
+        profile: dict[str, Any],
+        previous_plan: PlanSpec,
+        findings: list[dict[str, Any]],
+        leakage: LeakageSummary | None = None,
+        human_initiated: bool = False,
     ) -> PlannerOutcome: ...

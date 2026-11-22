@@ -1,0 +1,407 @@
+:root {
+  --text: #1f2430;
+  --text-muted: #6b6375;
+  --bg: #fff;
+  --bg-subtle: #f6f6f8;
+  --border: #e0e0e6;
+  --accent: #6b3bff;
+  --danger: #b3261e;
+  --danger-bg: #fceceb;
+  --ok: #1a7f37;
+  --ok-bg: #e9f7ee;
+  --warn: #915900;
+  --warn-bg: #fff4dd;
+  color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --text: #e5e4e7;
+    --text-muted: #9ca3af;
+    --bg: #16171d;
+    --bg-subtle: #1f2028;
+    --border: #2e303a;
+    --accent: #c084fc;
+    --danger: #ff6b66;
+    --danger-bg: #3a1f1e;
+    --ok: #4ade80;
+    --ok-bg: #14301f;
+    --warn: #ffcc66;
+    --warn-bg: #3a2f14;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font: 16px/1.5 system-ui, 'Segoe UI', Roboto, sans-serif;
+  color: var(--text);
+  background: var(--bg);
+}
+
+h1,
+h2,
+h3 {
+  color: var(--text);
+}
+
+.layout {
+  display: flex;
+  flex-direction: column;
+  min-height: 100svh;
+}
+
+.topbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 12px 24px;
+  border-bottom: 1px solid var(--border);
+}
+
+.brand {
+  font-weight: 600;
+  text-decoration: none;
+  color: var(--text);
+}
+
+.topbar-user {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--text-muted);
+}
+
+.content {
+  flex: 1;
+  max-width: 960px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 24px;
+}
+
+.auth-page {
+  max-width: 360px;
+  margin: 48px auto;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 24px;
+}
+
+.form-inline {
+  flex-direction: row;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.form label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 14px;
+  color: var(--text-muted);
+}
+
+input,
+select,
+textarea,
+button {
+  font: inherit;
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+}
+
+textarea {
+  min-height: 72px;
+  resize: vertical;
+}
+
+button {
+  cursor: pointer;
+  border-color: var(--accent);
+  color: var(--accent);
+  background: transparent;
+}
+
+button:hover:not(:disabled) {
+  background: var(--bg-subtle);
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.hint {
+  font-size: 13px;
+  color: var(--text-muted);
+  margin: 0;
+}
+
+.page-status {
+  color: var(--text-muted);
+}
+
+.error-banner {
+  background: var(--danger-bg);
+  color: var(--danger);
+  border: 1px solid var(--danger);
+  border-radius: 6px;
+  padding: 10px 14px;
+  margin-bottom: 16px;
+}
+
+.card-list {
+  list-style: none;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.card {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 14px 16px;
+  background: var(--bg-subtle);
+}
+
+.card a {
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.rationale {
+  font-style: italic;
+  color: var(--text-muted);
+}
+
+.spec {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 8px;
+  overflow-x: auto;
+  font-size: 13px;
+  max-height: 240px;
+}
+
+.status {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  background: var(--bg-subtle);
+  color: var(--text-muted);
+}
+
+.status-completed,
+.status-approved,
+.status-supported {
+  background: var(--ok-bg);
+  color: var(--ok);
+}
+
+.status-failed,
+.status-rejected,
+.status-refuted,
+.status-cancelled {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+.status-awaiting_approval,
+.status-proposed,
+.status-executing,
+.status-planning,
+.status-investigating,
+.status-understanding,
+.status-created,
+.status-evaluating,
+.status-needs_llm,
+.status-inconclusive,
+.status-weakly_supported,
+.status-warning {
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+
+.status-info {
+  background: var(--bg-subtle);
+  color: var(--text-muted);
+}
+
+.status-critical {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+.plan-card {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 14px 16px;
+  background: var(--bg-subtle);
+}
+
+.plan-card-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 8px;
+}
+
+.tag {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  border: 1px solid var(--accent);
+  color: var(--accent);
+}
+
+.plan-facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 12px;
+  margin: 0;
+}
+
+.plan-facts dt {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.plan-facts dd {
+  margin: 0;
+}
+
+.metric-primary {
+  font-weight: 600;
+}
+
+.findings-list {
+  list-style: none;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 8px 0 0;
+}
+
+.finding-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.finding-check {
+  font-weight: 600;
+}
+
+.evidence-subject {
+  color: var(--text-muted);
+  font-size: 14px;
+  margin: 0 0 8px;
+}
+
+.evidence-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.evidence-table th,
+.evidence-table td {
+  text-align: left;
+  padding: 4px 10px 4px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.evidence-table tr.metric-primary td:first-child {
+  color: var(--accent);
+}
+
+.delta-positive {
+  color: var(--ok);
+  font-weight: 600;
+}
+
+.delta-negative {
+  color: var(--danger);
+  font-weight: 600;
+}
+
+details > summary {
+  cursor: pointer;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+/* --- cost & timing (week 14) --- */
+
+.usage-totals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.table-scroll {
+  overflow-x: auto;
+}
+
+.usage-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.usage-table th,
+.usage-table td {
+  text-align: left;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+
+.usage-table .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.status-run-ok {
+  background: var(--ok-bg);
+  color: var(--ok);
+}
+
+.status-run-failed {
+  background: var(--warn-bg);
+  color: var(--warn);
+}
+
+.status-run-error {
+  background: var(--danger-bg);
+  color: var(--danger);
+}

@@ -46,6 +46,8 @@ from app.domain.sandbox import (
     REQUEST_FILENAME,
     RESULT_FILENAME,
     FoldMetrics,
+    LeakageOutcome,
+    LeakageRequest,
     ProfileOutcome,
     ProfileRequest,
     RequestEnvelope,
@@ -129,13 +131,17 @@ def _read_request(path: Path) -> RequestEnvelope:
     return envelope
 
 
-def _dispatch(envelope: RequestEnvelope, data_path: Path) -> TrainOutcome | ProfileOutcome:
+def _dispatch(
+    envelope: RequestEnvelope, data_path: Path
+) -> TrainOutcome | ProfileOutcome | LeakageOutcome:
     if not data_path.exists():
         raise _RunnerError("missing_data", f"no dataset at {data_path.name}")
 
     request = envelope.request
     if isinstance(request, TrainRequest):
         return _train(request, data_path)
+    if isinstance(request, LeakageRequest):
+        return _leakage(request, data_path)
     return _profile(request, data_path)
 
 
@@ -168,6 +174,55 @@ def _train(request: TrainRequest, data_path: Path) -> TrainOutcome:
                 test_rows=fold.test_rows,
             )
             for fold in result.fold_results
+        ],
+    )
+
+
+def _leakage(request: LeakageRequest, data_path: Path) -> LeakageOutcome:
+    """Run week 5's detectors against the mounted CSV, inside the container.
+
+    The detectors are unchanged and were already present in this image —
+    `deploy/sandbox.Dockerfile` copies `src/app/ml` wholesale, so
+    `ml/leakage.py` has been sitting here since week 9 without anything ever
+    calling it. What week 12.5 added is the request kind that reaches it.
+
+    The caps are applied to the read for the same reason `_profile` applies
+    them: a detector cannot be trusted to be the first thing that notices a
+    ten-million-column CSV.
+    """
+    import pandas as pd
+
+    from app.domain.problem_spec import ProblemSpec
+    from app.ml.leakage import DETECTOR_VERSION, LeakageContext, run_detectors
+
+    try:
+        frame = pd.read_csv(data_path, nrows=request.max_rows)
+    except Exception as exc:  # noqa: BLE001 - a hostile CSV, reported not raised
+        raise _RunnerError("unparsable_dataset", f"{type(exc).__name__}: {exc}") from exc
+
+    # Constructed directly rather than re-validated: the caller already ran
+    # `validate_against_profile` before spending a container on this, and
+    # validating twice would mean two places that can disagree about what a
+    # valid spec is.
+    spec = ProblemSpec(
+        task_type=request.task_type,  # type: ignore[arg-type]  # validated by the caller
+        target=request.target,
+        time_column=request.time_column,
+    )
+    findings = run_detectors(LeakageContext(frame=frame, profile=request.profile, spec=spec))
+    return LeakageOutcome(
+        detector_version=DETECTOR_VERSION,
+        findings=[
+            SandboxFinding(
+                code=finding.code,
+                severity=finding.severity,
+                detector=finding.detector,
+                detector_version=finding.detector_version,
+                column_name=finding.column_name,
+                confidence=finding.confidence,
+                detail=finding.detail,
+            )
+            for finding in findings
         ],
     )
 

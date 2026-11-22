@@ -40,23 +40,17 @@ jobs:
       - name: pytest (unit)
         # Integration and acceptance tests run in their own jobs below:
         # integration needs Docker and is an order of magnitude slower, and
-        # acceptance is expected to fail. A lint or unit failure should report
-        # without waiting on a container pull, and must not be drowned out by
-        # a red that everyone already knows about.
+        # acceptance needs the same. A lint or unit failure should report
+        # without waiting on a container pull.
         run: uv run pytest -q -m "not integration and not acceptance"
 
   acceptance:
     runs-on: ubuntu-latest
-    # EXPECTED TO FAIL until V1 is complete (hld.md §4: "the week-0 acceptance
-    # test asserts exactly this and stays red until V1 is done"). It runs on
-    # every push and its failure is visible here in full — this flag only stops
-    # a known, deliberate red from marking the whole run failed, which would
-    # train everyone to ignore CI.
-    #
-    # When the golden path finally passes, DELETE the continue-on-error line.
-    # That single deletion turns this into a hard gate and is the moment V1 is
-    # done.
-    continue-on-error: true
+    # A hard gate since week 11: the golden path (hld.md §4) went green when
+    # the Skeptic and the Decision engine landed — `PROGRESS.md`'s week-11
+    # entry has the full run. This job used to carry `continue-on-error: true`
+    # while the test was a known, deliberate red; that line is the one this
+    # comment replaces, and its removal is what turned this into a real gate.
     steps:
       - uses: actions/checkout@v4
 
@@ -68,7 +62,7 @@ jobs:
       - name: Install dependencies (incl. dev group)
         run: uv sync --locked --all-groups
 
-      - name: pytest (acceptance — red until V1)
+      - name: pytest (acceptance — the golden path, green since week 11)
         run: uv run pytest -q -m acceptance
 
   integration:

@@ -17,10 +17,16 @@ from typing import IO, Any, Protocol
 from uuid import UUID
 
 from app.domain.entities import (
+    AgentRun,
+    AuditEntry,
+    Claim,
+    ClaimEvidence,
     Dataset,
     DatasetFinding,
     DatasetProfile,
     DatasetVersion,
+    Decision,
+    Evidence,
     Execution,
     Experiment,
     ExperimentRun,
@@ -30,6 +36,7 @@ from app.domain.entities import (
     PlanVersion,
     Project,
     RefreshToken,
+    SkepticReport,
     StoredObject,
     User,
 )
@@ -76,6 +83,33 @@ class ProjectRepository(Protocol):
     def get(self, project_id: UUID) -> Project | None: ...
 
     def list_for_owner(self, owner_id: UUID) -> list[Project]: ...
+
+    def update(
+        self, project_id: UUID, *, name: str | None = None, description: str | None = None
+    ) -> None:
+        """Set only the fields the caller passed. `None` means "leave alone"
+        for both — including `description`, so v1's `PATCH` cannot clear a
+        description back to null, only overwrite it with a new value (an
+        empty string is a real value and works). Stated here rather than
+        silently: the distinction between "omitted" and "sent as null" needs
+        a sentinel in the DTO that `UpdateProjectRequest` does not have yet.
+        """
+        ...
+
+    def delete(self, project_id: UUID, *, deleted_at: datetime) -> None:
+        """Soft delete: `deleted_at = :deleted_at`, nothing cascades.
+
+        `datasets`, `investigations` and everything under them keep their
+        `ON DELETE CASCADE` FK to `projects` — that stays true, and stays
+        untriggered, because this never issues a `DELETE`. Every read this
+        codebase has already filters `deleted_at IS NULL`
+        (`projects_owner_idx` and `datasets_project_idx` are *partial*
+        indexes built on that predicate, since week 2/3) — the column and
+        its index existed for two sessions with no writer. This is that
+        writer. A caller cannot un-delete through this port; there is no
+        product reason to yet, and adding one is cheap the day there is.
+        """
+        ...
 
 
 class DatasetRepository(Protocol):
@@ -166,6 +200,26 @@ class InvestigationRepository(Protocol):
 
     def set_status(self, investigation_id: UUID, status: str) -> None: ...
 
+    def increment_revision_count(self, investigation_id: UUID) -> int:
+        """Atomically bump `revision_count` and return its new value.
+
+        An UPDATE ... RETURNING rather than read-then-write: two concurrent
+        increments must not both read the same starting value and both write
+        the same result. `investigations_revision_count_check` (`<= 2`) is
+        what actually enforces the bound; this only has to not race it.
+        `agents/state.py`'s own `revision_count` is a cache of this column,
+        never its authority, for exactly that reason.
+        """
+        ...
+
+    def increment_human_revision_count(self, investigation_id: UUID) -> int:
+        """The same atomic bump, for D3's separate human budget.
+
+        `investigations_human_revision_count_check` (`<= 2`) is what actually
+        enforces the bound, exactly as its Skeptic-driven sibling does.
+        """
+        ...
+
 
 class PlanRepository(Protocol):
     def add_plan(self, plan: Plan) -> None: ...
@@ -200,6 +254,18 @@ class PlanRepository(Protocol):
         APPROVED -> SUPERSEDED is the only transition the immutability trigger
         still permits on an approved row, which is what lets a revision
         replace a plan without ever editing one.
+        """
+        ...
+
+    def supersede_version(self, plan_version_id: UUID) -> None:
+        """Retire one specific version, whatever its current status.
+
+        For a human-requested revision, the version being replaced is
+        `PROPOSED` — never approved, so `supersede_approved` (which only ever
+        matches an `APPROVED` row) cannot be reused here. Guarded on `status =
+        'PROPOSED'` at the SQL layer so a redelivered `revise_plan` job's
+        second attempt is a no-op rather than a second write to an
+        already-superseded row.
         """
         ...
 
@@ -239,6 +305,19 @@ class ExecutionRepository(Protocol):
         ...
 
     def list_for_investigation(self, investigation_id: UUID) -> list[Execution]: ...
+
+    def mark_cancel_requested(self, execution_id: UUID) -> bool:
+        """Flip a non-terminal execution to `CANCEL_REQUESTED`. Did it write?
+
+        Informational, not enforcement — nothing downstream reads this
+        column to change what the graph or the sandbox do (`01 roadmap.md`
+        15.5). The actual stop signal is the job's own `CANCEL_REQUESTED`,
+        checked cooperatively at the top of the next handler attempt
+        (`worker/handlers.py`). This column exists so a client polling the
+        execution, which has no reason to know a job even exists, sees that
+        a cancellation was requested rather than inferring it from silence.
+        """
+        ...
 
 
 class JobRepository(Protocol):
@@ -373,3 +452,108 @@ class ExperimentRepository(Protocol):
     def list_runs(self, experiment_id: UUID) -> list[ExperimentRun]: ...
 
     def list_metrics(self, experiment_run_id: UUID) -> list[Metric]: ...
+
+
+class EvidenceRepository(Protocol):
+    """The evidence graph: rows, claims, and the edges between them.
+
+    One port for all three tables rather than three ports, because nothing
+    ever writes an edge without writing at least one of its endpoints in the
+    same transaction. Splitting them would produce an interface that can only
+    be used correctly by knowing about the other two.
+    """
+
+    def add_evidence(self, evidence: list[Evidence]) -> None: ...
+
+    def add_claims(self, claims: list[Claim]) -> None: ...
+
+    def link(self, links: list[ClaimEvidence]) -> None:
+        """Attach evidence to claims.
+
+        Idempotent by primary key: `(claim_id, evidence_id, relation)` is the
+        PK, so a redelivered collection re-inserting the same edge is a
+        no-op rather than a duplicate or an error.
+        """
+        ...
+
+    def list_for_investigation(self, investigation_id: UUID) -> list[Evidence]:
+        """Every evidence row for one investigation.
+
+        Also the idempotency check: collection compares the keys it is about
+        to write against the keys already here. Paired with the unique
+        constraint on `(investigation_id, derivation_key)` — never one without
+        the other, because a check alone is a TOCTOU race between two
+        concurrent deliveries.
+        """
+        ...
+
+    def list_claims(self, investigation_id: UUID) -> list[Claim]: ...
+
+    def list_links(self, investigation_id: UUID) -> list[ClaimEvidence]:
+        """Every edge in one investigation's graph, in one query.
+
+        Scoped by investigation rather than fetched per claim so rendering the
+        graph is two queries and not one per claim — the N+1 that turns a
+        readable API into a slow one as soon as an investigation has a dozen
+        claims.
+        """
+        ...
+
+
+class SkepticReportRepository(Protocol):
+    def add(self, report: SkepticReport) -> None: ...
+
+    def get_for_execution(self, execution_id: UUID) -> SkepticReport | None:
+        """The idempotency check: a non-`None` result means this execution's
+        job already wrote a report, so a redelivered `skeptic` node has
+        nothing left to do. Paired with `skeptic_reports_execution_uq` —
+        never the check alone, for the same TOCTOU reason every other week's
+        idempotency pairing exists.
+        """
+        ...
+
+    def list_for_investigation(self, investigation_id: UUID) -> list[SkepticReport]:
+        """Every attempt, oldest first — a plan can be revised twice, and
+        `decide` reads the whole history, not just the last verdict."""
+        ...
+
+    def set_narrative(self, report_id: UUID, narrative: str) -> None:
+        """Attach the LLM's prose after the fact.
+
+        A separate write from `add` on purpose: the verdict and findings are
+        already final and already committed by the time narration is
+        attempted, so this call can fail — the model can be unreachable, or
+        answer badly — without losing or delaying either of them.
+        """
+        ...
+
+
+class DecisionRepository(Protocol):
+    def add(self, decision: Decision) -> None: ...
+
+    def get_for_investigation(self, investigation_id: UUID) -> Decision | None:
+        """At most one, by construction (`decisions.investigation_id` is
+        UNIQUE) — there is exactly one final answer, however many revisions
+        it took to reach it."""
+        ...
+
+
+class AgentRunRepository(Protocol):
+    def add(self, run: AgentRun) -> None:
+        """Append one node execution. Never an upsert — see `AgentRun`."""
+        ...
+
+    def list_for_investigation(self, investigation_id: UUID) -> list[AgentRun]:
+        """Every node execution, in the order it started."""
+        ...
+
+
+class AuditLogRepository(Protocol):
+    def add(self, entry: AuditEntry) -> None:
+        """Stage one entry in the caller's transaction.
+
+        Deliberately no update, delete or read: the table is append-only in
+        the database (`audit_logs_append_only`), and nothing in the product
+        reads it yet — there is no admin role to authorise a reader.
+        """
+        ...

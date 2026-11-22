@@ -40,6 +40,8 @@ def test_state_round_trips_through_json() -> None:
         problem_spec={"task_type": "binary_classification", "target": "churn"},
         critical_leakage_columns=["last_activity"],
         plan_version_ids=[uuid4(), uuid4()],
+        skeptic_verdict="WEAKLY_SUPPORTED",
+        revision_count=1,
     )
 
     revived = InvestigationState.model_validate(json.loads(state.model_dump_json()))

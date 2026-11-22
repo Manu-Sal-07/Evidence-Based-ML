@@ -38,6 +38,15 @@ class DatasetResponse(BaseModel):
 
 
 class DatasetVersionResponse(BaseModel):
+    # Added during week 12's frontend build, which is what surfaced the gap:
+    # nothing in this response named the version's own id, so a client had
+    # no way to ever reach `POST /api/v1/investigations`, which takes exactly
+    # this id and nothing else identifies a dataset version by. `version`
+    # (the integer) identifies it only relative to its dataset, and no
+    # endpoint anywhere lists a dataset's versions to look one up by number
+    # after the fact — the upload response was the only place this id could
+    # come from, and it was missing.
+    id: UUID
     version: int
     size_bytes: int
     # Hex rather than raw bytes: this is what a client can compare against
@@ -87,6 +96,7 @@ def upload_dataset(
     return UploadResponse(
         dataset=DatasetResponse.of(result.dataset),
         version=DatasetVersionResponse(
+            id=result.version.id,
             version=result.version.version,
             size_bytes=result.version.size_bytes,
             checksum_sha256=result.version.checksum_sha256.hex(),
@@ -113,6 +123,13 @@ def list_datasets(
 versions_router = APIRouter(prefix="/api/v1/datasets", tags=["datasets"])
 
 
+@versions_router.get("/{dataset_id}", response_model=DatasetResponse)
+def get_dataset(dataset_id: UUID, user: CurrentUser, service: DatasetServiceDep) -> DatasetResponse:
+    """A single dataset by id — `01 roadmap.md` 15.6. `DatasetService.get_owned_dataset`
+    already existed (week 14 used it internally); this is its first route."""
+    return DatasetResponse.of(service.get_owned_dataset(dataset_id=dataset_id, user=user))
+
+
 @versions_router.post(
     "/{dataset_id}/versions",
     # 202 for the same reason as the first upload: a new version is profiled
@@ -133,6 +150,7 @@ def upload_dataset_version(
     return UploadResponse(
         dataset=DatasetResponse.of(result.dataset),
         version=DatasetVersionResponse(
+            id=result.version.id,
             version=result.version.version,
             size_bytes=result.version.size_bytes,
             checksum_sha256=result.version.checksum_sha256.hex(),
@@ -140,3 +158,24 @@ def upload_dataset_version(
         status="PROFILING",
         job_id=result.profile_job.id if result.profile_job else None,
     )
+
+
+@versions_router.get("/{dataset_id}/versions", response_model=list[DatasetVersionResponse])
+def list_dataset_versions(
+    dataset_id: UUID, user: CurrentUser, service: DatasetServiceDep
+) -> list[DatasetVersionResponse]:
+    """Every version of one dataset, oldest first.
+
+    Needed so a client revisiting an already-uploaded dataset can find a
+    version's id without having been the request that just uploaded it — the
+    upload response was, until now, the only place that id was ever exposed.
+    """
+    return [
+        DatasetVersionResponse(
+            id=v.id,
+            version=v.version,
+            size_bytes=v.size_bytes,
+            checksum_sha256=v.checksum_sha256.hex(),
+        )
+        for v in service.list_versions(dataset_id=dataset_id, user=user)
+    ]

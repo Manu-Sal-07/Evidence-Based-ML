@@ -45,6 +45,10 @@ def test_upload_stores_bytes_and_records_a_matching_checksum(api, login, app_set
     assert body["version"]["checksum_sha256"] == hashlib.sha256(CSV).hexdigest()
     assert body["version"]["size_bytes"] == len(CSV)
     assert body["version"]["version"] == 1
+    # week 12: the version's own id, without which no client can ever reach
+    # `POST /api/v1/investigations` — that endpoint takes exactly this id and
+    # nothing else names a dataset version by it.
+    assert UUID(body["version"]["id"])
 
     # And the object really is in storage, byte-identical.
     import boto3
@@ -271,6 +275,54 @@ def test_uploading_a_version_to_another_users_dataset_is_404(api, login):
     )
     assert response.status_code == 404
     assert response.json()["error"]["code"] == "not_found"
+
+
+def test_listing_versions_returns_every_version_oldest_first(api, login):
+    """Week 12: the only other place a version's id was ever exposed was the
+    upload response itself — a client revisiting a dataset it uploaded
+    earlier had no way to find a version's id at all. This is the read side
+    of that gap.
+    """
+    headers = login("owner@example.com")
+    project_id = _create_project(api, headers)
+    first = _upload(api, headers, project_id)
+    dataset_id = first.json()["dataset"]["id"]
+
+    revised = b"customer_id,tenure_months,churn\n1,13,0\n2,4,1\n3,1,1\n"
+    second = api.post(
+        f"/api/v1/datasets/{dataset_id}/versions",
+        files={"file": ("customer_churn.csv", revised, "text/csv")},
+        headers=headers,
+    )
+    assert second.status_code == 202, second.text
+
+    response = api.get(f"/api/v1/datasets/{dataset_id}/versions", headers=headers)
+
+    assert response.status_code == 200
+    versions = response.json()
+    assert [v["version"] for v in versions] == [1, 2]
+    assert versions[0]["id"] == first.json()["version"]["id"]
+    assert versions[1]["id"] == second.json()["version"]["id"]
+
+
+def test_listing_versions_of_another_users_dataset_is_404(api, login):
+    owner_headers = login("owner@example.com")
+    project_id = _create_project(api, owner_headers)
+    dataset_id = _upload(api, owner_headers, project_id).json()["dataset"]["id"]
+
+    attacker_headers = login("attacker@example.com")
+    response = api.get(f"/api/v1/datasets/{dataset_id}/versions", headers=attacker_headers)
+
+    assert response.status_code == 404
+    assert response.json()["error"]["code"] == "not_found"
+
+
+def test_listing_versions_requires_authentication(api, login):
+    headers = login("owner@example.com")
+    project_id = _create_project(api, headers)
+    dataset_id = _upload(api, headers, project_id).json()["dataset"]["id"]
+
+    assert api.get(f"/api/v1/datasets/{dataset_id}/versions").status_code == 401
 
 
 def test_concurrent_versions_never_share_a_storage_key(

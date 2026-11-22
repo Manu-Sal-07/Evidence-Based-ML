@@ -44,7 +44,15 @@ from app.domain.plan_spec import PlanSpec
 # result whose version it does not know, because "the image is older than the
 # worker" is a real state during a rolling deploy and silently misreading a
 # field is worse than refusing.
-PROTOCOL_VERSION = "1.0.0"
+#
+# 1.1.0 (week 12.5) added the `leakage` request and outcome kinds. The change
+# is additive — every 1.0.0 document still validates — but the version moves
+# anyway, because the runner's check is exact equality and that is what makes
+# the failure legible: a worker that can ask for leakage detection talking to
+# an image that cannot do it fails with "image speaks 1.0.0, request is
+# 1.1.0", which names the fix, instead of a discriminator error somebody has
+# to decode.
+PROTOCOL_VERSION = "1.1.0"
 
 #: The paths the container sees. Constants rather than arguments because they
 #: are part of the contract: the image's entrypoint and the worker's mount
@@ -98,7 +106,38 @@ class ProfileRequest(_Strict):
     max_cell_bytes: int = Field(gt=0)
 
 
-SandboxRequest = Annotated[TrainRequest | ProfileRequest, Field(discriminator="kind")]
+class LeakageRequest(_Strict):
+    """Run the leakage detectors against the mounted CSV.
+
+    Added in week 12.5, and it exists for the same reason `ProfileRequest`
+    does. `LeakageService` parsed the CSV **in the worker process** with a
+    direct `pd.read_csv`, which was invisible only because nothing in `src/`
+    ever called it — the detectors ran from tests and scripts alone. Wiring
+    them into the live path without moving the parse would have put untrusted
+    CSV parsing back in the worker and quietly falsified §90's own claim that
+    "the parse itself runs inside the sandbox", which week 9 earned.
+
+    The profile travels with the request because the detectors read
+    `identifier_rate` and `semantic_type` out of it, and re-deriving those
+    inside the container would let week 4's conclusions and this one drift.
+    The caps travel for the same defence-in-depth reason they do on
+    `ProfileRequest`.
+    """
+
+    kind: Literal["leakage"] = "leakage"
+    task_type: str = Field(max_length=64)
+    target: str = Field(max_length=512)
+    time_column: str | None = Field(default=None, max_length=512)
+    profile: dict[str, object]
+    max_bytes: int = Field(gt=0)
+    max_columns: int = Field(gt=0)
+    max_rows: int = Field(gt=0)
+    max_cell_bytes: int = Field(gt=0)
+
+
+SandboxRequest = Annotated[
+    TrainRequest | ProfileRequest | LeakageRequest, Field(discriminator="kind")
+]
 
 
 class RequestEnvelope(_Strict):
@@ -148,7 +187,24 @@ class ProfileOutcome(_Strict):
     findings: list[SandboxFinding] = Field(max_length=4096)
 
 
-SandboxOutcome = Annotated[TrainOutcome | ProfileOutcome, Field(discriminator="kind")]
+class LeakageOutcome(_Strict):
+    """What the leakage detectors found, reported out of the container.
+
+    Reuses `SandboxFinding` rather than declaring a second flattened finding
+    type: a leakage finding and a structural finding differ in which detector
+    produced them and in nothing else that crosses this boundary, and two
+    transport shapes for one concept would only create a way for them to
+    drift.
+    """
+
+    kind: Literal["leakage"] = "leakage"
+    detector_version: str
+    findings: list[SandboxFinding] = Field(max_length=4096)
+
+
+SandboxOutcome = Annotated[
+    TrainOutcome | ProfileOutcome | LeakageOutcome, Field(discriminator="kind")
+]
 
 
 class SandboxError(_Strict):

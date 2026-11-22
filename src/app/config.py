@@ -7,14 +7,28 @@ than at 3am on the first request that happens to touch the bad value.
 
 from __future__ import annotations
 
+from decimal import Decimal
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field, ValidationInfo, field_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationInfo, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 Environment = Literal["local", "ci", "production"]
 LogLevel = Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
+
+
+class ModelPriceSetting(BaseModel):
+    """USD per million tokens, as a provider's price sheet states it.
+
+    `Decimal`, not `float`: a rate is money, and `0.1 + 0.2` is not a
+    number anyone wants on a cost panel.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    prompt_per_million: Decimal = Field(ge=0)
+    completion_per_million: Decimal = Field(ge=0)
 
 
 class Settings(BaseSettings):
@@ -140,11 +154,74 @@ class Settings(BaseSettings):
     sandbox_tmpfs_mb: int = Field(default=256, ge=16)
     sandbox_timeout_seconds: int = Field(default=900, ge=5)
     sandbox_kill_grace_seconds: int = Field(default=10, ge=1)
-    # Where per-run staging directories are created on the host. `None` means
-    # the system temp dir. Worth being able to point elsewhere: on Docker
-    # Desktop a bind mount only works from a path the VM shares, and that set
-    # is configurable rather than universal.
+    # Where per-run staging directories are created. `None` means the system
+    # temp dir. Worth being able to point elsewhere: on Docker Desktop a bind
+    # mount only works from a path the VM shares, and that set is
+    # configurable rather than universal.
+    #
+    # This is the path as *this process* (the worker) writes to it — which
+    # matters because the worker talks to the Docker daemon over a mounted
+    # socket (Docker-outside-of-Docker, `docker-compose.prod.yml`) to launch
+    # each sandbox as a sibling container, not a child. A bind-mount source
+    # is always resolved by the *daemon*, in the daemon's own filesystem
+    # view — so when the worker itself runs in a container, the path it
+    # writes to (inside its own container) and the path the daemon must be
+    # told to mount (on the host, where the daemon actually lives) are two
+    # different strings for the same physical bytes, and only equal when the
+    # worker runs directly on the host, as `docker-compose.yml` (dev) does.
     sandbox_scratch_dir: str | None = None
+    # The same directory's path as the *Docker daemon* sees it. `None` means
+    # "same as `sandbox_scratch_dir`" — correct exactly when the worker is
+    # not itself containerized. `docker-compose.prod.yml`'s `worker` service
+    # bind-mounts a host directory into itself at `sandbox_scratch_dir` and
+    # sets this to that same directory's path on the host, so
+    # `SandboxLauncher` can write with one path and mount with the other.
+    sandbox_host_scratch_dir: str | None = None
+
+    # --- LLM (ADR-010) -------------------------------------------------------
+    # "stub" is the only safe default: `worker/composition.py::build_llm`
+    # returns `StubLLM([])` for it, which fails loudly on the first call
+    # rather than quietly producing plausible-looking fake output. "ollama"
+    # is ADR-010's dev/CI path (no API key, no external call); "openai_compatible"
+    # is its hosted-primary path — Groq, Together, Fireworks, OpenRouter and
+    # others all speak the same `/chat/completions` wire format, so one
+    # adapter covers all of them (`infrastructure/llm/openai_compatible.py`).
+    llm_provider: Literal["stub", "ollama", "openai_compatible"] = "stub"
+    llm_base_url: str = "http://localhost:11434"
+    # Required only for "openai_compatible" — Ollama needs no key at all, and
+    # the stub default must not demand one just to boot. Enforced in
+    # `worker/composition.py::build_llm`, not here: a `Settings` field that
+    # is conditionally required depending on another field's value is a
+    # cross-field rule pydantic-settings expresses awkwardly, and the
+    # factory is the one place that already branches on `llm_provider`.
+    llm_api_key: str | None = None
+    # Two tiers, matching every call site in `agents/` (`agents/planner.py`
+    # requests "strong"; the rest request "standard"). Defaulted to the same
+    # small, fast model for both: a real quality difference between tiers is
+    # a reason to pull a second, bigger model and override
+    # `LLM_MODEL_STRONG`, not something this default should presume.
+    llm_model_standard: str = "llama3.2"
+    llm_model_strong: str = "llama3.2"
+    llm_timeout_seconds: float = Field(default=120.0, gt=0)
+    # Week 14, `01 roadmap.md` §5: "store tokens, not money". `agent_runs`
+    # holds the provider's own token counts; a price is applied only when a
+    # response is built, from here. Keyed by the model name the provider
+    # *reports*, which is what `agent_runs.model` stores. Empty by default,
+    # and an unpriced model is shown as "no rate configured", never as $0 —
+    # zero is a claim that the call was free, which is true of Ollama and
+    # false of every hosted provider. JSON in the environment, e.g.
+    # LLM_PRICES='{"llama-3.3-70b-versatile":
+    #   {"prompt_per_million": "0.59", "completion_per_million": "0.79"}}'
+    llm_prices: dict[str, ModelPriceSetting] = Field(default_factory=dict)
+
+    # --- observability (CONTEXT.md §69) ------------------------------------
+    # The API exposes `/metrics` on its own port — one more route on the
+    # process already listening. The worker serves no HTTP at all (ADR-001:
+    # "not reachable from the network"), so it needs a port of its own purely
+    # for Prometheus to scrape; `prometheus_client.start_http_server` is a
+    # few lines of stdlib `http.server` in a background thread, not a second
+    # web framework.
+    worker_metrics_port: int = Field(default=9101, ge=1, le=65535)
 
     @field_validator("job_heartbeat_interval_seconds")
     @classmethod

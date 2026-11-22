@@ -133,5 +133,15 @@ def correlation_scope(correlation_id: str) -> Iterator[None]:
         clear_correlation_id()
 
 
+def current_correlation_id() -> str | None:
+    """The ID bound for the current request or job, if any.
+
+    For code that must *store* the ID rather than log it — an `agent_runs`
+    row joins back to its job's log lines through this value.
+    """
+    value = structlog.contextvars.get_contextvars().get(CORRELATION_ID_KEY)
+    return value if isinstance(value, str) else None
+
+
 def get_logger(name: str | None = None) -> structlog.stdlib.BoundLogger:
     return structlog.stdlib.get_logger(name)

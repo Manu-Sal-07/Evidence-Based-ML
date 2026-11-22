@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
+from app.application.audit import AuditTrail
 from app.domain.entities import RefreshToken, User
 from app.domain.errors import AuthenticationError
 from app.domain.ids import new_id
@@ -54,8 +55,10 @@ class AuthService:
         refresh_tokens: RefreshTokenRepository,
         uow: UnitOfWork,
         policy: TokenPolicy,
+        audit: AuditTrail,
         clock: Callable[[], datetime] | None = None,
     ) -> None:
+        self._audit = audit
         self._users = users
         self._refresh_tokens = refresh_tokens
         self._uow = uow
@@ -82,6 +85,9 @@ class AuthService:
             is_active=True,
         )
         self._users.add(user)
+        self._audit.record(
+            "auth.register", resource_type="user", actor_user_id=user.id, resource_id=user.id
+        )
         self._uow.commit()
         return user
 
@@ -94,17 +100,23 @@ class AuthService:
             # Burn the same argon2 work factor as a real verification would,
             # so response time does not reveal whether the account exists.
             verify_dummy_password()
+            self._deny_login(None, reason="unknown_account")
             raise AuthenticationError(_GENERIC_AUTH_FAILURE)
 
         if not verify_password(password, user.password_hash):
+            self._deny_login(user.id, reason="wrong_password")
             raise AuthenticationError(_GENERIC_AUTH_FAILURE)
 
         # Checked here *and* on every authenticated request, since an access
         # token minted before deactivation would otherwise stay valid.
         if not user.is_active:
+            self._deny_login(user.id, reason="inactive")
             raise AuthenticationError(_GENERIC_AUTH_FAILURE)
 
         tokens, _ = self._issue_tokens(user_id=user.id, family_id=new_id())
+        self._audit.record(
+            "auth.login", resource_type="user", actor_user_id=user.id, resource_id=user.id
+        )
         self._uow.commit()
         return user, tokens
 
@@ -128,7 +140,20 @@ class AuthService:
             # Replay. The revocation must survive the failed request, so it
             # is committed before the error is raised — this is the reason
             # UnitOfWork is a port at all.
+            #
+            # The audit row rides in the same commit. A replay is the one
+            # authentication failure that is evidence of theft rather than of
+            # a typo, so it is recorded against the account it hit. No actor:
+            # which of the two holders presented the token is unknowable,
+            # which is the whole reason the family is burned.
             self._refresh_tokens.revoke_family(stored.family_id)
+            self._audit.record(
+                "auth.refresh_reuse_detected",
+                resource_type="user",
+                actor_user_id=None,
+                resource_id=stored.user_id,
+                details={"family_id": str(stored.family_id)},
+            )
             self._uow.commit()
             raise AuthenticationError(_GENERIC_AUTH_FAILURE)
 
@@ -160,6 +185,35 @@ class AuthService:
             self._uow.commit()
 
     # --- internals -------------------------------------------------------
+
+    def _deny_login(self, user_id: UUID | None, *, reason: str) -> None:
+        """Record a failed login against the account it targeted.
+
+        `resource_id`, not `actor_user_id`: whoever typed the wrong password
+        has not proven they are this user — that is what just failed — so
+        naming them as the actor would put an unverified identity in the one
+        table meant to be trustworthy about who did what.
+
+        **Every failure path writes a row, including an unknown email.** The
+        first version skipped that one, and the wrong-password path then paid
+        for a commit the unknown-email path did not: a systematic difference
+        in response time that `verify_dummy_password` exists to remove. Small
+        next to argon2's cost, but a timing oracle does not need to be large,
+        only consistent — and averaging enough requests makes it so.
+
+        The unknown-email row stores no email. It is user-supplied text that
+        is sometimes a password typed into the wrong field, and the count of
+        such rows is the credential-stuffing signal anyway. The reason goes
+        here, never in the response: the client still gets one generic
+        message, so the audit table is not an oracle.
+        """
+        self._audit.deny(
+            "auth.login",
+            resource_type="user",
+            actor_user_id=None,
+            resource_id=user_id,
+            details={"reason": reason},
+        )
 
     def _issue_tokens(self, *, user_id: UUID, family_id: UUID) -> tuple[IssuedTokens, UUID]:
         """Returns the tokens and the id of the refresh row just created."""

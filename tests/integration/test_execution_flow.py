@@ -165,6 +165,7 @@ def _investigation_awaiting_approval(api: TestClient, login, engine, app_setting
         },
         headers=headers,
     )
+    worker.run_once()  # detect_leakage: writes findings, enqueues the graph (week 12.5)
     worker.run_once()  # run_investigation -> pauses at the interrupt
 
     investigation_id = created.json()["id"]

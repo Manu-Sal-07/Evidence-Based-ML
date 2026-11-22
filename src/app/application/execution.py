@@ -36,8 +36,18 @@ from datetime import UTC, datetime
 from pathlib import Path
 from uuid import UUID
 
-from app.domain.entities import Execution, Experiment, ExperimentRun, Metric, PlanVersion
-from app.domain.errors import InvalidInputError, NotFoundError
+from app.application.audit import AuditTrail
+from app.application.jobs import JobQueue
+from app.domain.entities import (
+    AuditAction,
+    Execution,
+    Experiment,
+    ExperimentRun,
+    Metric,
+    PlanVersion,
+    User,
+)
+from app.domain.errors import ConflictError, InvalidInputError, NotFoundError
 from app.domain.ids import new_id
 from app.domain.plan_spec import PlanSpec
 from app.domain.repositories import (
@@ -47,9 +57,15 @@ from app.domain.repositories import (
     InvestigationRepository,
     ObjectStore,
     PlanRepository,
+    ProjectRepository,
     UnitOfWork,
 )
 from app.domain.sandbox import SandboxPort, SandboxReport, TrainRequest
+
+# Statuses `mark_cancel_requested` and `request_cancellation` refuse to act
+# on: the execution has already reached its one final answer, and there is
+# nothing left to stop.
+_TERMINAL_EXECUTION_STATUSES = frozenset({"COMPLETED", "FAILED", "CANCELLED"})
 
 
 @dataclass(frozen=True)
@@ -342,6 +358,109 @@ def _resource_usage(report: SandboxReport) -> dict[str, object]:
         usage["error_code"] = error.code
         usage["error_message"] = error.message
     return usage
+
+
+class ExecutionReadService:
+    """`GET /executions/{id}` and `POST /executions/{id}/cancel`.
+
+    Deliberately **not** a second entry point into `ExecutionService`, which
+    owns `.execute()` — real sandbox work, minutes of CPU, exactly what
+    CLAUDE.md §6 forbids inside a request. Wiring a route to this class
+    instead is the same structural trick `get_plan_service` uses for the
+    planner: no route can reach `.execute()` by construction, because no
+    route is ever handed an object that has one.
+    """
+
+    def __init__(
+        self,
+        *,
+        executions: ExecutionRepository,
+        projects: ProjectRepository,
+        jobs: JobQueue,
+        audit: AuditTrail,
+        uow: UnitOfWork,
+    ) -> None:
+        self._executions = executions
+        self._projects = projects
+        self._jobs = jobs
+        self._audit = audit
+        self._uow = uow
+
+    def get_owned_execution(self, *, execution_id: UUID, user: User) -> Execution:
+        return self._owned_execution(execution_id, user)
+
+    def request_cancellation(self, *, execution_id: UUID, user: User) -> Execution:
+        """Ask the job behind this execution to stop, and say so on the row.
+
+        **What this does and does not guarantee.** The job's own
+        `CANCEL_REQUESTED` flag is checked cooperatively, once, at the top of
+        the next handler attempt (`worker/handlers.py`) — there is no
+        per-node check inside the graph and no mid-run check inside a
+        training container. A `QUEUED` job that has not started, or a
+        `RUNNING` job between attempts after a retry, stops. A container
+        already training runs to completion or its own timeout; this call
+        does not reach into it. Week 8 recorded that as a deliberate gap
+        until "the sandbox makes a hard kill safe" — it still has not, so
+        this endpoint does not claim otherwise.
+
+        The execution's own `status` is set to `CANCEL_REQUESTED` for a
+        client's benefit only. Nothing reads it back to change behaviour —
+        the job's flag is what the worker actually checks — so a caller who
+        only has this execution id, and no reason to know a job exists
+        behind it, still sees that a cancellation was requested.
+        """
+        execution = self._owned_execution(execution_id, user, audit_action="execution.cancel")
+        if execution.status in _TERMINAL_EXECUTION_STATUSES:
+            raise ConflictError(
+                f"execution has already reached a final status ({execution.status})"
+            )
+
+        self._executions.mark_cancel_requested(execution.id)
+        # Keyed on the plan version, matching `resume_investigation_job`'s own
+        # idempotency key exactly — one approved version, one execution, one
+        # resume job. No job found means the resume was never enqueued (or
+        # this execution predates the job queue in a test fixture); the
+        # execution-row update above is still real and still returned.
+        job = self._jobs.get_by_idempotency_key(f"resume:{execution.plan_version_id}")
+        if job is not None:
+            self._jobs.request_cancellation(job.id)
+
+        self._audit.record(
+            "execution.cancel",
+            resource_type="execution",
+            actor_user_id=user.id,
+            resource_id=execution.id,
+        )
+        self._uow.commit()
+
+        updated = self._executions.get(execution.id)
+        assert updated is not None  # just written, in this same request
+        return updated
+
+    def _owned_execution(
+        self, execution_id: UUID, user: User, *, audit_action: AuditAction | None = None
+    ) -> Execution:
+        """`execution.project_id` is denormalised for exactly this: one
+        indexed read to the owner, instead of the four-hop walk a plan
+        version needs (`data-model.md` §3.4).
+
+        `audit_action` is set only by state-changing callers — the plain GET
+        does not audit a denial, matching every other read in this codebase
+        (`DatasetService._owned_dataset`).
+        """
+        execution = self._executions.get(execution_id)
+        project = self._projects.get(execution.project_id) if execution is not None else None
+        if execution is None or project is None or project.owner_id != user.id:
+            if audit_action is not None:
+                self._audit.deny(
+                    audit_action,
+                    resource_type="execution",
+                    actor_user_id=user.id,
+                    resource_id=execution_id,
+                    details={"reason": "not_found" if execution is None else "foreign"},
+                )
+            raise NotFoundError("execution not found")
+        return execution
 
 
 def _object_key(storage_uri: str) -> str:

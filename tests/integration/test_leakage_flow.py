@@ -87,6 +87,11 @@ def _leakage_service(postgres_url: str, app_settings) -> tuple[LeakageService, S
         profiles=SqlAlchemyProfileRepository(session),
         object_store=S3ObjectStore(app_settings),
         uow=SqlAlchemyUnitOfWork(session),
+        # Week 12.5 moved the CSV parse inside the sandbox, so the service
+        # now needs one. `InProcessSandbox` drives the same `runner.main`
+        # over the same JSON contract — the code path is real, only the
+        # walls are missing, which is what these tests care about.
+        sandbox=InProcessSandbox(),
     )
     return service, session
 

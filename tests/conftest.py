@@ -78,14 +78,22 @@ def clean_tables(migrated_postgres_url: str, minio_endpoint: str, redis_url: str
     yield
     engine = create_engine(migrated_postgres_url)
     with engine.begin() as connection:
+        # `audit_logs` refuses TRUNCATE by trigger (migration d7a2e5f1c083),
+        # and `TRUNCATE users ... CASCADE` reaches it through the actor FK. The
+        # table owner can switch the guard off — which is exactly the limit
+        # that migration states: the trigger stops application bugs, not
+        # someone holding the owner's credentials. Inside one transaction,
+        # so the guard is back on before anything else can see the table.
+        connection.execute(text("ALTER TABLE audit_logs DISABLE TRIGGER USER"))
         connection.execute(
             text(
                 "TRUNCATE metrics, experiment_runs, experiments, jobs, "
                 "checkpoints, checkpoint_blobs, checkpoint_writes, "
                 "executions, plan_versions, plans, investigations, datasets, projects, "
-                "refresh_tokens, users RESTART IDENTITY CASCADE"
+                "refresh_tokens, audit_logs, users RESTART IDENTITY CASCADE"
             )
         )
+        connection.execute(text("ALTER TABLE audit_logs ENABLE TRIGGER USER"))
     engine.dispose()
 
     client = boto3.client(

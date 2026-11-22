@@ -125,6 +125,14 @@ def create_investigation(
     return InvestigationResponse.of(created.investigation, job_id=created.job.id)
 
 
+@router.get("/projects/{project_id}/investigations", response_model=list[InvestigationResponse])
+def list_investigations(
+    project_id: UUID, user: CurrentUser, service: PlanServiceDep
+) -> list[InvestigationResponse]:
+    investigations = service.list_for_project(project_id=project_id, user=user)
+    return [InvestigationResponse.of(inv) for inv in investigations]
+
+
 @router.get("/investigations/{investigation_id}", response_model=InvestigationResponse)
 def get_investigation(
     investigation_id: UUID, user: CurrentUser, service: PlanServiceDep
@@ -181,3 +189,56 @@ def reject_plan_version(
     plan_version_id: UUID, user: CurrentUser, service: PlanServiceDep
 ) -> PlanVersionResponse:
     return PlanVersionResponse.of(service.reject(plan_version_id=plan_version_id, user=user))
+
+
+class PlanRevisionRequest(BaseModel):
+    """`01 roadmap.md` §4's Engineer Override: a human redirecting a plan
+    before ever approving it, rather than only Approve or Reject.
+
+    Both fields are free text and travel to the LLM as fenced, labelled
+    untrusted data — the same treatment dataset column names get — because a
+    user asking for a change is not an authority any more than a CSV header
+    is (`agents/planner.py::_revision_user_prompt`).
+    """
+
+    requested_change: str = Field(min_length=1, max_length=2000)
+    reason: str = Field(min_length=1, max_length=2000)
+
+
+class PlanRevisionAcceptedResponse(BaseModel):
+    plan_version_id: UUID
+    job_id: UUID
+
+
+@router.post(
+    "/plans/{plan_version_id}/revise",
+    status_code=status.HTTP_202_ACCEPTED,
+    response_model=PlanRevisionAcceptedResponse,
+)
+def revise_plan_version(
+    plan_version_id: UUID,
+    body: PlanRevisionRequest,
+    user: CurrentUser,
+    service: PlanServiceDep,
+) -> PlanRevisionAcceptedResponse:
+    """Ask for a different plan. **202, not 200 or 201** — same reasoning as
+    `create_investigation`: this call calls no LLM itself (`CLAUDE.md` §6),
+    it enqueues a `revise_plan` job and returns immediately. The revised
+    version — v2 of the same plan, `PROPOSED` — appears once the worker has
+    run it; poll `GET /investigations/{id}/plans`.
+
+    Only a `PROPOSED`, non-baseline version can be targeted — a `ConflictError`
+    (409) covers the wrong status or an exhausted revision budget, and an
+    `InvalidInputError` (422) covers an attempt to revise the baseline. Every
+    gate that applies to the planner's own proposals — the leakage check
+    above all — applies identically to a human-requested one; that is checked
+    once the job runs, not here, because it needs the dataset profile and an
+    LLM call to evaluate.
+    """
+    job = service.request_revision(
+        plan_version_id=plan_version_id,
+        user=user,
+        requested_change=body.requested_change,
+        reason=body.reason,
+    )
+    return PlanRevisionAcceptedResponse(plan_version_id=plan_version_id, job_id=job.id)

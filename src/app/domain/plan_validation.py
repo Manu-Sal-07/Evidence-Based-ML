@@ -343,7 +343,7 @@ def _check_metric_choice(
     if not problem.is_classification or metric.robust_to_imbalance:
         return issues
 
-    balance = _minority_class_share(columns.get(problem.target))
+    balance = minority_class_share(columns.get(problem.target))
     if balance is not None and balance < _IMBALANCE_THRESHOLD:
         issues.append(
             PlanIssue(
@@ -407,8 +407,12 @@ def _check_leakage(plan: PlanSpec, leakage: LeakageSummary) -> list[PlanIssue]:
     return issues
 
 
-def _minority_class_share(target_column: dict[str, Any] | None) -> float | None:
+def minority_class_share(target_column: dict[str, Any] | None) -> float | None:
     """Share of rows in the least frequent class, from the profile.
+
+    Public since week 10: `domain/evidence.py` puts this number into the
+    DATASET_PROFILE payload, and the alternative was a second implementation
+    of "read `top_values`, refuse to guess" that could drift from this one.
 
     Read from `top_values`, which the profiler already computes and orders
     deterministically. Returns `None` when the profile cannot answer —

@@ -247,11 +247,36 @@ def test_a_separate_operating_system_process_can_resume_the_run(
         timeout=120,
     )
 
-    assert completed.returncode == 0, f"stdout:\n{completed.stdout}\nstderr:\n{completed.stderr}"
     result = json.loads(completed.stdout)
-    assert result["resumed_to"] == "execute_plan"
+    # This fixture's CSV (`churn = i % 2`, unrelated to `tenure`/`charges`)
+    # has no real signal — `test_skeptic_flow.py` establishes the same fact
+    # in detail — so the candidate's edge over the baseline is noise, the
+    # significance test correctly says so, and the verdict is UNSUPPORTED.
+    # `_route_after_skeptic` then does exactly what it should with budget
+    # still available: it sends the graph to `revise_plan`. `revise_plan`
+    # genuinely needs a model — unlike `skeptic`'s and `decide`'s
+    # best-effort narration, there is no deterministic fallback for
+    # "propose a different plan" — and this subprocess's worker context has
+    # no LLM configured beyond the empty default, so the node correctly
+    # records a *retryable* `LLM_UNAVAILABLE` failure rather than either
+    # inventing a revision or silently completing.
+    #
+    # `current_node` therefore stays `"skeptic"`: `_fail` records an error
+    # without touching `current_node`, so it still names the last node that
+    # actually finished, not the one that failed. The script's exit code
+    # reflects the failure — this is `outcome.failed`, correctly reported,
+    # not a broken resume.
+    assert completed.returncode == 1, f"stdout:\n{completed.stdout}\nstderr:\n{completed.stderr}"
+    assert result["resumed_to"] == "skeptic"
     assert result["approved_plan_version_id"] == plans[0]["id"]
     assert result["execution_id"] is not None
+    assert result["skeptic_verdict"] == "UNSUPPORTED"
+    assert "LLM_UNAVAILABLE" in result["errors"]
+    # The whole point of the subprocess: a process that shares nothing with
+    # this test but the database trained models and derived citable evidence
+    # from them, before the graph ran out of budget-eligible work to do
+    # without a model.
+    assert result["evidence_count"] > 0
 
 
 def test_resuming_records_that_execution_started(
@@ -269,7 +294,21 @@ def test_resuming_records_that_execution_started(
     with _runner(app_settings, []) as runner:
         outcome = runner.resume(UUID(created["id"]))
 
-    assert outcome.state.current_node == "execute_plan"
+    # This fixture's CSV has no real feature/target relationship
+    # (`test_skeptic_flow.py` establishes the same fact in detail), so the
+    # verdict is UNSUPPORTED and `_route_after_skeptic` sends the graph to
+    # `revise_plan` — which genuinely needs a model, unlike `skeptic`'s and
+    # `decide`'s best-effort narration, and this resume's runner has an
+    # *empty* StubLLM (`_runner(app_settings, [])`). `revise_plan` correctly
+    # records a retryable `LLM_UNAVAILABLE` failure rather than inventing a
+    # revision or silently completing — and `current_node` stays `"skeptic"`
+    # because `_fail` records an error without touching it, so it still
+    # names the last node that actually finished.
+    assert outcome.state.current_node == "skeptic"
+    assert outcome.state.evidence_count > 0
+    assert outcome.state.skeptic_verdict == "UNSUPPORTED"
+    assert outcome.failed
+    assert "LLM_UNAVAILABLE" in outcome.error_codes
 
     engine = create_engine(migrated_postgres_url)
     with engine.begin() as connection:

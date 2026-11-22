@@ -82,6 +82,18 @@ def main() -> int:
                 "approved_plan_version_id": str(outcome.state.approved_plan_version_id)
                 if outcome.state.approved_plan_version_id
                 else None,
+                # Week 10: the resumed graph does not stop at training any
+                # more, it collects the evidence too. Reported because "it
+                # resumed and trained" and "it resumed, trained and produced
+                # citable evidence" are different outcomes, and the second is
+                # the one the product is about.
+                "evidence_count": outcome.state.evidence_count,
+                # Week 11: the graph now runs all the way to a verdict and,
+                # where the budget and the evidence allow, a final decision.
+                # `revision_count` says how many times it looped before
+                # getting there.
+                "skeptic_verdict": outcome.state.skeptic_verdict,
+                "revision_count": outcome.state.revision_count,
                 "errors": list(outcome.error_codes),
             },
             indent=2,

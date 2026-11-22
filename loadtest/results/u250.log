@@ -1,0 +1,40 @@
+[2026-09-22 00:19:00,173] MANU/INFO/locust.main: Starting Locust 2.46.6
+[2026-09-22 00:19:00,175] MANU/INFO/locust.main: Run time limit set to 120 seconds
+[2026-09-22 00:19:02,664] MANU/INFO/httpx: HTTP Request: POST http://localhost:8000/api/v1/auth/register "HTTP/1.1 201 Created"
+[2026-09-22 00:19:02,747] MANU/INFO/httpx: HTTP Request: POST http://localhost:8000/api/v1/auth/login "HTTP/1.1 200 OK"
+[2026-09-22 00:19:02,760] MANU/INFO/httpx: HTTP Request: POST http://localhost:8000/api/v1/projects "HTTP/1.1 201 Created"
+[2026-09-22 00:19:02,841] MANU/INFO/httpx: HTTP Request: POST http://localhost:8000/api/v1/auth/register "HTTP/1.1 201 Created"
+[2026-09-22 00:19:02,924] MANU/INFO/httpx: HTTP Request: POST http://localhost:8000/api/v1/auth/login "HTTP/1.1 200 OK"
+[2026-09-22 00:19:02,937] MANU/INFO/httpx: HTTP Request: POST http://localhost:8000/api/v1/projects "HTTP/1.1 201 Created"
+[2026-09-22 00:19:03,028] MANU/INFO/httpx: HTTP Request: POST http://localhost:8000/api/v1/auth/register "HTTP/1.1 201 Created"
+[2026-09-22 00:19:03,114] MANU/INFO/httpx: HTTP Request: POST http://localhost:8000/api/v1/auth/login "HTTP/1.1 200 OK"
+[2026-09-22 00:19:03,126] MANU/INFO/httpx: HTTP Request: POST http://localhost:8000/api/v1/projects "HTTP/1.1 201 Created"
+[2026-09-22 00:19:03,205] MANU/INFO/httpx: HTTP Request: POST http://localhost:8000/api/v1/auth/register "HTTP/1.1 201 Created"
+[2026-09-22 00:19:03,288] MANU/INFO/httpx: HTTP Request: POST http://localhost:8000/api/v1/auth/login "HTTP/1.1 200 OK"
+[2026-09-22 00:19:03,299] MANU/INFO/httpx: HTTP Request: POST http://localhost:8000/api/v1/projects "HTTP/1.1 201 Created"
+[2026-09-22 00:19:03,300] MANU/INFO/locust.runners: Ramping to 250 users at a rate of 25.00 per second
+[2026-09-22 00:19:12,372] MANU/INFO/locust.runners: All users spawned: {"ReadApiUser": 250} (250 total users)
+[2026-09-22 00:20:59,201] MANU/INFO/locust.main: --run-time limit reached, shutting down
+[2026-09-22 00:20:59,430] MANU/INFO/locust.main: Shutting down (exit code 1)
+Type     Name                                                                          # reqs      # fails |    Avg     Min     Max    Med |   req/s  failures/s
+--------|----------------------------------------------------------------------------|-------|-------------|-------|-------|-------|-------|--------|-----------
+GET      /api/v1/auth/me                                                                  452  197(43.58%) |  11831       7   45519   2200 |    3.85        1.68
+GET      /api/v1/projects                                                                1367  601(43.96%) |  12186       8   50246   2200 |   11.65        5.12
+--------|----------------------------------------------------------------------------|-------|-------------|-------|-------|-------|-------|--------|-----------
+         Aggregated                                                                      1819  798(43.87%) |  12098       7   50246   2200 |   15.50        6.80
+
+Response time percentiles (approximated)
+Type     Name                                                                                  50%    66%    75%    80%    90%    95%    98%    99%  99.9% 99.99%   100% # reqs
+--------|--------------------------------------------------------------------------------|--------|------|------|------|------|------|------|------|------|------|------|------
+GET      /api/v1/auth/me                                                                      2200  25000  28000  29000  29000  29000  30000  45000  46000  46000  46000    452
+GET      /api/v1/projects                                                                     2200  25000  26000  29000  29000  29000  30000  45000  49000  50000  50000   1367
+--------|--------------------------------------------------------------------------------|--------|------|------|------|------|------|------|------|------|------|------|------
+         Aggregated                                                                           2200  25000  26000  29000  29000  29000  30000  45000  49000  50000  50000   1819
+
+Error report
+# occurrences      Error                                                                                               
+------------------|---------------------------------------------------------------------------------------------------------------------------------------------
+601                GET /api/v1/projects: HTTPError('500 Server Error: Internal Server Error for url: /api/v1/projects')
+197                GET /api/v1/auth/me: HTTPError('500 Server Error: Internal Server Error for url: /api/v1/auth/me')  
+------------------|---------------------------------------------------------------------------------------------------------------------------------------------
+

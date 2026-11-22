@@ -1,0 +1,61 @@
+# TLS termination and the reverse proxy hld.md's container view names
+# ("Reverse proxy / TLS (Caddy or nginx)") — Caddy over nginx for one
+# concrete reason: automatic HTTPS via Let's Encrypt with zero certificate
+# handling, which for a one-person deploy is the difference between "it has
+# TLS" and "it has TLS and a renewal cron job someone has to remember."
+#
+# {$DOMAIN:localhost} — set DOMAIN to a real hostname with a DNS A record
+# pointing at this host and Caddy requests a real Let's Encrypt certificate
+# automatically on first request. Left unset, it serves `localhost` with
+# `tls internal` — Caddy's own locally-trusted CA — which is what makes
+# `docker compose -f docker-compose.prod.yml up` a real, verifiable rehearsal
+# of this exact config on a laptop with no domain and no public IP at all.
+
+{$DOMAIN:localhost} {
+	# The SPA's own static files, built by `frontend/` (`npm run build`) and
+	# copied here at image-build or deploy time. Anything not matched by a
+	# route below falls through to it, and `try_files ... /index.html` is
+	# what makes browser-side routing (a refresh on `/investigations/{id}`)
+	# resolve to the app instead of a 404 from the file server.
+	root * /srv/spa
+	encode gzip
+
+	# Every route lives in a `handle` block, `/metrics` included. Caddy does
+	# NOT run top-level directives in the order they're written in this
+	# file — it slots each directive type into a fixed internal precedence
+	# (`handle`'s file_server runs before a bare `respond`), so a standalone
+	# `respond @metrics 404` above the catch-all `handle` block below was
+	# silently unreachable: the catch-all's `try_files` ran first, matched
+	# nothing, fell back to `/index.html`, and served the SPA with a 200 for
+	# `/metrics` regardless of where `respond` appeared in the file. `handle`
+	# blocks, by contrast, are combined into one mutually-exclusive group
+	# that Caddy evaluates in the order written — so putting `/metrics` here
+	# too is what actually makes it 404 rather than merely reading as if it
+	# would.
+	handle /metrics {
+		# Never on the public listener. `/metrics` is unauthenticated by
+		# design (api/routes/metrics.py explains why) — the network boundary
+		# Caddy enforces here is the actual control, not an app-level check.
+		respond 404
+	}
+	handle /api/* {
+		reverse_proxy api:8000
+	}
+	handle /healthz {
+		reverse_proxy api:8000
+	}
+	handle /readyz {
+		reverse_proxy api:8000
+	}
+
+	handle {
+		try_files {path} /index.html
+		file_server
+	}
+
+	# No explicit `tls` block. Caddy's automatic HTTPS already does the right
+	# thing from the site address alone: a real public hostname gets a real
+	# Let's Encrypt certificate, and `localhost` (or any other non-public
+	# name) gets Caddy's own internal CA — which is the whole point of
+	# choosing Caddy here, stated in the header comment, made concrete.
+}

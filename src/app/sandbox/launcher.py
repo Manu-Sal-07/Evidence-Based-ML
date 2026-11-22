@@ -32,7 +32,7 @@ from __future__ import annotations
 import json
 import shutil
 import tempfile
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Any
 
 from app.domain.errors import ServiceUnavailableError
@@ -46,6 +46,7 @@ from app.domain.sandbox import (
     SandboxRequest,
 )
 from app.infrastructure.logging import get_logger
+from app.infrastructure.metrics import SANDBOX_RUN_DURATION_SECONDS, SANDBOX_RUNS_TOTAL
 from app.sandbox.limits import SandboxLimits
 
 _log = get_logger("app.sandbox.launcher")
@@ -68,11 +69,24 @@ class DockerSandbox:
         limits: SandboxLimits | None = None,
         client: Any | None = None,
         host_scratch_dir: str | None = None,
+        daemon_scratch_dir: str | None = None,
     ) -> None:
         self._image = image
         self._limits = limits or SandboxLimits()
         self._client = client
+        # The path *this process* writes staging files to. Named
+        # `host_scratch_dir` (not e.g. `scratch_dir`) for continuity with
+        # `config.py`'s `sandbox_scratch_dir` — the two only mean "the host"
+        # literally when this process runs directly on the host, which is
+        # the common case `daemon_scratch_dir` below is the exception to.
         self._scratch = host_scratch_dir
+        # The same directory's path as the *Docker daemon* resolves it, for
+        # building the bind-mount source below. Equal to `self._scratch`
+        # unless this process is itself containerized with the daemon's
+        # socket mounted in (Docker-outside-of-Docker) — see `config.py`'s
+        # `sandbox_host_scratch_dir` for the full explanation of why a bind
+        # mount needs two different path strings for one physical directory.
+        self._daemon_scratch = daemon_scratch_dir or host_scratch_dir
 
     def _docker(self) -> Any:
         if self._client is None:
@@ -102,6 +116,17 @@ class DockerSandbox:
             input_dir, output_dir = root / "in", root / "out"
             input_dir.mkdir()
             output_dir.mkdir()
+            # The sandbox process always runs as a fixed, unprivileged uid
+            # (65534:65534 below) that has no relationship to whichever uid
+            # *this* process runs as (root, for the worker) — so a directory
+            # created with the ordinary default mode (0o755, owned by
+            # whoever created it) denies it write access to the one place
+            # ADR-005 designates for its output. Found running the real
+            # sandbox against a bind-mounted `/out`, which — unlike a mount
+            # backed by this process's native filesystem — actually enforces
+            # the permission bits requested rather than exposing everything
+            # as writable regardless of mode.
+            output_dir.chmod(0o777)
 
             envelope = RequestEnvelope(request=request)
             (input_dir / REQUEST_FILENAME).write_text(envelope.model_dump_json(), encoding="utf-8")
@@ -111,12 +136,44 @@ class DockerSandbox:
             # path outside it reachable through a symlink or a `..`.
             shutil.copyfile(dataset_path, input_dir / DATA_FILENAME)
 
-            report = self._run_container(client, input_dir, output_dir)
+            mount_input, mount_output = self._mount_paths(root)
+            report = self._run_container(client, output_dir, mount_input, mount_output)
             return report
 
     # --- internals ------------------------------------------------------------
 
-    def _run_container(self, client: Any, input_dir: Path, output_dir: Path) -> SandboxReport:
+    def _mount_paths(self, root: Path) -> tuple[str, str]:
+        """The `/in` and `/out` bind-mount sources, as the Docker **daemon**
+        must resolve them — which is not always the same string as this
+        process's own path to the same directory.
+
+        Equal to `root`'s own paths unless `daemon_scratch_dir` names a
+        different prefix for the same physical directory: Docker-outside-of-
+        Docker, where this process runs inside a container with the daemon's
+        socket bind-mounted in, so a path it computes locally means nothing
+        to the daemon, which resolves every mount source in *its own*
+        filesystem view (almost always the real host's). `PurePosixPath`,
+        not `Path`: the daemon always runs Linux containers, so the string it
+        needs uses forward slashes regardless of what OS this process itself
+        runs on.
+        """
+        # Bound to locals so the `is None` checks below actually narrow the
+        # type for the `PurePosixPath` call — an extracted boolean reads
+        # tidily and defeats narrowing, which mypy catches and a reader does
+        # not.
+        scratch, daemon = self._scratch, self._daemon_scratch
+        if scratch is None or daemon is None or daemon == scratch:
+            return str(root / "in"), str(root / "out")
+        daemon_root = PurePosixPath(daemon) / root.name
+        return str(daemon_root / "in"), str(daemon_root / "out")
+
+    def _run_container(
+        self,
+        client: Any,
+        output_dir: Path,
+        mount_input: str,
+        mount_output: str,
+    ) -> SandboxReport:
         import time
 
         from docker.errors import APIError, ImageNotFound
@@ -152,8 +209,8 @@ class DockerSandbox:
                 # mean a payload staged there cannot be run from there.
                 tmpfs={"/tmp": f"rw,noexec,nosuid,size={limits.tmpfs_mb}m"},  # noqa: S108
                 volumes={
-                    str(input_dir.resolve()): {"bind": "/in", "mode": "ro"},
-                    str(output_dir.resolve()): {"bind": "/out", "mode": "rw"},
+                    mount_input: {"bind": "/in", "mode": "ro"},
+                    mount_output: {"bind": "/out", "mode": "rw"},
                 },
                 # No environment at all. Not "no secrets" — nothing. An empty
                 # environment cannot leak a variable somebody adds later.
@@ -175,6 +232,8 @@ class DockerSandbox:
                 duration_seconds=round(duration, 3),
                 has_result=result is not None,
             )
+            SANDBOX_RUNS_TOTAL.labels(exit_reason=exit_reason).inc()
+            SANDBOX_RUN_DURATION_SECONDS.observe(duration)
             return SandboxReport(
                 exit_reason=exit_reason,
                 exit_code=exit_code,

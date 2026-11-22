@@ -40,12 +40,20 @@ from app.domain.ids import new_id
 # row, and the worker refuses it rather than guessing.
 JobType = Literal[
     "profile_dataset",
+    "detect_leakage",
     "run_investigation",
     "resume_investigation",
+    "revise_plan",
 ]
 
 JOB_TYPES: frozenset[str] = frozenset(
-    ("profile_dataset", "run_investigation", "resume_investigation")
+    (
+        "profile_dataset",
+        "detect_leakage",
+        "run_investigation",
+        "resume_investigation",
+        "revise_plan",
+    )
 )
 
 # `data-model.md` §3.7 specified five statuses. Two more are added here, and
@@ -347,6 +355,33 @@ def profile_dataset_job(*, dataset_version_id: UUID, now: datetime) -> Job:
     )
 
 
+def detect_leakage_job(*, investigation_id: UUID, now: datetime) -> Job:
+    """Enqueued when an investigation is created, **before** the graph runs.
+
+    Week 12.5. Leakage detection needs a `ProblemSpec`, so it cannot run at
+    upload time alongside profiling — the target does not exist yet. It also
+    must run *before* `investigate_dataset`, which reads the findings it
+    writes rather than computing them. Until this job existed, nothing in
+    `src/` called the detectors at all: they ran from tests and scripts only,
+    so `leakage_summary()` returned empty for every real investigation and
+    the leakage gate in plan validation never fired once in production.
+
+    Keyed on the investigation for the same reason `run_investigation` is:
+    one investigation, one detection pass. A duplicate delivery re-runs
+    detection, which is safe — `LeakageService.detect` replaces the findings
+    for its own detector family rather than appending to them.
+    """
+    return Job(
+        id=new_id(),
+        type="detect_leakage",
+        payload={"investigation_id": str(investigation_id)},
+        status="QUEUED",
+        idempotency_key=f"leakage:{investigation_id}",
+        created_at=now,
+        run_after=now,
+    )
+
+
 def run_investigation_job(*, investigation_id: UUID, now: datetime) -> Job:
     """Enqueued when an investigation is created.
 
@@ -362,6 +397,39 @@ def run_investigation_job(*, investigation_id: UUID, now: datetime) -> Job:
         idempotency_key=f"investigate:{investigation_id}",
         created_at=now,
         run_after=now,
+    )
+
+
+def revise_plan_job(
+    *, plan_version_id: UUID, requested_change: str, reason: str, now: datetime
+) -> Job:
+    """Enqueued by `POST /plans/{id}/revise` — week 13's Engineer Override.
+
+    `requested_change` and `reason` travel in the payload as plain text, not
+    ids: a human's own words, not a reference to something re-loadable from
+    the database. They are treated as untrusted input by the handler exactly
+    as dataset column names are, and they never reach the sandbox or any
+    interpreter.
+
+    Keyed on the **plan version being replaced**, matching
+    `resume_investigation_job`'s reasoning for keying on the plan version
+    rather than the investigation: an investigation can have more than one
+    PROPOSED plan, and a duplicate submit against the same target version
+    must produce one job, not one per plan.
+    """
+    return Job(
+        id=new_id(),
+        type="revise_plan",
+        payload={
+            "plan_version_id": str(plan_version_id),
+            "requested_change": requested_change,
+            "reason": reason,
+        },
+        status="QUEUED",
+        idempotency_key=f"revise:{plan_version_id}",
+        created_at=now,
+        run_after=now,
+        priority=50,
     )
 
 

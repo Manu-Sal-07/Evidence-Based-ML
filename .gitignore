@@ -21,6 +21,7 @@ htmlcov/
 .env
 .env.*
 !.env.example
+!.env.prod.example
 
 # Editors / OS
 .vscode/
@@ -36,3 +37,8 @@ data/generated/
 
 # Docker volumes mounted locally, if any
 .docker-data/
+
+# The prod compose worker's shared scratch dir (docker-compose.prod.yml) —
+# runtime staging for sandbox runs, not source, and never non-empty when
+# nothing is running (each run's subdirectory is removed when it finishes).
+/sandbox-scratch/

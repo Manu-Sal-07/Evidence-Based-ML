@@ -15,15 +15,24 @@ from typing import Any, cast
 from uuid import UUID
 
 from sqlalchemy import case, delete, func, select, text, update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.engine import CursorResult, Result, RowMapping
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.domain.entities import (
+    AgentRun,
+    AuditEntry,
+    Claim,
+    ClaimAuthor,
+    ClaimEvidence,
+    ClaimStatus,
     Dataset,
     DatasetFinding,
     DatasetProfile,
     DatasetVersion,
+    Decision,
+    Evidence,
     Execution,
     ExecutionStatus,
     Experiment,
@@ -41,15 +50,22 @@ from app.domain.entities import (
     RefreshToken,
     Role,
     Severity,
+    SkepticReport,
     User,
 )
 from app.domain.errors import ConflictError
 from app.domain.jobs import Job, JobStatus, LeaseState
 from app.infrastructure.db.models import (
+    AgentRunRow,
+    AuditLogRow,
+    ClaimEvidenceRow,
+    ClaimRow,
     DatasetFindingRow,
     DatasetProfileRow,
     DatasetRow,
     DatasetVersionRow,
+    DecisionRow,
+    EvidenceRow,
     ExecutionRow,
     ExperimentRow,
     ExperimentRunRow,
@@ -60,6 +76,7 @@ from app.infrastructure.db.models import (
     PlanVersionRow,
     ProjectRow,
     RefreshTokenRow,
+    SkepticReportRow,
     UserRow,
 )
 
@@ -229,6 +246,25 @@ class SqlAlchemyProjectRepository:
         ).all()
         return [_to_project(row) for row in rows]
 
+    def update(
+        self, project_id: UUID, *, name: str | None = None, description: str | None = None
+    ) -> None:
+        values: dict[str, Any] = {}
+        if name is not None:
+            values["name"] = name
+        if description is not None:
+            values["description"] = description
+        if not values:
+            return
+        self._session.execute(
+            update(ProjectRow).where(ProjectRow.id == project_id).values(**values)
+        )
+
+    def delete(self, project_id: UUID, *, deleted_at: datetime) -> None:
+        self._session.execute(
+            update(ProjectRow).where(ProjectRow.id == project_id).values(deleted_at=deleted_at)
+        )
+
 
 def _to_dataset(row: DatasetRow) -> Dataset:
     return Dataset(
@@ -294,10 +330,15 @@ class SqlAlchemyDatasetRepository:
         return _to_dataset_version(row) if row else None
 
     def list_versions(self, dataset_id: UUID) -> list[DatasetVersion]:
+        # Oldest first — this method was dead code until week 12 gave it a
+        # route, and `PlanVersionRepository.list_versions` (below) is the
+        # only other version-history read in the codebase; ascending is its
+        # precedent, so this matches rather than introducing a second
+        # convention for the same shape of query.
         rows = self._session.scalars(
             select(DatasetVersionRow)
             .where(DatasetVersionRow.dataset_id == dataset_id)
-            .order_by(DatasetVersionRow.version.desc())
+            .order_by(DatasetVersionRow.version)
         ).all()
         return [_to_dataset_version(row) for row in rows]
 
@@ -455,6 +496,7 @@ def _to_investigation(row: InvestigationRow) -> Investigation:
         created_by=row.created_by,
         created_at=row.created_at,
         revision_count=row.revision_count,
+        human_revision_count=row.human_revision_count,
         thread_id=row.thread_id,
     )
 
@@ -473,6 +515,7 @@ class SqlAlchemyInvestigationRepository:
                 problem_spec=investigation.problem_spec,
                 status=investigation.status,
                 revision_count=investigation.revision_count,
+                human_revision_count=investigation.human_revision_count,
                 thread_id=investigation.thread_id,
                 created_by=investigation.created_by,
                 created_at=investigation.created_at,
@@ -504,6 +547,24 @@ class SqlAlchemyInvestigationRepository:
             .where(InvestigationRow.id == investigation_id)
             .values(status=status)
         )
+
+    def increment_revision_count(self, investigation_id: UUID) -> int:
+        result = self._session.execute(
+            update(InvestigationRow)
+            .where(InvestigationRow.id == investigation_id)
+            .values(revision_count=InvestigationRow.revision_count + 1)
+            .returning(InvestigationRow.revision_count)
+        )
+        return result.scalar_one()
+
+    def increment_human_revision_count(self, investigation_id: UUID) -> int:
+        result = self._session.execute(
+            update(InvestigationRow)
+            .where(InvestigationRow.id == investigation_id)
+            .values(human_revision_count=InvestigationRow.human_revision_count + 1)
+            .returning(InvestigationRow.human_revision_count)
+        )
+        return result.scalar_one()
 
 
 def _to_plan(row: PlanRow) -> Plan:
@@ -608,6 +669,13 @@ class SqlAlchemyPlanRepository:
             .values(status="SUPERSEDED")
         )
 
+    def supersede_version(self, plan_version_id: UUID) -> None:
+        self._session.execute(
+            update(PlanVersionRow)
+            .where(PlanVersionRow.id == plan_version_id, PlanVersionRow.status == "PROPOSED")
+            .values(status="SUPERSEDED")
+        )
+
 
 def _to_execution(row: ExecutionRow) -> Execution:
     return Execution(
@@ -695,6 +763,17 @@ class SqlAlchemyExecutionRepository:
             .order_by(ExecutionRow.created_at)
         ).all()
         return [_to_execution(row) for row in rows]
+
+    def mark_cancel_requested(self, execution_id: UUID) -> bool:
+        result = self._session.execute(
+            update(ExecutionRow)
+            .where(
+                ExecutionRow.id == execution_id,
+                ExecutionRow.status.not_in(("COMPLETED", "FAILED", "CANCELLED")),
+            )
+            .values(status="CANCEL_REQUESTED")
+        )
+        return cast(CursorResult[Any], result).rowcount > 0
 
 
 def _to_job(row: JobRow) -> Job:
@@ -1243,3 +1322,323 @@ class SqlAlchemyExperimentRepository:
             )
             for row in rows
         ]
+
+
+class SqlAlchemyEvidenceRepository:
+    """`evidence`, `claims` and `claim_evidence`.
+
+    No `commit` anywhere in here. The whole collection — evidence, claims and
+    edges — is one transaction owned by the application service, because a
+    partial commit would leave a claim pointing at evidence that was never
+    written, or evidence with no claim attached, and either reads as a
+    different conclusion than the one the derivation reached.
+    """
+
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def add_evidence(self, evidence: list[Evidence]) -> None:
+        self._session.add_all(
+            EvidenceRow(
+                id=item.id,
+                investigation_id=item.investigation_id,
+                project_id=item.project_id,
+                kind=item.kind,
+                payload=item.payload,
+                dataset_version_id=item.dataset_version_id,
+                execution_id=item.execution_id,
+                experiment_id=item.experiment_id,
+                tool=item.tool,
+                tool_version=item.tool_version,
+                parameters=item.parameters,
+                derivation_key=item.derivation_key,
+                created_at=item.created_at,
+            )
+            for item in evidence
+        )
+
+    def add_claims(self, claims: list[Claim]) -> None:
+        self._session.add_all(
+            ClaimRow(
+                id=claim.id,
+                investigation_id=claim.investigation_id,
+                project_id=claim.project_id,
+                text=claim.text,
+                status=claim.status,
+                # `Decimal(str(x))` and not `Decimal(x)`: the binary float
+                # 0.85 is 0.84999999999999997779..., and handing that to
+                # NUMERIC(3,2) quantises a value nobody wrote. Going through
+                # the decimal string keeps the number the caller meant.
+                confidence=None if claim.confidence is None else Decimal(str(claim.confidence)),
+                created_by=claim.created_by,
+                derivation_key=claim.derivation_key,
+                created_at=claim.created_at,
+            )
+            for claim in claims
+        )
+
+    def link(self, links: list[ClaimEvidence]) -> None:
+        """Insert edges, ignoring ones already present.
+
+        `ON CONFLICT DO NOTHING` against the primary key rather than a
+        read-then-write: collection is idempotent, and a redelivered job
+        re-deriving the identical edge must be a no-op, not an
+        `IntegrityError` that aborts a transaction which had nothing wrong
+        with it. The alternative — SELECT first — is the same TOCTOU race the
+        queue avoids, with two round trips instead of one.
+        """
+        if not links:
+            return
+        self._session.execute(
+            pg_insert(ClaimEvidenceRow)
+            .values(
+                [
+                    {
+                        "claim_id": link.claim_id,
+                        "evidence_id": link.evidence_id,
+                        "relation": link.relation,
+                        "weight": None if link.weight is None else Decimal(str(link.weight)),
+                    }
+                    for link in links
+                ]
+            )
+            .on_conflict_do_nothing(constraint="claim_evidence_pk")
+        )
+
+    def list_for_investigation(self, investigation_id: UUID) -> list[Evidence]:
+        rows = self._session.scalars(
+            select(EvidenceRow)
+            .where(EvidenceRow.investigation_id == investigation_id)
+            .order_by(EvidenceRow.created_at, EvidenceRow.derivation_key)
+        ).all()
+        return [_to_evidence(row) for row in rows]
+
+    def list_claims(self, investigation_id: UUID) -> list[Claim]:
+        rows = self._session.scalars(
+            select(ClaimRow)
+            .where(ClaimRow.investigation_id == investigation_id)
+            .order_by(ClaimRow.created_at)
+        ).all()
+        return [_to_claim(row) for row in rows]
+
+    def list_links(self, investigation_id: UUID) -> list[ClaimEvidence]:
+        """Every edge of one investigation's graph.
+
+        Joined against `claims` rather than filtered by a denormalised
+        `investigation_id` on the edge table: an edge has no identity of its
+        own, and giving it a copy of the investigation would be a third place
+        for the same fact to be wrong.
+        """
+        rows = self._session.scalars(
+            select(ClaimEvidenceRow)
+            .join(ClaimRow, ClaimRow.id == ClaimEvidenceRow.claim_id)
+            .where(ClaimRow.investigation_id == investigation_id)
+            .order_by(ClaimEvidenceRow.claim_id, ClaimEvidenceRow.evidence_id)
+        ).all()
+        return [
+            ClaimEvidence(
+                claim_id=row.claim_id,
+                evidence_id=row.evidence_id,
+                relation=cast(Any, row.relation),
+                weight=None if row.weight is None else float(row.weight),
+            )
+            for row in rows
+        ]
+
+
+def _to_evidence(row: EvidenceRow) -> Evidence:
+    return Evidence(
+        id=row.id,
+        investigation_id=row.investigation_id,
+        project_id=row.project_id,
+        kind=row.kind,
+        payload=row.payload,
+        derivation_key=row.derivation_key,
+        tool=row.tool,
+        tool_version=row.tool_version,
+        parameters=row.parameters,
+        created_at=row.created_at,
+        dataset_version_id=row.dataset_version_id,
+        execution_id=row.execution_id,
+        experiment_id=row.experiment_id,
+    )
+
+
+def _to_claim(row: ClaimRow) -> Claim:
+    return Claim(
+        id=row.id,
+        investigation_id=row.investigation_id,
+        project_id=row.project_id,
+        text=row.text,
+        status=cast(ClaimStatus, row.status),
+        created_by=cast(ClaimAuthor, row.created_by),
+        created_at=row.created_at,
+        # NUMERIC arrives as `Decimal`; the domain works in floats. Converting
+        # here rather than in the service keeps `Decimal` from being a type
+        # the application layer has to know about at all.
+        confidence=None if row.confidence is None else float(row.confidence),
+        derivation_key=row.derivation_key,
+    )
+
+
+class SqlAlchemySkepticReportRepository:
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def add(self, report: SkepticReport) -> None:
+        self._session.add(
+            SkepticReportRow(
+                id=report.id,
+                investigation_id=report.investigation_id,
+                execution_id=report.execution_id,
+                verdict=report.verdict,
+                findings=report.findings,
+                narrative=report.narrative,
+                policy_version=report.policy_version,
+                created_at=report.created_at,
+            )
+        )
+
+    def get_for_execution(self, execution_id: UUID) -> SkepticReport | None:
+        row = self._session.scalars(
+            select(SkepticReportRow).where(SkepticReportRow.execution_id == execution_id)
+        ).first()
+        return _to_skeptic_report(row) if row else None
+
+    def list_for_investigation(self, investigation_id: UUID) -> list[SkepticReport]:
+        rows = self._session.scalars(
+            select(SkepticReportRow)
+            .where(SkepticReportRow.investigation_id == investigation_id)
+            .order_by(SkepticReportRow.created_at)
+        ).all()
+        return [_to_skeptic_report(row) for row in rows]
+
+    def set_narrative(self, report_id: UUID, narrative: str) -> None:
+        self._session.execute(
+            update(SkepticReportRow)
+            .where(SkepticReportRow.id == report_id)
+            .values(narrative=narrative)
+        )
+
+
+class SqlAlchemyDecisionRepository:
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def add(self, decision: Decision) -> None:
+        self._session.add(
+            DecisionRow(
+                id=decision.id,
+                investigation_id=decision.investigation_id,
+                recommendation=decision.recommendation,
+                confidence=decision.confidence,
+                reasoning=decision.reasoning,
+                tradeoffs=decision.tradeoffs,
+                limitations=decision.limitations,
+                next_steps=decision.next_steps,
+                cited_evidence=decision.cited_evidence,
+                created_at=decision.created_at,
+            )
+        )
+
+    def get_for_investigation(self, investigation_id: UUID) -> Decision | None:
+        row = self._session.scalars(
+            select(DecisionRow).where(DecisionRow.investigation_id == investigation_id)
+        ).first()
+        if row is None:
+            return None
+        return Decision(
+            id=row.id,
+            investigation_id=row.investigation_id,
+            recommendation=row.recommendation,
+            confidence=cast(Any, row.confidence),
+            reasoning=row.reasoning,
+            tradeoffs=list(row.tradeoffs),
+            limitations=list(row.limitations),
+            next_steps=list(row.next_steps),
+            cited_evidence=list(row.cited_evidence),
+            created_at=row.created_at,
+        )
+
+
+def _to_skeptic_report(row: SkepticReportRow) -> SkepticReport:
+    return SkepticReport(
+        id=row.id,
+        investigation_id=row.investigation_id,
+        execution_id=row.execution_id,
+        verdict=cast(Any, row.verdict),
+        findings=list(row.findings),
+        policy_version=row.policy_version,
+        created_at=row.created_at,
+        narrative=row.narrative,
+    )
+
+
+class SqlAlchemyAgentRunRepository:
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def add(self, run: AgentRun) -> None:
+        self._session.add(
+            AgentRunRow(
+                id=run.id,
+                investigation_id=run.investigation_id,
+                node=run.node,
+                kind=run.kind,
+                model=run.model,
+                llm_calls=run.llm_calls,
+                prompt_tokens=run.prompt_tokens,
+                completion_tokens=run.completion_tokens,
+                duration_ms=run.duration_ms,
+                status=run.status,
+                error=run.error,
+                correlation_id=run.correlation_id,
+                started_at=run.started_at,
+            )
+        )
+
+    def list_for_investigation(self, investigation_id: UUID) -> list[AgentRun]:
+        rows = self._session.scalars(
+            select(AgentRunRow)
+            .where(AgentRunRow.investigation_id == investigation_id)
+            # `id` breaks ties so two rows with one timestamp still come back
+            # in a stable order, which a UI diffing successive polls relies on.
+            .order_by(AgentRunRow.started_at, AgentRunRow.id)
+        )
+        return [
+            AgentRun(
+                id=row.id,
+                investigation_id=row.investigation_id,
+                node=row.node,
+                kind=cast(Any, row.kind),
+                status=cast(Any, row.status),
+                duration_ms=row.duration_ms,
+                started_at=row.started_at,
+                llm_calls=row.llm_calls,
+                prompt_tokens=row.prompt_tokens,
+                completion_tokens=row.completion_tokens,
+                model=row.model,
+                error=row.error,
+                correlation_id=row.correlation_id,
+            )
+            for row in rows
+        ]
+
+
+class SqlAlchemyAuditLogRepository:
+    def __init__(self, session: Session) -> None:
+        self._session = session
+
+    def add(self, entry: AuditEntry) -> None:
+        self._session.add(
+            AuditLogRow(
+                id=entry.id,
+                actor_user_id=entry.actor_user_id,
+                action=entry.action,
+                resource_type=entry.resource_type,
+                resource_id=entry.resource_id,
+                result=entry.result,
+                correlation_id=entry.correlation_id,
+                details=entry.details or {},
+            )
+        )

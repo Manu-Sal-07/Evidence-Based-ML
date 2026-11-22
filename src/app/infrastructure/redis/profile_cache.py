@@ -39,6 +39,7 @@ import redis
 from redis.exceptions import RedisError
 
 from app.infrastructure.logging import get_logger
+from app.infrastructure.metrics import PROFILE_CACHE_REQUESTS_TOTAL
 
 _log = get_logger("app.infrastructure.profile_cache")
 
@@ -64,9 +65,11 @@ class ProfileCache:
         except RedisError as exc:
             # Degrade, never fail. The caller falls through to Postgres.
             _log.warning("profile_cache_unavailable", operation="get", error=str(exc))
+            PROFILE_CACHE_REQUESTS_TOTAL.labels(result="unavailable").inc()
             return None
 
         if raw is None:
+            PROFILE_CACHE_REQUESTS_TOTAL.labels(result="miss").inc()
             return None
 
         try:
@@ -76,8 +79,12 @@ class ProfileCache:
             # than an error. Redis holds no system of record, so the worst
             # case of throwing an entry away is one extra database read.
             _log.warning("profile_cache_corrupt_entry", error=str(exc))
+            PROFILE_CACHE_REQUESTS_TOTAL.labels(result="corrupt").inc()
             return None
 
+        PROFILE_CACHE_REQUESTS_TOTAL.labels(
+            result="hit" if isinstance(value, dict) else "corrupt"
+        ).inc()
         return value if isinstance(value, dict) else None
 
     def set(self, dataset_version_id: UUID, payload: dict[str, Any]) -> None:

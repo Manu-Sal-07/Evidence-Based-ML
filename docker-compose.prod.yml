@@ -1,0 +1,226 @@
+# The deployment artifact (week 12). Containerizes both of ADR-001's
+# processes — `docker-compose.yml` (dev) deliberately does not, for iteration
+# speed — plus the reverse proxy, and points Prometheus at service names
+# instead of `host.docker.internal` since everything here shares one network.
+#
+# Verified by actually booting it:
+#
+#   cp .env.prod.example .env.prod   # fill in real secrets — see the runbook
+#   docker build -f deploy/sandbox.Dockerfile -t evidence-driven-ml-sandbox:dev .
+#   docker compose -f docker-compose.prod.yml --env-file .env.prod up --build
+#
+# `docs/deploy/runbook.md` is the full first-run checklist, including the
+# sandbox image step above — nothing here builds it automatically, because
+# the worker only ever refers to it by tag (`SANDBOX_IMAGE`), the same way it
+# does in dev.
+
+name: evidence-driven-ml-prod
+
+services:
+  postgres:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?set a real value in .env.prod}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set a real value in .env.prod}
+      POSTGRES_DB: ${POSTGRES_DB:-evidence_driven_ml}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB:-evidence_driven_ml}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    # No published port. Nothing outside this compose network ever needs to
+    # reach Postgres directly — `api` and `worker` are the only clients, and
+    # they reach it by service name.
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  minio:
+    image: minio/minio:latest
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?set a real value in .env.prod}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?set a real value in .env.prod}
+    volumes:
+      - minio-data:/data
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # One-shot: applies migrations, then exits. `api` and `worker` both wait on
+  # it via `service_completed_successfully` — the same "migrate before you
+  # serve" ordering a rolling deploy needs, expressed as a dependency instead
+  # of a script both entrypoints would otherwise have to remember to run.
+  migrate:
+    build:
+      context: .
+      dockerfile: deploy/app.Dockerfile
+    command: ["alembic", "upgrade", "head"]
+    environment: &app_env
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-evidence_driven_ml}
+      ENVIRONMENT: production
+      LOG_FORMAT: json
+      JWT_SECRET: ${JWT_SECRET:?set a real value in .env.prod}
+      REDIS_URL: redis://redis:6379/0
+      S3_ENDPOINT_URL: http://minio:9000
+      S3_ACCESS_KEY: ${MINIO_ROOT_USER}
+      S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD}
+      S3_BUCKET: ${S3_BUCKET:-datasets}
+      # Pinned by digest in a real deploy (`config.py`'s own comment says so)
+      # — a floating tag is exactly the "same repo, different numbers" defect
+      # the sandbox image's reproducibility claim exists to prevent.
+      SANDBOX_IMAGE: ${SANDBOX_IMAGE:-evidence-driven-ml-sandbox:dev}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # One-shot, same shape as `migrate`: `S3ObjectStore.ensure_bucket()` is
+  # idempotent (`infrastructure/storage/object_store.py`) but `api/main.py`
+  # only ever calls it when `ENVIRONMENT=local` — production is assumed to
+  # have its bucket provisioned by IaC, with credentials that may legitimately
+  # lack `s3:CreateBucket`. That assumption doesn't hold here: this compose
+  # file's own `minio` service *is* the infrastructure for a single-VM
+  # deploy, so nothing else ever plays the "IaC" role that provisions its
+  # bucket. Discovered by running this stack against a fresh volume — uploads
+  # 503'd with `NoSuchBucket` until this existed. Deliberately its own image
+  # command rather than a change to `object_store.py` or its env gate: the
+  # gate's reasoning is still correct for a real external S3, and this is the
+  # deploy artifact's job, exactly like `migrate` already is for schema.
+  bucket-init:
+    build:
+      context: .
+      dockerfile: deploy/app.Dockerfile
+    command:
+      [
+        "python",
+        "-c",
+        "from app.config import get_settings; from app.infrastructure.storage.object_store import S3ObjectStore; S3ObjectStore(get_settings()).ensure_bucket()",
+      ]
+    environment: *app_env
+    depends_on:
+      minio:
+        condition: service_healthy
+
+  api:
+    build:
+      context: .
+      dockerfile: deploy/app.Dockerfile
+    restart: unless-stopped
+    command:
+      [
+        "uvicorn",
+        "app.api.main:create_app",
+        "--factory",
+        "--host",
+        "0.0.0.0",
+        "--port",
+        "8000",
+      ]
+    environment: *app_env
+    # Never root. `api` is the one process here that never touches the
+    # Docker socket — see `deploy/app.Dockerfile`'s own docstring for why
+    # `worker` is the exception, not this one.
+    user: "10001:10001"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      bucket-init:
+        condition: service_completed_successfully
+      redis:
+        condition: service_started
+      minio:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  worker:
+    build:
+      context: .
+      dockerfile: deploy/app.Dockerfile
+    restart: unless-stopped
+    command: ["python", "-m", "app.worker"]
+    environment:
+      <<: *app_env
+      WORKER_METRICS_PORT: "9101"
+      # Docker-outside-of-Docker: this container launches sandbox containers
+      # as siblings via the mounted socket below, and a bind-mount source is
+      # always resolved by the *daemon*, in the daemon's (the host's) own
+      # filesystem view — never this container's. `SANDBOX_SCRATCH_DIR` is
+      # where this container writes staging files (the mount target below);
+      # `SANDBOX_HOST_SCRATCH_DIR` is the same physical directory's path on
+      # the host, which only the operator can supply — a container has no
+      # way to introspect the host-side path of its own bind mount. Set the
+      # latter to `${PWD}/sandbox-scratch` (an absolute path) in `.env.prod`
+      # on a real Linux deploy host; on Docker Desktop it needs that
+      # platform's host-mount prefix instead (see the runbook).
+      SANDBOX_SCRATCH_DIR: /scratch
+      SANDBOX_HOST_SCRATCH_DIR: ${SANDBOX_HOST_SCRATCH_DIR:?set the absolute host path to ./sandbox-scratch in .env.prod}
+    # Root, deliberately — `deploy/app.Dockerfile`'s docstring explains why a
+    # non-root user here would not meaningfully contain anything: reaching
+    # the mounted socket below is the actual privilege boundary.
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      # Shared with the sandbox containers this launches — see
+      # `SANDBOX_SCRATCH_DIR`/`SANDBOX_HOST_SCRATCH_DIR` above.
+      - ./sandbox-scratch:/scratch
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      bucket-init:
+        condition: service_completed_successfully
+
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    restart: unless-stopped
+    volumes:
+      - ./deploy/prometheus/prometheus.prod.yml:/etc/prometheus/prometheus.yml:ro
+
+  grafana:
+    image: grafana/grafana:11.3.1
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?set a real value in .env.prod}
+    volumes:
+      - ./deploy/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./deploy/grafana/dashboards:/etc/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    depends_on:
+      - prometheus
+
+  caddy:
+    image: caddy:2.9-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./frontend/dist:/srv/spa:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - api
+
+volumes:
+  postgres-data:
+  minio-data:
+  grafana-data:
+  caddy-data:
+  caddy-config:

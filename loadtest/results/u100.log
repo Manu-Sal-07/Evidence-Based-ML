@@ -1,0 +1,33 @@
+[2026-09-22 00:15:50,866] MANU/INFO/locust.main: Starting Locust 2.46.6
+[2026-09-22 00:15:50,867] MANU/INFO/locust.main: Run time limit set to 120 seconds
+[2026-09-22 00:15:53,361] MANU/INFO/httpx: HTTP Request: POST http://localhost:8000/api/v1/auth/register "HTTP/1.1 201 Created"
+[2026-09-22 00:15:53,440] MANU/INFO/httpx: HTTP Request: POST http://localhost:8000/api/v1/auth/login "HTTP/1.1 200 OK"
+[2026-09-22 00:15:53,453] MANU/INFO/httpx: HTTP Request: POST http://localhost:8000/api/v1/projects "HTTP/1.1 201 Created"
+[2026-09-22 00:15:53,532] MANU/INFO/httpx: HTTP Request: POST http://localhost:8000/api/v1/auth/register "HTTP/1.1 201 Created"
+[2026-09-22 00:15:53,613] MANU/INFO/httpx: HTTP Request: POST http://localhost:8000/api/v1/auth/login "HTTP/1.1 200 OK"
+[2026-09-22 00:15:53,625] MANU/INFO/httpx: HTTP Request: POST http://localhost:8000/api/v1/projects "HTTP/1.1 201 Created"
+[2026-09-22 00:15:53,712] MANU/INFO/httpx: HTTP Request: POST http://localhost:8000/api/v1/auth/register "HTTP/1.1 201 Created"
+[2026-09-22 00:15:53,794] MANU/INFO/httpx: HTTP Request: POST http://localhost:8000/api/v1/auth/login "HTTP/1.1 200 OK"
+[2026-09-22 00:15:53,806] MANU/INFO/httpx: HTTP Request: POST http://localhost:8000/api/v1/projects "HTTP/1.1 201 Created"
+[2026-09-22 00:15:53,885] MANU/INFO/httpx: HTTP Request: POST http://localhost:8000/api/v1/auth/register "HTTP/1.1 201 Created"
+[2026-09-22 00:15:53,966] MANU/INFO/httpx: HTTP Request: POST http://localhost:8000/api/v1/auth/login "HTTP/1.1 200 OK"
+[2026-09-22 00:15:53,979] MANU/INFO/httpx: HTTP Request: POST http://localhost:8000/api/v1/projects "HTTP/1.1 201 Created"
+[2026-09-22 00:15:53,980] MANU/INFO/locust.runners: Ramping to 100 users at a rate of 10.00 per second
+[2026-09-22 00:16:03,006] MANU/INFO/locust.runners: All users spawned: {"ReadApiUser": 100} (100 total users)
+[2026-09-22 00:17:49,903] MANU/INFO/locust.main: --run-time limit reached, shutting down
+[2026-09-22 00:17:50,060] MANU/INFO/locust.main: Shutting down (exit code 0)
+Type     Name                                                                          # reqs      # fails |    Avg     Min     Max    Med |   req/s  failures/s
+--------|----------------------------------------------------------------------------|-------|-------------|-------|-------|-------|-------|--------|-----------
+GET      /api/v1/auth/me                                                                 2157     0(0.00%) |     36       6    2136     10 |   18.12        0.00
+GET      /api/v1/projects                                                                6515     0(0.00%) |     39       8    2134     13 |   54.74        0.00
+--------|----------------------------------------------------------------------------|-------|-------------|-------|-------|-------|-------|--------|-----------
+         Aggregated                                                                      8672     0(0.00%) |     38       6    2136     12 |   72.86        0.00
+
+Response time percentiles (approximated)
+Type     Name                                                                                  50%    66%    75%    80%    90%    95%    98%    99%  99.9% 99.99%   100% # reqs
+--------|--------------------------------------------------------------------------------|--------|------|------|------|------|------|------|------|------|------|------|------
+GET      /api/v1/auth/me                                                                        10     12     13     14     18     23     36   2100   2100   2100   2100   2157
+GET      /api/v1/projects                                                                       13     15     17     18     22     28     52   2100   2100   2100   2100   6515
+--------|--------------------------------------------------------------------------------|--------|------|------|------|------|------|------|------|------|------|------|------
+         Aggregated                                                                             12     14     16     17     22     27     49   2100   2100   2100   2100   8672
+

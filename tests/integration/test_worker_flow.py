@@ -278,7 +278,8 @@ def test_upload_investigate_approve_and_resume_are_all_driven_by_the_queue(
     assert upload.status_code == 202
     assert worker.run_once() is not None
 
-    # 2. Create an investigation -> 202, run_investigation enqueued.
+    # 2. Create an investigation -> 202, detect_leakage enqueued (week 12.5;
+    #    the detectors run first and chain the graph job themselves).
     created = api.post(
         "/api/v1/investigations",
         json={
@@ -293,8 +294,10 @@ def test_upload_investigate_approve_and_resume_are_all_driven_by_the_queue(
     investigation_id = created.json()["id"]
     assert created.json()["job_id"] is not None
 
-    # 3. The worker runs the graph to the approval interrupt and exits.
-    assert worker.run_once() is not None
+    # 3. The worker detects leakage, which chains the graph job, then runs the
+    #    graph to the approval interrupt and exits.
+    assert worker.run_once() is not None  # detect_leakage
+    assert worker.run_once() is not None  # run_investigation
     investigation = api.get(f"/api/v1/investigations/{investigation_id}", headers=headers).json()
     assert investigation["status"] == "AWAITING_APPROVAL"
 
@@ -400,7 +403,8 @@ def test_approving_the_same_version_twice_cannot_enqueue_a_second_resume(
         },
         headers=headers,
     )
-    worker.run_once()
+    worker.run_once()  # detect_leakage, which chains the graph job (week 12.5)
+    worker.run_once()  # run_investigation
     plans = api.get(f"/api/v1/investigations/{created.json()['id']}/plans", headers=headers).json()
 
     assert api.post(f"/api/v1/plans/{plans[0]['id']}/approve", headers=headers).status_code == 202

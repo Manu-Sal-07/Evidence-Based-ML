@@ -1,0 +1,12 @@
+# Points Grafana at the dashboard JSON checked into the repo, so the starter
+# dashboard is version-controlled rather than living only in one person's
+# browser's local storage.
+apiVersion: 1
+
+providers:
+  - name: evidence-driven-ml
+    folder: ""
+    type: file
+    updateIntervalSeconds: 30
+    options:
+      path: /etc/grafana/dashboards

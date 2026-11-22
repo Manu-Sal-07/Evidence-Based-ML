@@ -1,8 +1,12 @@
 name: evidence-driven-ml
 
-# Local dev infra only (ADR-002, ADR-004, ADR-007). `api`/`worker` are not
-# containerized here yet — Phase 1 runs them on the host against these
-# services; a Dockerfile for them lands when the sandbox (ADR-005) does.
+# Local dev infra (ADR-002, ADR-004, ADR-007) plus observability (week 12,
+# CONTEXT.md §69). `api` and `worker` still run on the **host** here, on
+# purpose — `deploy/app.Dockerfile` exists now (week 12), but rebuilding an
+# image on every code change is a worse dev loop than `uv run uvicorn ...`
+# against these same containers, and nothing about local iteration speed
+# needs them containerized. `docker-compose.prod.yml` is the artifact that
+# containerizes everything, `api` and `worker` included.
 
 services:
   postgres:
@@ -55,6 +59,45 @@ services:
       timeout: 5s
       retries: 10
 
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    restart: unless-stopped
+    volumes:
+      - ./deploy/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "${PROMETHEUS_PORT:-9090}:9090"
+    # `host.docker.internal` resolves natively on Docker Desktop (Mac/Windows).
+    # This entry is what makes the *same* compose file also work on native
+    # Linux Docker, where that name otherwise resolves to nothing.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  grafana:
+    image: grafana/grafana:11.3.1
+    restart: unless-stopped
+    environment:
+      # A fixed local dev password rather than Grafana's random-on-first-run
+      # default — this is `${GRAFANA_ADMIN_PASSWORD:-admin}` explicitly so it
+      # can be overridden, never left as a truly unknown generated value that
+      # only lives in a container's stdout on first boot.
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      # Anonymous viewer access for local dev only: this is `docker-compose.yml`,
+      # not `docker-compose.prod.yml`, and the trade-off is "one less password
+      # to remember while looking at a graph on localhost" against "nothing
+      # here is a secret or another user's data anyway" (`api/routes/metrics.py`
+      # says the same about `/metrics` itself).
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+    volumes:
+      - ./deploy/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./deploy/grafana/dashboards:/etc/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    ports:
+      - "${GRAFANA_PORT:-3000}:3000"
+    depends_on:
+      - prometheus
+
 volumes:
   postgres-data:
   minio-data:
+  grafana-data:

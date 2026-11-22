@@ -83,9 +83,10 @@ class S3ObjectStore:
             self._client.upload_fileobj(buffered, self._bucket, key)
         except (BotoCoreError, ClientError) as exc:
             # An upload that failed partway can leave a partial object; the
-            # database row is never written, so the orphan is swept by the
-            # reconciliation job ADR-007 describes. Deleting the row is the
-            # source of truth, not the object.
+            # database row is never written, so the orphan is unreachable.
+            # ADR-007's reconciliation job would sweep it; that job is not
+            # built yet (`01 roadmap.md` §1). The row is the source of truth,
+            # not the object.
             raise ServiceUnavailableError("object storage is not reachable") from exc
 
         size = buffered.bytes_read

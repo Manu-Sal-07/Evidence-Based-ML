@@ -29,8 +29,9 @@ from sqlalchemy import (
     Text,
     func,
 )
-from sqlalchemy.dialects.postgresql import INET, JSONB
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from sqlalchemy.dialects.postgresql import ARRAY, INET, JSONB
+from sqlalchemy.dialects.postgresql import UUID as PG_UUID
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 
 class Base(DeclarativeBase):
@@ -147,6 +148,7 @@ class InvestigationRow(Base):
     status: Mapped[str] = mapped_column(Text, server_default="CREATED")
     thread_id: Mapped[str | None] = mapped_column(Text)
     revision_count: Mapped[int] = mapped_column(Integer, server_default="0")
+    human_revision_count: Mapped[int] = mapped_column(Integer, server_default="0")
     created_by: Mapped[UUID] = mapped_column(ForeignKey("users.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
@@ -282,3 +284,164 @@ class MetricRow(Base):
     # by floating-point arithmetic, not money — NUMERIC would imply a
     # precision the computation never had.
     value: Mapped[float] = mapped_column(Float(53))
+
+
+class EvidenceRow(Base):
+    """`evidence` (migration `c1e7a90b3d64`).
+
+    `investigation_id` and `project_id` carry no per-column `ForeignKey`: the
+    constraint is the composite one declared below, pointing at
+    `investigations (id, project_id)` so the denormalised project cannot
+    disagree with the investigation's own.
+    """
+
+    __tablename__ = "evidence"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["investigation_id", "project_id"],
+            ["investigations.id", "investigations.project_id"],
+            ondelete="CASCADE",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    investigation_id: Mapped[UUID] = mapped_column()
+    project_id: Mapped[UUID] = mapped_column()
+    kind: Mapped[str] = mapped_column(Text)
+    payload: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    dataset_version_id: Mapped[UUID | None] = mapped_column(ForeignKey("dataset_versions.id"))
+    execution_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("executions.id", ondelete="CASCADE")
+    )
+    experiment_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("experiments.id", ondelete="CASCADE")
+    )
+    tool: Mapped[str] = mapped_column(Text)
+    tool_version: Mapped[str] = mapped_column(Text)
+    parameters: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    derivation_key: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class ClaimRow(Base):
+    __tablename__ = "claims"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["investigation_id", "project_id"],
+            ["investigations.id", "investigations.project_id"],
+            ondelete="CASCADE",
+        ),
+    )
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    investigation_id: Mapped[UUID] = mapped_column()
+    project_id: Mapped[UUID] = mapped_column()
+    text: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(Text, server_default="PROPOSED")
+    # NUMERIC(3,2) round-trips as `Decimal`, not `float` — the repository
+    # converts at the boundary so the domain never handles one.
+    confidence: Mapped[Decimal | None] = mapped_column(Numeric(3, 2))
+    created_by: Mapped[str] = mapped_column(Text)
+    derivation_key: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class ClaimEvidenceRow(Base):
+    """`claim_evidence` — the graph's edges.
+
+    The relation is part of the primary key, so re-recording the same edge is
+    a conflict on a key rather than an UPDATE that would silently replace a
+    different relation between the same two rows.
+    """
+
+    __tablename__ = "claim_evidence"
+
+    claim_id: Mapped[UUID] = mapped_column(
+        ForeignKey("claims.id", ondelete="CASCADE"), primary_key=True
+    )
+    evidence_id: Mapped[UUID] = mapped_column(
+        ForeignKey("evidence.id", ondelete="CASCADE"), primary_key=True
+    )
+    relation: Mapped[str] = mapped_column(Text, primary_key=True)
+    weight: Mapped[Decimal | None] = mapped_column(Numeric(3, 2))
+
+
+class SkepticReportRow(Base):
+    __tablename__ = "skeptic_reports"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    investigation_id: Mapped[UUID] = mapped_column(
+        ForeignKey("investigations.id", ondelete="CASCADE")
+    )
+    execution_id: Mapped[UUID] = mapped_column(ForeignKey("executions.id", ondelete="CASCADE"))
+    verdict: Mapped[str] = mapped_column(Text)
+    findings: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
+    narrative: Mapped[str | None] = mapped_column(Text)
+    policy_version: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class DecisionRow(Base):
+    __tablename__ = "decisions"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    investigation_id: Mapped[UUID] = mapped_column(
+        ForeignKey("investigations.id", ondelete="CASCADE"), unique=True
+    )
+    recommendation: Mapped[str] = mapped_column(Text)
+    confidence: Mapped[str] = mapped_column(Text)
+    reasoning: Mapped[str] = mapped_column(Text)
+    tradeoffs: Mapped[list[str]] = mapped_column(JSONB)
+    limitations: Mapped[list[str]] = mapped_column(JSONB)
+    next_steps: Mapped[list[str]] = mapped_column(JSONB)
+    cited_evidence: Mapped[list[UUID]] = mapped_column(ARRAY(PG_UUID(as_uuid=True)))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class AgentRunRow(Base):
+    __tablename__ = "agent_runs"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    investigation_id: Mapped[UUID] = mapped_column(
+        ForeignKey("investigations.id", ondelete="CASCADE")
+    )
+    node: Mapped[str] = mapped_column(Text)
+    kind: Mapped[str] = mapped_column(Text)
+    model: Mapped[str | None] = mapped_column(Text)
+    llm_calls: Mapped[int] = mapped_column(Integer)
+    prompt_tokens: Mapped[int] = mapped_column(Integer)
+    completion_tokens: Mapped[int] = mapped_column(Integer)
+    duration_ms: Mapped[int] = mapped_column(Integer)
+    status: Mapped[str] = mapped_column(Text)
+    error: Mapped[str | None] = mapped_column(Text)
+    correlation_id: Mapped[str | None] = mapped_column(Text)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class AuditLogRow(Base):
+    __tablename__ = "audit_logs"
+
+    id: Mapped[UUID] = mapped_column(primary_key=True)
+    actor_user_id: Mapped[UUID | None] = mapped_column(ForeignKey("users.id"))
+    # Never read — it exists for its side effect on flush order, and that is
+    # load-bearing. Without a `relationship()`, SQLAlchemy's unit of work does
+    # not order INSERTs across mappers by foreign key; it falls back to an
+    # internal mapper sort, which put `audit_logs` before `users`, so
+    # `register` staged the user and its audit row in one transaction and
+    # failed the FK at commit. (`DatasetRow` -> `DatasetVersionRow` only works
+    # without one because that fallback happens to sort them the right way.)
+    # Declaring the dependency makes the order a fact the ORM knows rather
+    # than an accident of naming. Flushing inside `add()` would also fix the
+    # order, but would raise a duplicate-email violation there as a raw
+    # `IntegrityError`, outside `UnitOfWork.commit`'s translation to a 409.
+    actor: Mapped[UserRow | None] = relationship(UserRow, lazy="raise", viewonly=False)
+    action: Mapped[str] = mapped_column(Text)
+    resource_type: Mapped[str] = mapped_column(Text)
+    resource_id: Mapped[UUID | None] = mapped_column()
+    result: Mapped[str] = mapped_column(Text)
+    correlation_id: Mapped[str | None] = mapped_column(Text)
+    # `metadata` is reserved on a declarative class (it is the table
+    # registry), so the attribute is renamed and the column keeps its name.
+    details: Mapped[dict[str, Any]] = mapped_column("metadata", JSONB)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

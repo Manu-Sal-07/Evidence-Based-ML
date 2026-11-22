@@ -42,6 +42,10 @@ NodeName = Literal[
     "generate_plans",
     "await_approval",
     "execute_plan",
+    "collect_evidence",
+    "skeptic",
+    "revise_plan",
+    "decide",
 ]
 
 
@@ -111,6 +115,24 @@ class InvestigationState(BaseModel):
     # --- filled by approval, before resume -----------------------------------
     approved_plan_version_id: UUID | None = None
     execution_id: UUID | None = None
+
+    # --- filled by collect_evidence (deterministic) --------------------------
+    # A count, not the ids. The evidence rows are durable, queryable and
+    # already scoped to this investigation, so carrying their ids would put a
+    # growing list into every checkpoint row for data one indexed lookup away
+    # — the same reasoning that keeps the profile out of state. The count is
+    # here because "the node ran and derived nothing" and "the node never ran"
+    # are different states, and a resumed graph must be able to tell them
+    # apart without a query.
+    evidence_count: int = 0
+
+    # --- filled by skeptic (deterministic checks, LLM narration) --------------
+    # The one field the routing after `skeptic` reads. LangGraph's conditional
+    # edges take only `state` — no context, no database — so the verdict has
+    # to be here for the graph to route on it without a query. Everything
+    # else about the report (the findings, the narrative) stays in
+    # `skeptic_reports`, which is durable and already keyed by execution.
+    skeptic_verdict: str | None = None
 
     # --- bookkeeping ----------------------------------------------------------
     current_node: NodeName = "understand_problem"

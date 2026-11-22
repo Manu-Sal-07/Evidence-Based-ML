@@ -1,0 +1,28 @@
+# Prometheus scrape config for local dev.
+#
+# `api` and `worker` run on the **host** in dev (docker-compose.yml's own
+# comment says so — Phase 1 chose that for fast iteration: no image rebuild
+# between code changes), while Prometheus runs *inside* this compose network.
+# `host.docker.internal` is what lets a container reach back out to the host
+# — Docker Desktop resolves it natively; `docker-compose.yml`'s `extra_hosts`
+# entry on the `prometheus` service is what makes the same name resolve on
+# native Linux Docker too.
+#
+# `docker-compose.prod.yml` uses a *different* file
+# (`deploy/prometheus/prometheus.prod.yml`) that scrapes `api:8000` and
+# `worker:9101` by service name instead — there, everything is in the same
+# compose network and `host.docker.internal` is not needed at all. Two static
+# files rather than one templated one: Prometheus has no built-in env-var
+# substitution, and a templating step for two lines of config is not a trade
+# worth making.
+
+global:
+  scrape_interval: 5s
+
+scrape_configs:
+  - job_name: api
+    static_configs:
+      - targets: ["host.docker.internal:8000"]
+  - job_name: worker
+    static_configs:
+      - targets: ["host.docker.internal:9101"]

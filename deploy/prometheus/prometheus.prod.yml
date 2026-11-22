@@ -1,0 +1,16 @@
+# Prometheus scrape config for `docker-compose.prod.yml`.
+#
+# Here `api` and `worker` are containers on the same compose network as
+# Prometheus itself, so they are reached by service name — no
+# `host.docker.internal`, and no `extra_hosts` needed on this side either.
+
+global:
+  scrape_interval: 15s
+
+scrape_configs:
+  - job_name: api
+    static_configs:
+      - targets: ["api:8000"]
+  - job_name: worker
+    static_configs:
+      - targets: ["worker:9101"]

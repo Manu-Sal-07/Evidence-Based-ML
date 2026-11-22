@@ -3,7 +3,12 @@
 `hld.md` §4.3's node table, implemented. Every node is labelled **LLM** or
 **DETERMINISTIC** in its docstring, because that table is the fix for the "six
 agents" problem: be explicit about where a model is actually in the loop.
-Of the nodes here, two call a model and two do not.
+Of the nine nodes here, `generate_plans` and `revise_plan` call a model to
+propose something nothing else in the system will invent; `skeptic` and
+`decide` make a narrow, best-effort model call for prose *after* their real
+output — a verdict, a recommendation — is already final; the other five never
+touch a model at all. That breakdown is the honest answer to "how many of
+your agents are really agents?"
 
 Three rules hold for every node in this module, and they come from ADR-006:
 
@@ -24,6 +29,7 @@ has the ids and nothing else, and that is enough.
 
 from __future__ import annotations
 
+import json
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
@@ -31,10 +37,14 @@ from typing import Any
 from sqlalchemy.orm import Session
 
 from app.agents.state import InvestigationState, NodeError
+from app.application.decision import DecisionService
+from app.application.evidence import EvidenceService
 from app.application.execution import ExecutionService
 from app.application.plans import PlanService, leakage_summary
+from app.application.skeptic import SkepticService
+from app.domain.entities import AgentRun, SkepticReport
 from app.domain.errors import AppError, InvalidInputError, ServiceUnavailableError
-from app.domain.llm import LLMError, LLMUnavailableError
+from app.domain.llm import LLMError, LLMPort, LLMRequest, LLMUnavailableError
 from app.domain.plan_validation import LeakageSummary
 from app.domain.planning import PlannerPort, PlannerRejectedError
 from app.domain.problem_spec import validate_against_profile
@@ -62,6 +72,23 @@ class NodeContext:
     # result which of the two happened rather than leaving a caller to guess
     # from an empty `experiments` table.
     execution_service_factory: Callable[[Session], ExecutionService] | None = None
+    # Week 10. Optional for the same reason as the executor above: a graph
+    # driven in a test with no experiments has nothing to derive evidence
+    # from, and the node says so in its log rather than failing.
+    evidence_service_factory: Callable[[Session], EvidenceService] | None = None
+    # Week 11. `SkepticService` and `DecisionService` are deterministic-core
+    # services the same way `EvidenceService` is — neither constructor takes
+    # an LLM. `llm` is separate and raw: `skeptic`'s narration is a single
+    # best-effort completion with no retry and no schema, so it is called
+    # directly rather than through a dedicated wrapper class that would exist
+    # to make one call.
+    skeptic_service_factory: Callable[[Session], SkepticService] | None = None
+    decision_service_factory: Callable[[Session], DecisionService] | None = None
+    llm: LLMPort | None = None
+    # Week 14. Writes one `agent_runs` row per node execution, in its own
+    # transaction (`agents/metering.py`). Optional like the factories above:
+    # a graph driven without it is metered identically and simply not stored.
+    record_agent_run: Callable[[AgentRun], None] | None = None
 
 
 def understand_problem(state: InvestigationState, context: NodeContext) -> dict[str, Any]:
@@ -285,6 +312,238 @@ def execute_plan(state: InvestigationState, context: NodeContext) -> dict[str, A
         exit_reasons=[e.exit_reason for e in result.experiments],
     )
     return {"current_node": "execute_plan"}
+
+
+def collect_evidence(state: InvestigationState, context: NodeContext) -> dict[str, Any]:
+    """**DETERMINISTIC.** Measurements become citable evidence.
+
+    `hld.md` §4.3: "metrics → evidence rows + provenance". The node is thin
+    on purpose — every decision it could get wrong lives in
+    `domain/evidence.py`, where it is a pure function over literals and is
+    tested as one.
+
+    **It runs after a failed experiment too, and that is deliberate.** Week 9
+    records an OOM kill as an experiment with an `exit_reason` rather than as
+    a node error, so the graph still arrives here. There are no metrics to
+    summarise, so no MODEL_PERFORMANCE row is written — but the leakage
+    signals and the profile summary still are, because they were true before
+    the container died and are the evidence a user needs in order to decide
+    what to change. An investigation that failed to train and therefore
+    recorded nothing at all would be the unhelpful version of this.
+
+    Nothing here can call a model. `EvidenceService` takes no `LLMPort`, so
+    the prime directive's "deterministic code calculates" is a property of
+    the constructor rather than a promise in a docstring.
+    """
+    if context.evidence_service_factory is None or state.execution_id is None:
+        _log.info(
+            "graph.collect_evidence.skipped",
+            investigation_id=str(state.investigation_id),
+            reason="no evidence service in this context",
+        )
+        return {"current_node": "collect_evidence"}
+
+    with context.session_factory() as session:
+        collected = context.evidence_service_factory(session).collect(state.execution_id)
+
+    _log.info(
+        "graph.collect_evidence",
+        investigation_id=str(state.investigation_id),
+        execution_id=str(state.execution_id),
+        evidence=len(collected.evidence),
+        claims=len(collected.claims),
+        links=len(collected.links),
+        was_replayed=collected.was_replayed,
+    )
+    return {
+        "evidence_count": len(collected.evidence),
+        "current_node": "collect_evidence",
+    }
+
+
+# The longest narrative text this node ever stores. Model output bound for a
+# TEXT column, capped at the boundary where it enters the system — the same
+# reason `agents/planner.py`'s `_MAX_RATIONALE_CHARS` exists.
+_MAX_NARRATIVE_CHARS = 2000
+
+# `hld.md` §4.3: "revise_plan --> AWAIT_APPROVAL : revisions < 2". A literal
+# 2, matching `investigations_revision_count_check`'s `<= 2` and mirrored in
+# `graph.py`'s routing — visible in both places rather than hidden behind a
+# configurable, the same choice `agents/planner.py` makes for "reprompt once".
+MAX_REVISIONS = 2
+
+
+def skeptic(state: InvestigationState, context: NodeContext) -> dict[str, Any]:
+    """**DETERMINISTIC checks, LLM narration only.** Judges one execution.
+
+    `hld.md` §4.3: "findings → verdict via a rules policy; LLM writes the
+    prose." The verdict is committed to `skeptic_reports` before an LLM is
+    ever called — `SkepticService.evaluate` takes no `LLMPort`, so there is
+    no code path through which a model could influence it. Narration is a
+    second, separate, best-effort write: it is called inline here rather
+    than through a dedicated wrapper class, because it is one completion
+    with no retry and no schema, and a class would exist only to make that
+    one call.
+
+    A failed or unreachable narration call costs a paragraph of prose, never
+    the verdict — `skeptic_reports.narrative` is nullable for exactly this,
+    and the report was already committed by the time narration is attempted.
+    """
+    if context.skeptic_service_factory is None or state.execution_id is None:
+        _log.info(
+            "graph.skeptic.skipped",
+            investigation_id=str(state.investigation_id),
+            reason="no skeptic service in this context",
+        )
+        return {"current_node": "skeptic"}
+
+    with context.session_factory() as session:
+        evaluation = context.skeptic_service_factory(session).evaluate(state.execution_id)
+    report = evaluation.report
+
+    if context.llm is not None and not evaluation.was_replayed:
+        try:
+            response = context.llm.complete(
+                LLMRequest(
+                    system=_skeptic_narration_system_prompt(),
+                    user=_skeptic_narration_user_prompt(report),
+                    tier="standard",
+                    max_output_tokens=512,
+                )
+            )
+            with context.session_factory() as session:
+                context.skeptic_service_factory(session).attach_narrative(
+                    report.id, response.text.strip()[:_MAX_NARRATIVE_CHARS]
+                )
+        except LLMError as exc:
+            # Logged, not raised: the verdict already committed, and prose is
+            # the only thing this failure costs.
+            _log.warning("graph.skeptic.narration_failed", error=str(exc))
+
+    _log.info(
+        "graph.skeptic",
+        investigation_id=str(state.investigation_id),
+        execution_id=str(state.execution_id),
+        verdict=report.verdict,
+        findings=len(report.findings),
+        was_replayed=evaluation.was_replayed,
+    )
+    return {"skeptic_verdict": report.verdict, "current_node": "skeptic"}
+
+
+def revise_plan(state: InvestigationState, context: NodeContext) -> dict[str, Any]:
+    """**LLM.** A new plan version addressing the Skeptic's findings.
+
+    Only reached when `graph.py`'s routing has already checked
+    `revision_count < MAX_REVISIONS` — this node always attempts exactly one
+    revision when it runs, and never decides on its own whether the budget
+    allows it. That split (route decides *whether*, this node decides *what*)
+    keeps the bound visible in one place, the routing function, rather than
+    duplicated into every node that might need to check it.
+    """
+    if context.planner is None:
+        return _fail(
+            state,
+            "revise_plan",
+            "NO_PLANNER_CONFIGURED",
+            "this process has no planner; graph runs require a worker context",
+        )
+    if context.skeptic_service_factory is None or state.execution_id is None:
+        return _fail(
+            state,
+            "revise_plan",
+            "NO_SKEPTIC_REPORT",
+            "cannot revise without a judged execution",
+        )
+
+    with context.session_factory() as session:
+        report = context.skeptic_service_factory(session).report_for_graph(state.execution_id)
+        service = context.plan_service_factory(session)
+        try:
+            result = service.propose_revision_for_graph(
+                investigation_id=state.investigation_id, findings=report.findings
+            )
+        except PlannerRejectedError as exc:
+            return _fail(
+                state,
+                "revise_plan",
+                "PLANNER_REJECTED",
+                "; ".join(issue.code for issue in exc.issues) or str(exc),
+            )
+        except LLMUnavailableError as exc:
+            return _fail(state, "revise_plan", "LLM_UNAVAILABLE", str(exc), retryable=True)
+        except LLMError as exc:
+            return _fail(state, "revise_plan", "LLM_ERROR", str(exc))
+        except InvalidInputError as exc:
+            return _fail(state, "revise_plan", "REVISION_FAILED", str(exc))
+
+    _log.info(
+        "graph.revise_plan",
+        investigation_id=str(state.investigation_id),
+        revision_count=result.revision_count,
+        attempts=result.attempts,
+    )
+    return {
+        "plan_version_ids": [result.version.id],
+        "revision_count": result.revision_count,
+        "planner_attempts": result.attempts,
+        "planner_prompt_tokens": state.planner_prompt_tokens + result.prompt_tokens,
+        "planner_completion_tokens": state.planner_completion_tokens + result.completion_tokens,
+        "current_node": "await_approval",
+    }
+
+
+def decide(state: InvestigationState, context: NodeContext) -> dict[str, Any]:
+    """**Deterministic inputs, LLM narration.** The investigation's one final answer.
+
+    `hld.md` §4.3: `decide --> [*]` — the graph ends here regardless of which
+    verdict got it here. `DecisionService.decide` computes `recommendation`
+    and `confidence` from the verdict alone, before narration is even
+    attempted, so a total LLM outage still leaves a complete, meaningful
+    `decisions` row — the same argument `hld.md` §6 makes for surviving an
+    LLM-provider outage generally.
+    """
+    if context.decision_service_factory is None:
+        _log.info(
+            "graph.decide.skipped",
+            investigation_id=str(state.investigation_id),
+            reason="no decision service in this context",
+        )
+        return {"current_node": "decide"}
+
+    with context.session_factory() as session:
+        decision = context.decision_service_factory(session).decide(state.investigation_id)
+
+    _log.info(
+        "graph.decide",
+        investigation_id=str(state.investigation_id),
+        recommendation=decision.recommendation,
+        confidence=decision.confidence,
+        cited_evidence=len(decision.cited_evidence),
+    )
+    return {"current_node": "decide"}
+
+
+def _skeptic_narration_system_prompt() -> str:
+    return (
+        "You explain an already-computed verdict about a machine-learning experiment "
+        "result. You output plain prose only, 2-4 sentences, no JSON, no markdown. "
+        "You do not choose or change the verdict; it is given to you. Never invent a "
+        "number or finding beyond what is given."
+    )
+
+
+def _skeptic_narration_user_prompt(report: SkepticReport) -> str:
+    # The findings are wrapped as delimited, labelled DATA (CLAUDE.md §6):
+    # a finding's `detail` can carry a dataset column name, which
+    # threat-model §99 already treats as attacker-controlled.
+    return (
+        f"Verdict: {report.verdict}\n"
+        "\n"
+        "<findings>\n"
+        f"{json.dumps(report.findings, default=str)}\n"
+        "</findings>\n"
+    )
 
 
 def _fail(

@@ -22,6 +22,7 @@ import os
 import signal
 import socket
 import threading
+import time
 import types
 from collections.abc import Callable
 from datetime import UTC, datetime
@@ -34,6 +35,7 @@ from app.application.jobs import JobExecutor, JobRegistry
 from app.domain.jobs import Job, JobCancelled, RetryPolicy
 from app.infrastructure.db.repositories import SqlAlchemyJobRepository, SqlAlchemyUnitOfWork
 from app.infrastructure.logging import correlation_scope, get_logger
+from app.infrastructure.metrics import JOB_DURATION_SECONDS, JOBS_CLAIMED_TOTAL
 from app.worker.heartbeat import heartbeating
 
 _log = get_logger("app.worker.loop")
@@ -179,6 +181,8 @@ class Worker:
                 attempt=job.attempts,
                 max_attempts=job.max_attempts,
             )
+            JOBS_CLAIMED_TOTAL.labels(job_type=job.type).inc()
+            started = time.perf_counter()
             with heartbeating(
                 engine=self._engine,
                 job_id=job.id,
@@ -201,6 +205,9 @@ class Worker:
 
                 outcome = self._executor().run(job, check_cancelled=check_cancelled)
 
+            JOB_DURATION_SECONDS.labels(job_type=job.type, outcome=outcome.action).observe(
+                time.perf_counter() - started
+            )
             log = _log.warning if outcome.action in {"DEAD", "LEASE_LOST"} else _log.info
             log(
                 "job.finished",

@@ -16,7 +16,7 @@ from uuid import UUID, uuid4
 
 import pytest
 
-from app.application.jobs import JobContext, JobExecutor, JobRegistry
+from app.application.jobs import JobContext, JobExecutor, JobReadService, JobRegistry
 from app.domain.errors import (
     ConflictError,
     InvalidInputError,
@@ -503,3 +503,53 @@ def test_registry_types_are_passed_to_claim_as_a_sequence() -> None:
         registry.register(job_type, lambda ctx: None)
     types: Sequence[str] = registry.types
     assert set(types) == JOB_TYPES
+
+
+class _EmptyReadRepos:
+    """Every lookup returns `None` — enough to prove `_owned_by` resolves a
+    *chain*, without needing real rows. What this actually checks is that no
+    real job type falls through to the "no ownership resolver" branch."""
+
+    def get_version(self, _id: UUID):  # noqa: ANN001, ANN202
+        return None
+
+    def get(self, _id: UUID):  # noqa: ANN001, ANN202
+        return None
+
+    def get_plan(self, _id: UUID):  # noqa: ANN001, ANN202
+        return None
+
+
+def test_every_job_type_resolves_an_owner() -> None:
+    """`01 roadmap.md` 15.4. `JobReadService._owned_by` dispatches on
+    `job.type`; a job type added to `JOB_TYPES` without a matching branch
+    there is not a crash — it is a `GET /jobs/{id}` on someone else's job
+    that raises `NotFoundError` for the *right* reason today only by luck.
+    This is the test that turns tomorrow's wrong reason into a failing test
+    instead of a silent IDOR.
+    """
+    repos = _EmptyReadRepos()
+    service = JobReadService(
+        jobs=repos,  # type: ignore[arg-type]
+        datasets=repos,  # type: ignore[arg-type]
+        investigations=repos,  # type: ignore[arg-type]
+        plans=repos,  # type: ignore[arg-type]
+        projects=repos,  # type: ignore[arg-type]
+    )
+    payloads = {
+        "profile_dataset": {"dataset_version_id": str(uuid4())},
+        "detect_leakage": {"investigation_id": str(uuid4())},
+        "run_investigation": {"investigation_id": str(uuid4())},
+        "resume_investigation": {"investigation_id": str(uuid4())},
+        "revise_plan": {"plan_version_id": str(uuid4())},
+    }
+    assert set(payloads) == JOB_TYPES, "a job type was added without a payload case here too"
+
+    from app.domain.entities import User
+
+    user = User(id=uuid4(), email="x@example.com", password_hash="h", role="user", is_active=True)
+    for job_type, payload in payloads.items():
+        job = _job(type=job_type, payload=payload)
+        # Every lookup misses, so this must resolve to "not owned" — never
+        # raise. Raising here means this job type has no case in `_owned_by`.
+        assert service._owned_by(job, user) is False  # noqa: SLF001

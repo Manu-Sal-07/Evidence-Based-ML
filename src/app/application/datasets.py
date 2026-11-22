@@ -8,10 +8,14 @@ The ordering here is the interesting part, and it is deliberate:
 4. write the database rows in **one** transaction
 
 Storage first, then the row. The two can disagree either way, and this is the
-direction where disagreement is safe: an object with no row is an orphan that
-the reconciliation job sweeps (ADR-007 — "deleting the row is the source of
-truth"). A row with no object would be a dataset that exists in the API and
-404s in storage, which is corruption a sweeper cannot fix.
+direction where disagreement is safe: an object with no row is an orphan
+that nothing can reach (ADR-007 — "deleting the row is the source of truth").
+A row with no object would be a dataset that exists in the API and 404s in
+storage, which is corruption no sweeper could fix.
+
+**The sweeper ADR-007 describes is not built** (found 2026-09-28, recorded in
+`01 roadmap.md` §1). Orphans are safe — unreachable, keyed by UUIDs this
+server minted — but they accumulate; they are not collected.
 """
 
 from __future__ import annotations
@@ -22,7 +26,8 @@ from datetime import UTC, datetime
 from typing import IO
 from uuid import UUID
 
-from app.domain.entities import Dataset, DatasetVersion, User
+from app.application.audit import AuditTrail
+from app.domain.entities import AuditAction, Dataset, DatasetVersion, User
 from app.domain.errors import NotFoundError
 from app.domain.ids import new_id
 from app.domain.jobs import Job, profile_dataset_job
@@ -62,8 +67,12 @@ class DatasetService:
         # one nobody can forget — and "the upload succeeded but nothing ever
         # profiled it" is exactly that class of bug.
         jobs: JobRepository,
+        # Required for the same reason `jobs` is: an upload that silently
+        # stopped being audited would fail no test that did not look.
+        audit: AuditTrail,
         clock: Callable[[], datetime] | None = None,
     ) -> None:
+        self._audit = audit
         self._datasets = datasets
         self._projects = projects
         self._object_store = object_store
@@ -86,6 +95,13 @@ class DatasetService:
         # outcome, so this never confirms another user's project exists.
         project = self._projects.get(project_id)
         if project is None or project.owner_id != user.id:
+            self._audit.deny(
+                "dataset.upload",
+                resource_type="project",
+                actor_user_id=user.id,
+                resource_id=project_id,
+                details={"reason": "not_found" if project is None else "foreign"},
+            )
             raise NotFoundError("project not found")
 
         validate_extension(filename)
@@ -149,6 +165,16 @@ class DatasetService:
         self._datasets.add(dataset)
         self._datasets.add_version(version)
         job = self._jobs.enqueue(profile_dataset_job(dataset_version_id=version.id, now=now))
+        self._audit.record(
+            "dataset.upload",
+            resource_type="dataset_version",
+            actor_user_id=user.id,
+            resource_id=version.id,
+            details={
+                "dataset_id": str(dataset.id),
+                "checksum_sha256": version.checksum_sha256.hex(),
+            },
+        )
         self._uow.commit()
 
         return UploadedDataset(dataset=dataset, version=version, profile_job=job)
@@ -168,7 +194,9 @@ class DatasetService:
         makes "which exact bytes produced this number" answerable months
         later.
         """
-        dataset = self._owned_dataset(dataset_id=dataset_id, user=user)
+        dataset = self._owned_dataset(
+            dataset_id=dataset_id, user=user, audit_action="dataset.upload_version"
+        )
 
         validate_extension(filename)
         head = stream.read(HEAD_BYTES)
@@ -206,8 +234,8 @@ class DatasetService:
         #
         # A UUID we minted for this attempt collides with nothing, so the
         # loser's bytes land somewhere else entirely and become an ordinary
-        # orphan — which is the failure ADR-007 chose and the reconciliation
-        # job already sweeps.
+        # orphan — the failure ADR-007 chose. (Its reconciliation job is not
+        # built yet; see the module docstring.)
         version_id = new_id()
         key = f"datasets/{dataset.project_id}/{dataset_id}/versions/{version_id}/raw.csv"
 
@@ -233,6 +261,17 @@ class DatasetService:
         job = self._jobs.enqueue(
             profile_dataset_job(dataset_version_id=version.id, now=version.created_at)
         )
+        self._audit.record(
+            "dataset.upload_version",
+            resource_type="dataset_version",
+            actor_user_id=user.id,
+            resource_id=version.id,
+            details={
+                "dataset_id": str(dataset_id),
+                "version": version_number,
+                "checksum_sha256": version.checksum_sha256.hex(),
+            },
+        )
         self._uow.commit()
 
         return UploadedDataset(dataset=dataset, version=version, profile_job=job)
@@ -240,18 +279,33 @@ class DatasetService:
     def get_owned_dataset(self, *, dataset_id: UUID, user: User) -> Dataset:
         return self._owned_dataset(dataset_id=dataset_id, user=user)
 
-    def _owned_dataset(self, *, dataset_id: UUID, user: User) -> Dataset:
+    def _owned_dataset(
+        self, *, dataset_id: UUID, user: User, audit_action: AuditAction | None = None
+    ) -> Dataset:
         """Resolve a dataset through its project's owner.
 
         Same shape as every other ownership check: missing and foreign
         collapse to one outcome, so this never confirms that someone else's
         dataset exists.
+
+        `audit_action` is set only by state-changing callers. A refused read
+        is not audited — `threat-model.md` asks for "every state-changing
+        action, including denials", and auditing every 404 on a GET would
+        bury the refusals that matter under the ones that do not.
         """
         dataset = self._datasets.get(dataset_id)
-        if dataset is None:
-            raise NotFoundError("dataset not found")
-        project = self._projects.get(dataset.project_id)
-        if project is None or project.owner_id != user.id:
+        project = self._projects.get(dataset.project_id) if dataset is not None else None
+        if dataset is None or project is None or project.owner_id != user.id:
+            if audit_action is not None:
+                self._audit.deny(
+                    audit_action,
+                    resource_type="dataset",
+                    actor_user_id=user.id,
+                    resource_id=dataset_id,
+                    # For the reviewer, never for the client: the response is
+                    # one 404 either way.
+                    details={"reason": "not_found" if project is None else "foreign"},
+                )
             raise NotFoundError("dataset not found")
         return dataset
 
@@ -260,3 +314,13 @@ class DatasetService:
         if project is None or project.owner_id != user.id:
             raise NotFoundError("project not found")
         return self._datasets.list_for_project(project_id)
+
+    def list_versions(self, *, dataset_id: UUID, user: User) -> list[DatasetVersion]:
+        """Every version of one dataset, so a client can find a version's own
+        id without it having been the one that just uploaded it — the same
+        gap `DatasetVersionResponse.id` closed for the upload response itself,
+        for a dataset a caller is now revisiting rather than one it just
+        created.
+        """
+        self._owned_dataset(dataset_id=dataset_id, user=user)
+        return self._datasets.list_versions(dataset_id)

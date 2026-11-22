@@ -41,6 +41,14 @@ dependencies = [
     # limit" from "killed by our own timeout" — both exit 137 — and parsing
     # that out of CLI text would be guesswork.
     "docker>=7.1,<8.0",
+    # CONTEXT.md §69. One well-known, dependency-light client — the metrics
+    # themselves are plain counters, histograms and gauges; nothing here
+    # needs a tracing SDK or a vendor agent.
+    "prometheus-client>=0.20,<1.0",
+    # Promoted from the `dev` group in week 12, same reasoning as pandas
+    # above: `infrastructure/llm/ollama.py` calls it at runtime now (ADR-010's
+    # first real, non-stub `LLMPort` adapter), not just in tests.
+    "httpx>=0.27,<1.0",
 ]
 
 [dependency-groups]
@@ -57,10 +65,15 @@ dev = [
     # checks our pandas calls instead of merely silencing them. Dev-only by
     # nature — stubs are never imported at runtime.
     "pandas-stubs>=2.2,<3.0",
-    # httpx backs starlette's TestClient; testcontainers gives integration
-    # tests a real, throwaway Postgres instead of a mock or a shared dev DB.
-    "httpx>=0.27,<1.0",
+    # testcontainers gives integration tests a real, throwaway Postgres
+    # instead of a mock or a shared dev DB. httpx moved to the main
+    # dependencies above; it also still backs starlette's TestClient here.
     "testcontainers[postgres]>=4.8,<5.0",
+    # Week 12's load test (hld.md §8: "k6 / locust against local compose").
+    # Locust over k6 for one reason worth stating: this project has zero
+    # JavaScript anywhere else in it, and a load-test script Sri cannot read
+    # without context-switching languages is a script he will not maintain.
+    "locust>=2.31,<3.0",
 ]
 
 [build-system]
@@ -274,13 +287,13 @@ type = "forbidden"
 source_modules = ["app"]
 forbidden_modules = [
     # pandas/numpy were here until week 4 promoted them to real dependencies
-    # (`app/ml/profiling.py`). Removing them from this list is the visible
-    # diff that promotion is supposed to produce — the contract's whole
-    # purpose is that a dev-group package cannot start being imported at
-    # runtime without someone editing this file on the way past.
+    # (`app/ml/profiling.py`), and httpx until week 12 did the same
+    # (`app/infrastructure/llm/ollama.py`). Removing one from this list is the
+    # visible diff that promotion is supposed to produce — the contract's
+    # whole purpose is that a dev-group package cannot start being imported
+    # at runtime without someone editing this file on the way past.
     "pytest",
     "testcontainers",
-    "httpx",
 ]
 
 # --- pytest -------------------------------------------------------------------
@@ -294,5 +307,5 @@ testpaths = ["tests"]
 markers = [
     "integration: requires Postgres/Redis/MinIO (testcontainers)",
     "security: tests/security first-class package (see docs/security/threat-model.md)",
-    "acceptance: end-to-end golden path (docs/architecture/hld.md §4) — deliberately red until V1 is done",
+    "acceptance: end-to-end golden path (docs/architecture/hld.md §4) — red by design through week 10, green since week 11's Skeptic and Decision engine landed",
 ]

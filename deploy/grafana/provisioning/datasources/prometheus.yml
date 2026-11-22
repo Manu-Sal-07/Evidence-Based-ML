@@ -1,0 +1,11 @@
+# Auto-provisioned so a fresh `docker compose up` has a working Grafana with
+# zero manual clicking — "add a datasource, point it at Prometheus" is not a
+# step anyone should have to remember or repeat after a volume reset.
+apiVersion: 1
+
+datasources:
+  - name: Prometheus
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    isDefault: true

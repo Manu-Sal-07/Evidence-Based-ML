@@ -14,13 +14,14 @@ without a process, a signal handler, or a `sleep`.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Protocol
+from typing import Any, Protocol
 from uuid import UUID
 
-from app.domain.errors import InvalidInputError
+from app.domain.entities import User
+from app.domain.errors import InvalidInputError, NotFoundError
 from app.domain.jobs import (
     JOB_TYPES,
     FailureAction,
@@ -29,7 +30,14 @@ from app.domain.jobs import (
     RetryPolicy,
     resolve_failure,
 )
-from app.domain.repositories import JobRepository, UnitOfWork
+from app.domain.repositories import (
+    DatasetRepository,
+    InvestigationRepository,
+    JobRepository,
+    PlanRepository,
+    ProjectRepository,
+    UnitOfWork,
+)
 
 
 class CancellationCheck(Protocol):
@@ -248,11 +256,96 @@ class JobQueue:
     def get(self, job_id: UUID) -> Job | None:
         return self._jobs.get(job_id)
 
+    def get_by_idempotency_key(self, key: str) -> Job | None:
+        return self._jobs.get_by_idempotency_key(key)
+
     def request_cancellation(self, job_id: UUID) -> bool:
         return self._jobs.request_cancellation(job_id, now=self._now())
 
     def reap_expired_leases(self) -> int:
         return self._jobs.reap_expired_leases(now=self._now())
+
+
+class JobReadService:
+    """`GET /api/v1/jobs/{job_id}` — the receipt a `202` hands back, made
+    redeemable (`01 roadmap.md` 15.4).
+
+    A job has no `user_id` or `project_id` of its own (`domain/jobs.py`:
+    `payload` is ids only, and which ids depends on `type`), so ownership is
+    resolved the same way every other cross-cutting read in this codebase
+    is: walk from whatever id the row actually carries to a project, and
+    check its owner. `_OWNERSHIP_KEY` names, per job type, which payload key
+    to start from and which chain resolves it — the one place that mapping
+    lives, so a job type added without an entry here fails the coverage
+    test below rather than silently leaking another owner's job into a 200.
+    """
+
+    def __init__(
+        self,
+        *,
+        jobs: JobRepository,
+        datasets: DatasetRepository,
+        investigations: InvestigationRepository,
+        plans: PlanRepository,
+        projects: ProjectRepository,
+    ) -> None:
+        self._jobs = jobs
+        self._datasets = datasets
+        self._investigations = investigations
+        self._plans = plans
+        self._projects = projects
+
+    def get_owned_job(self, *, job_id: UUID, user: User) -> Job:
+        job = self._jobs.get(job_id)
+        if job is None or not self._owned_by(job, user):
+            # Missing and foreign collapse to one outcome, as everywhere
+            # else — a distinguishable response would let a client enumerate
+            # job ids belonging to other projects.
+            raise NotFoundError("job not found")
+        return job
+
+    def _owned_by(self, job: Job, user: User) -> bool:
+        if job.type == "profile_dataset":
+            return self._owns_via_dataset_version(job.payload, user)
+        if job.type in ("detect_leakage", "run_investigation", "resume_investigation"):
+            return self._owns_via_investigation(job.payload, user)
+        if job.type == "revise_plan":
+            return self._owns_via_plan_version(job.payload, user)
+        # Unreachable while every member of JOB_TYPES is handled above —
+        # `test_every_job_type_resolves_an_owner` in the unit suite is what
+        # actually enforces that, not this line.
+        raise NotFoundError(f"no ownership resolver for job type {job.type!r}")
+
+    def _owns_via_dataset_version(self, payload: Mapping[str, Any], user: User) -> bool:
+        version = self._datasets.get_version(UUID(str(payload["dataset_version_id"])))
+        if version is None:
+            return False
+        dataset = self._datasets.get(version.dataset_id)
+        if dataset is None:
+            return False
+        return self._owns_project(dataset.project_id, user)
+
+    def _owns_via_investigation(self, payload: Mapping[str, Any], user: User) -> bool:
+        investigation = self._investigations.get(UUID(str(payload["investigation_id"])))
+        if investigation is None:
+            return False
+        return self._owns_project(investigation.project_id, user)
+
+    def _owns_via_plan_version(self, payload: Mapping[str, Any], user: User) -> bool:
+        version = self._plans.get_version(UUID(str(payload["plan_version_id"])))
+        if version is None:
+            return False
+        plan = self._plans.get_plan(version.plan_id)
+        if plan is None:
+            return False
+        investigation = self._investigations.get(plan.investigation_id)
+        if investigation is None:
+            return False
+        return self._owns_project(investigation.project_id, user)
+
+    def _owns_project(self, project_id: UUID, user: User) -> bool:
+        project = self._projects.get(project_id)
+        return project is not None and project.owner_id == user.id
 
 
 def _utcnow() -> datetime:

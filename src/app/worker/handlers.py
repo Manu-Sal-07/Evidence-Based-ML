@@ -19,19 +19,26 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from contextlib import AbstractContextManager
+from datetime import UTC, datetime
 from uuid import UUID
 
 from sqlalchemy import Engine
 from sqlalchemy.orm import Session
 
+from app.agents.metering import RecordAgentRun, agent_run_scope
 from app.agents.runner import InvestigationRunner
 from app.application.jobs import JobContext
+from app.application.leakage import LeakageService
+from app.application.plans import PlanService
 from app.application.profiling import ProfilingService
 from app.domain.errors import InvalidInputError
+from app.domain.jobs import run_investigation_job
 from app.domain.repositories import ObjectStore
 from app.domain.sandbox import SandboxPort
 from app.infrastructure.db.repositories import (
     SqlAlchemyDatasetRepository,
+    SqlAlchemyInvestigationRepository,
+    SqlAlchemyJobRepository,
     SqlAlchemyProfileRepository,
     SqlAlchemyUnitOfWork,
 )
@@ -97,6 +104,85 @@ def profile_dataset_handler(
     return handle
 
 
+def detect_leakage_handler(
+    *, engine: Engine, object_store: ObjectStore, sandbox: SandboxPort
+) -> Callable[[JobContext], None]:
+    """Run the leakage detectors, then hand the investigation to the graph.
+
+    **Week 12.5 exists because nothing called the detectors.** They were
+    built in week 5, measured against a labelled suite (recall 1.000,
+    precision 0.857) and wired into plan validation as a hard gate — but
+    `LeakageService.detect` had no caller anywhere in `src/`, so
+    `leakage_summary()` returned empty for every real investigation and that
+    gate never fired once outside a test. This handler is the caller.
+
+    **Why the graph job is enqueued before detection runs.** Both writes must
+    land in one transaction, or the system has a state it cannot recover
+    from: findings committed with no graph job leaves the investigation
+    parked forever, and a graph job committed without findings is worse —
+    `investigate_dataset` would read an empty finding set and approve a plan
+    against a leakage check that never ran. Adding the job to this session
+    first and letting `detect()`'s own commit carry both means either both
+    exist or neither does, and a failure simply retries. It is `hld.md`
+    §4.4's third-write pattern, applied to a different pair of rows.
+
+    Ordering is safe: an uncommitted job row is invisible to the worker that
+    would claim it, so the graph can only ever start after the findings it
+    reads are durable.
+    """
+
+    def handle(ctx: JobContext) -> None:
+        investigation_id = _required_uuid(ctx, "investigation_id")
+        ctx.check_cancelled()
+        with Session(engine, expire_on_commit=False) as session:
+            investigations = SqlAlchemyInvestigationRepository(session)
+            investigation = investigations.get(investigation_id)
+            if investigation is None:
+                raise InvalidInputError("investigation not found")
+
+            spec = investigation.problem_spec or {}
+            target = spec.get("target")
+            task_type = spec.get("task_type")
+            if not isinstance(target, str) or not isinstance(task_type, str):
+                # `create_investigation` validates the spec before the row is
+                # written, so this is a corrupted row rather than an expected
+                # branch — `InvalidInputError` sends it straight to DEAD
+                # instead of retrying a decision that cannot change.
+                raise InvalidInputError("investigation has no usable problem spec")
+            time_column = spec.get("time_column")
+
+            # Enqueued first, committed by `detect()` below. See the docstring.
+            jobs = SqlAlchemyJobRepository(session)
+            graph_job = jobs.enqueue(
+                run_investigation_job(investigation_id=investigation_id, now=datetime.now(UTC))
+            )
+
+            service = LeakageService(
+                datasets=SqlAlchemyDatasetRepository(session),
+                profiles=SqlAlchemyProfileRepository(session),
+                object_store=object_store,
+                sandbox=sandbox,
+                uow=SqlAlchemyUnitOfWork(session),
+            )
+            result = service.detect(
+                dataset_version_id=investigation.dataset_version_id,
+                task_type=task_type,
+                target=target,
+                time_column=time_column if isinstance(time_column, str) else None,
+            )
+
+        critical = sum(1 for f in result.findings if f.severity == "critical")
+        _log.info(
+            "job.detect_leakage.done",
+            investigation_id=str(investigation_id),
+            findings=len(result.findings),
+            critical=critical,
+            next_job_id=str(graph_job.id),
+        )
+
+    return handle
+
+
 def run_investigation_handler(
     *, runner_factory: Callable[[], AbstractContextManager[InvestigationRunner]]
 ) -> Callable[[JobContext], None]:
@@ -155,6 +241,67 @@ def resume_investigation_handler(
             investigation_id=str(investigation_id),
             resumed_to=outcome.state.current_node,
             errors=list(outcome.error_codes),
+        )
+
+    return handle
+
+
+def revise_plan_handler(
+    *,
+    engine: Engine,
+    plan_service_factory: Callable[[Session], PlanService],
+    record_agent_run: RecordAgentRun | None = None,
+) -> Callable[[JobContext], None]:
+    """Week 13's Engineer Override — the job `POST /plans/{id}/revise` enqueues.
+
+    `plan_service_factory` is built in `worker/composition.py` from
+    `agents.composition.plan_service_factory`, the same factory
+    `investigation_runner` closes over for the graph's own planner-equipped
+    `PlanService`. There is deliberately no separate construction path here:
+    a second way to wire a `Planner` is a second place ADR-010's stub default
+    could be forgotten.
+
+    No graph, no checkpointer. Unlike `run_investigation`/`resume_investigation`,
+    this does not touch `agents.runner` at all — a human revision is not a
+    step in the graph's own state machine, it is a plan mutation the graph
+    happens to be paused downstream of, so `PlanService.apply_human_revision`
+    is called directly against a plain session.
+
+    **Metered as a step of its own, `human_revision`.** Not a graph node, but
+    it calls the planner — twice, if the first answer fails validation — and
+    week 14's rule is that every model call is attributable to a step of an
+    investigation. Named apart from the graph's `revise_plan` so the ledger
+    can tell a human's requested change from the Skeptic's automatic one.
+    """
+
+    def handle(ctx: JobContext) -> None:
+        plan_version_id = _required_uuid(ctx, "plan_version_id")
+        requested_change = ctx.job.payload.get("requested_change")
+        reason = ctx.job.payload.get("reason")
+        if not isinstance(requested_change, str) or not isinstance(reason, str):
+            raise InvalidInputError("job payload is missing requested_change or reason")
+        ctx.check_cancelled()
+        with Session(engine, expire_on_commit=False) as session:
+            service = plan_service_factory(session)
+            investigation_id = service.investigation_id_for_plan_version(plan_version_id)
+            if investigation_id is None:
+                raise InvalidInputError("plan version not found")
+            with agent_run_scope(
+                investigation_id=investigation_id,
+                node="human_revision",
+                kind="LLM",
+                record=record_agent_run,
+            ):
+                result = service.apply_human_revision(
+                    plan_version_id=plan_version_id,
+                    requested_change=requested_change,
+                    reason=reason,
+                )
+        _log.info(
+            "job.revise_plan.done",
+            plan_version_id=str(plan_version_id),
+            applied=result is not None,
+            new_version=result.version.version if result is not None else None,
         )
 
     return handle
