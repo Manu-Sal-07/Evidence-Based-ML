@@ -63,3 +63,47 @@ def test_an_ordinary_field_constraint_still_reports_which_field() -> None:
     assert response.status_code == 422
     [error] = response.json()["error"]["details"]["errors"]
     assert error["loc"] == ["body", "name"]
+
+
+def test_pool_exhaustion_is_a_503_with_retry_after_not_a_500() -> None:
+    """The week-12 load test's real ceiling: `QueuePool limit ... reached`
+    leaked out as a 500 `internal_error`. Overload is retryable, so the client
+    must be told to back off (503 + Retry-After), not that the server is broken.
+
+    The exhaustion is real, not a hand-built exception: a one-connection pool
+    that is already checked out, so the second checkout times out the same way
+    production's does. Only the connection factory is fake (stdlib sqlite).
+    """
+    import sqlite3
+
+    from sqlalchemy import create_engine
+    from sqlalchemy.pool import QueuePool
+
+    engine = create_engine(
+        "sqlite://",
+        creator=lambda: sqlite3.connect(":memory:", check_same_thread=False),
+        poolclass=QueuePool,
+        pool_size=1,
+        max_overflow=0,
+        pool_timeout=0.05,
+    )
+    app = _app()
+
+    @app.get("/db")
+    def db() -> dict[str, str]:
+        with engine.connect():  # the second concurrent checkout never gets one
+            return {"ok": "true"}
+
+    held = engine.connect()
+    try:
+        response = TestClient(app, raise_server_exceptions=False).get("/db")
+    finally:
+        held.close()
+
+    assert response.status_code == 503
+    assert response.headers["Retry-After"] == "5"
+    body = response.json()["error"]
+    assert body["code"] == "service_unavailable"
+    # Pool sizes are internal detail and must not reach the client.
+    assert "QueuePool" not in response.text
+    assert "limit of size" not in response.text

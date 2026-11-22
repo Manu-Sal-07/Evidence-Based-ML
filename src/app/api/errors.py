@@ -23,6 +23,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 from pydantic_core import to_jsonable_python
+from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.api.dependencies.rate_limit import RateLimitExceededError
@@ -160,6 +161,27 @@ async def handle_http_exception(request: Request, exc: Exception) -> JSONRespons
     )
 
 
+async def handle_pool_exhausted(request: Request, exc: Exception) -> JSONResponse:
+    """A saturated connection pool is overload, not a bug: 503 + Retry-After.
+
+    `QueuePool limit of size N overflow M reached` surfaces as
+    `sqlalchemy.exc.TimeoutError`. The week-12 load test showed it is the real
+    ceiling (the 10-connection pool, not the 40-thread threadpool), and it was
+    leaking out as a 500 `internal_error` - which tells a client and any
+    load balancer "the server is broken" rather than "back off and retry".
+    The message stays generic: pool sizes are internal detail.
+    """
+    if not isinstance(exc, PoolTimeoutError):
+        raise exc
+    _log.warning("request.pool_exhausted", path=request.url.path, exc_info=exc)
+    return _render(
+        request,
+        status_code=503,
+        code="service_unavailable",
+        message="The service is temporarily overloaded. Retry shortly.",
+    )
+
+
 async def handle_unexpected_error(request: Request, exc: Exception) -> JSONResponse:
     _log.error(
         "request.unhandled_exception",
@@ -178,4 +200,5 @@ def register_exception_handlers(app: FastAPI) -> None:
     app.add_exception_handler(AppError, handle_app_error)
     app.add_exception_handler(RequestValidationError, handle_validation_error)
     app.add_exception_handler(StarletteHTTPException, handle_http_exception)
+    app.add_exception_handler(PoolTimeoutError, handle_pool_exhausted)
     app.add_exception_handler(Exception, handle_unexpected_error)
