@@ -1,6 +1,6 @@
 # ADR-003 — Declarative plan spec instead of LLM code generation
 
-**Status:** Accepted · 2026-09-06 · **Most consequential decision in the project**
+**Status:** Accepted · 2026-09-06 · **Most consequential decision in the project** · Partly superseded by [ADR-016](016-user-code-in-the-trace-run-only.md): user-supplied code may run in the trace run; LLM-written code still never runs
 
 ## Context
 The system must run ML experiments described by an LLM planner. Context.md said generated code must not run in the API server, but never asked whether code should be generated at all.

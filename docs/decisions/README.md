@@ -11,7 +11,7 @@ A decision without a documented trigger for reconsidering it becomes dogma.
 |---|---|---|
 | [001](001-modular-monolith.md) | Modular monolith over microservices | Accepted |
 | [002](002-postgresql.md) | PostgreSQL as the single system of record | Accepted |
-| [003](003-declarative-plan-spec.md) | Declarative plan spec instead of LLM code generation | Accepted |
+| [003](003-declarative-plan-spec.md) | Declarative plan spec instead of LLM code generation | Accepted · partly superseded by 016 |
 | [004](004-postgres-job-queue.md) | Postgres SKIP LOCKED job queue instead of Celery | Accepted |
 | [005](005-sandbox.md) | Docker-per-run sandbox | Accepted |
 | [006](006-langgraph.md) | LangGraph for orchestration | Accepted |
@@ -21,3 +21,7 @@ A decision without a documented trigger for reconsidering it becomes dogma.
 | [010](010-llm-port.md) | Provider-agnostic LLM port, hosted primary, local fallback | Accepted · amended by 012 |
 | [011](011-sync-sqlalchemy.md) | Sync SQLAlchemy in both processes, not async | Accepted |
 | [012](012-llm-provider-adapters.md) | Ollama is the reference LLM path, hosted is an accelerator | Accepted |
+| [013](013-audit-the-users-pipeline.md) | Audit the user's pipeline instead of training on an uploaded CSV | Accepted |
+| [014](014-capture-and-reconstruct.md) | Capture and reconstruct; never rewrite user code | Accepted |
+| [015](015-trust-model-per-mode.md) | Trust model per mode; capture artifacts unpickled only inside a sandbox | Accepted |
+| [016](016-user-code-in-the-trace-run-only.md) | User code may run, but only in the trace run | Accepted · supersedes part of 003 |

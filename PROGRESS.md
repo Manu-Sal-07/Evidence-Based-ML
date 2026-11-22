@@ -2614,3 +2614,37 @@ this week's four real closures.
 Tracing (15.1–15.3) is next: OpenTelemetry instrumentation, Jaeger in both
 compose files, and a trace id joined to the structured logs that already
 carry a correlation id.
+
+---
+
+## Pivot — Week 0 (2026-11-23): housekeeping and decisions
+
+Branch `pivot/audit-mvp`, governed by `02 transition MVP plan.md`.
+
+**Clean start.** Docker Desktop was not running, so the first test pass skipped
+every integration test; started it and ran the full suite: **764 passed** (9m40s),
+ruff and the nine import-linter contracts clean. Two files needed `ruff format`.
+The ~138 uncommitted files went in as three commits on `main` before branching.
+A first attempt to split the code commit by directory failed the `mypy` pre-commit
+hook, because the hook checks only staged files and each half imports the other —
+so the code went in as one commit rather than skipping the hook.
+
+**Pool exhaustion fixed.** `QueuePool limit ... reached` surfaces as
+`sqlalchemy.exc.TimeoutError`, which fell through to the generic handler as a
+500 `internal_error`. Now a 503 `service_unavailable` with `Retry-After: 5`, via
+the existing envelope. The test makes a *real* exhaustion (a one-connection
+`QueuePool`, already checked out) rather than raising a hand-built exception,
+and was confirmed to fail with `500 == 503` on the old code.
+
+**Decisions recorded (docs only, no `src/` change yet).** ADR-013 (the pivot),
+ADR-014 (capture and reconstruct), ADR-015 (trust model per mode, unpickle only
+in a sandbox, Windows tracing mechanics), ADR-016 (supersedes *part* of ADR-003:
+user code may run, only in the trace run; LLM-written code still never runs).
+ADR-003's text is untouched; only its status line points to 016. `01 roadmap.md`
+now opens with a "superseded until the gate" note and a Deferred list; its
+share-token ADR reference was renumbered (013 is now the pivot). `CLAUDE.md` §5,
+§10, §12 and §13 were updated so a later session does not read the old
+priorities as current.
+
+**Still to do in Week 0:** `src/app/audit/` plus its import-linter contract,
+the six golden fixture notebooks, and the red `tests/acceptance/test_audit_golden.py`.

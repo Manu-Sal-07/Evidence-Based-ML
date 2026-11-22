@@ -1,5 +1,30 @@
 # Roadmap — Weeks 12 → 17
 
+> ## ⚠ Superseded until the week-6 gate (2026-11-23)
+>
+> **The priorities in this document are paused.** `02 transition MVP plan.md`
+> governs all work from 2026-11-23 until its week-6 decision gate, on branch
+> `pivot/audit-mvp`. Nothing below is cancelled; it is **deferred**, and
+> reconsidered only after the gate (continue → wire the audit core into the
+> server; stop → the reusable core moves to the next idea).
+>
+> Closed items stay closed. What is still open is listed here, with the
+> reason each is waiting:
+>
+> | Deferred item | Roadmap § | Why it waits |
+> |---|---|---|
+> | OpenTelemetry tracing, Jaeger, trace id in logs (15.1–15.3) | §6 | On the MVP plan's freeze list. No audit requirement needs it |
+> | `ToolGateway` / `PolicyEngine` | §8, ADR-009 | On the freeze list. Authorization is correct but scattered; no audit requirement needs it centralised |
+> | Orphaned-object sweeper | §1 | On the freeze list. Orphans are unreachable, so this is storage growth, not exposure |
+> | Load-test results (`loadtest/locustfile.py` run) | §1 | Load testing is on the freeze list. The pool-exhaustion 500 was fixed separately (503 + `Retry-After`) |
+> | Trust Report, shareable link (week 16) | §7 | The audit report (`edml_report.html`) replaces its purpose for the MVP. The share-token ADR is **unnumbered** — it was "ADR-013" here, but 013 is now the pivot; number it when it is built |
+> | Demo recording | §1 | Replaced by the week-6 README demo GIF for the new flow |
+> | Week 17 items: re-run leakage evaluation, MCP wrapper, RAG | §8 | MCP moves *into* the MVP (week 5, `audit_pipeline`). The rest is post-gate |
+> | The per-audit LLM budget | §5 | **Not deferred — scheduled for MVP week 4**, built into `LLMPort` so the server path gets it too |
+>
+> The "Not building" list (§10) is unchanged.
+
+
 Continues `00 scope and plan.md`, which planned weeks 0–12 and has been
 delivered through week 11. This document covers what is left: the unfinished
 half of week 12, the gaps that were promised in that scope cut and never
@@ -402,7 +427,7 @@ leave the building.
 > and `CLAUDE.md` §4.1 designates auth as stop-and-ask territory. Before any
 > implementation:
 >
-> 1. **ADR-013** — share tokens: what they grant, for how long, how they are
+> 1. **A share-token ADR** (unnumbered; 013 is the pivot) — share tokens: what they grant, for how long, how they are
 >    revoked, and why this is not simply a second, weaker login.
 > 2. **A `threat-model.md` section** naming its tests: token cannot be
 >    widened to another investigation, expiry is enforced server-side,

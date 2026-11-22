@@ -97,7 +97,7 @@ Decided in Phase 0. Full reasoning in `docs/decisions/`. Reopen only if a **new 
 | ------------------- | ----------------------------------------------------------------------------------------------------------------------- | --- |
 | Architecture        | Modular monolith, two processes (`api`, `worker`)                                                                   | 001 |
 | Database            | PostgreSQL 16, single system of record                                                                                  | 002 |
-| **Execution** | **Declarative `PlanSpec` JSON. No LLM code generation, ever.**                                                  | 003 |
+| **Execution** | **Declarative `PlanSpec` JSON. No LLM code generation, ever.** (Partly superseded: user-supplied code may run, but only in the audit's trace run — ADR-016. LLM-written code still never runs.) | 003, 016 |
 | Queue               | Postgres`SELECT ... FOR UPDATE SKIP LOCKED`. Redis is rate-limit + cache **only**                               | 004 |
 | Sandbox             | One Docker container per run:`--network=none`, memory/cpu/pids limits, read-only rootfs, non-root, `--cap-drop=ALL` | 005 |
 | Orchestration       | LangGraph + Postgres checkpointer                                                                                       | 006 |
@@ -108,6 +108,9 @@ Decided in Phase 0. Full reasoning in `docs/decisions/`. Reopen only if a **new 
 | DB access           | **Sync SQLAlchemy in both processes.**`def` endpoints run in FastAPI's threadpool                                | 011 |
 | Frontend            | Minimal React + Vite + TS, built week 12                                                                                | —  |
 | Out of V1           | RAG/pgvector, Kafka, Kubernetes, microservices, deep learning, read replicas                                            | —  |
+| **Pivot**           | **Audit the user's own pipeline** (`edml audit notebook.ipynb`) instead of training on an uploaded CSV                  | 013 |
+| Audit method        | Capture and reconstruct; never rewrite user code; fidelity replay within 0.005 or UNVERIFIABLE                          | 014 |
+| Audit trust model   | Per-mode trust; capture artifacts are unpickled **only inside a sandbox**, never in a parent process                    | 015 |
 
 ---
 
@@ -189,6 +192,8 @@ Kubernetes · Kafka · microservices · service mesh · multi-region · a dedica
 
 Before adding any component, answer: *what requirement does this solve today?* If the answer is "it might be useful later," don't.
 
+**Frozen until the week-6 gate of `02 transition MVP plan.md`** (ADR-013), because no audit requirement needs them today: OpenTelemetry and Jaeger, the orphaned-object sweeper, `ToolGateway` / `PolicyEngine`, load testing, the Trust Report and share links, and any new server-side feature. They are not cancelled; `01 roadmap.md` lists each as deferred with its reason. The audit core (`src/app/audit/`) must not import a database.
+
 ---
 
 ## 11. The learning loop — every session ends with this
@@ -218,6 +223,10 @@ This is not optional and it is not filler. It is half the point of the project.
 ---
 
 ## 12. Status
+
+**CURRENT FOCUS (from 2026-11-23): the transition MVP — `02 transition MVP plan.md`.** Six weeks to turn this into `edml audit notebook.ipynb`: run the user's own pipeline, rerun it with each suspected problem fixed, report the measured score change. Work happens on branch `pivot/audit-mvp`, starting with Week 0 (ADRs 013–016, `src/app/audit/` plus its import-linter contract, six golden fixture notebooks, a red acceptance test). A decision gate at the end of week 6 decides whether to continue or to reuse the core elsewhere. **`01 roadmap.md`'s priorities are superseded until that gate**; what it left open is on its Deferred list. The platform below (phases 0–15) is unchanged and still works; it is wired to the audit core only after the gate. Week 0 also fixed pool exhaustion: `sqlalchemy.exc.TimeoutError` is now a 503 with `Retry-After`, not a 500. The per-audit LLM token budget is scheduled for MVP week 4, inside `LLMPort`. Do not treat anything in the phase log below as current priorities.
+
+---
 
 **Phase 0 — complete.**
 
@@ -480,10 +489,10 @@ raw exception `errors()` carries, fixed once for every route with
 listed week 13's Engineer Override as an open gap.
 
 Plan and weekly breakdown for weeks 0–12: `00 scope and plan.md` (repo root).
-**Weeks 12–17, and every verified gap still open: `01 roadmap.md` (repo
-root).** Read that one before starting new work — it records which promised
-components were never actually built, and the five decisions that govern
-them.
+**Current plan: `02 transition MVP plan.md` (repo root).** `01 roadmap.md`
+records the verified gaps of the platform and the five decisions D1–D5; its
+priorities are superseded until the week-6 gate, and its open items are on
+the Deferred list at its top.
 
 ---
 
@@ -492,12 +501,13 @@ them.
 ```
 CONTEXT.md                          original master specification (repo root)
 00 scope and plan.md                scope cut, 12-week plan, spec review (repo root)
-01 roadmap.md                       weeks 12–17, verified gaps, decisions D1–D5 (repo root)
+01 roadmap.md                       weeks 12–17, verified gaps, decisions D1–D5 (repo root) — SUPERSEDED until the week-6 gate
+02 transition MVP plan.md           CURRENT: the audit pivot, week-by-week, gates, benchmark (repo root)
 docs/
   architecture/hld.md               components, golden path, node table, failure modes
   architecture/data-model.md        domain model, full DDL, index strategy
   security/threat-model.md          trust boundaries, STRIDE, security test suite
-  decisions/                        ADRs 001–012
+  decisions/                        ADRs 001–016
   learning/                         interview notes — grows every session
 ```
 
