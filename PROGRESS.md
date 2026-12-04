@@ -2646,5 +2646,55 @@ share-token ADR reference was renumbered (013 is now the pivot). `CLAUDE.md` §5
 §10, §12 and §13 were updated so a later session does not read the old
 priorities as current.
 
-**Still to do in Week 0:** `src/app/audit/` plus its import-linter contract,
-the six golden fixture notebooks, and the red `tests/acceptance/test_audit_golden.py`.
+## Pivot — Week 0, part 2 (2026-12-04): fixtures, the audit package, the red test
+
+**Six golden fixtures** (`tests/audit_fixtures/`): clean, `fit_before_split`,
+`smote_before_split`, `entity_overlap`, `time_leak`, `post_outcome_column`. Each
+generates its own seeded data (no downloads) and prints one `ROC AUC:` line.
+Ground truth is **computed, never typed**: `build_audit_fixtures.py` runs each
+notebook for the claimed score and its bug-free twin for the true score, and
+writes `truth.json`. Measured:
+
+| fixture | claimed | true | inflation |
+|---|---|---|---|
+| clean | 0.9087 | 0.9100 | -0.0013 |
+| fit_before_split | 0.7985 | 0.5871 | +0.2114 |
+| smote_before_split | 0.9824 | 0.7458 | +0.2366 |
+| entity_overlap | 0.8846 | 0.5624 | +0.3222 |
+| time_leak | 0.8195 | 0.5275 | +0.2920 |
+| post_outcome_column | 0.9778 | 0.8105 | +0.1673 |
+
+**A deliberate departure from the plan.** The plan's fixture 2 is "scaler before
+split". A scaler fitted on all rows leaks almost nothing, so that fixture would
+measure a drop near 0.00, be correctly CLEARED, and make the week-3 gate
+("every planted bug CONFIRMED") unpassable by construction. `fit_before_split`
+fits the scaler *and* `SelectKBest` on all rows of a 300x300 dataset, where
+leakage is large. `test_audit_fixtures.py` pins this: every buggy fixture must
+inflate by at least its `min_inflation`, and it also fails if a notebook on
+disk drifts from its definition.
+
+**`src/app/audit/`** exists, with an import-linter contract (10th) forbidding
+`infrastructure`, `api`, `application`, `agents`, `worker`, `security`,
+SQLAlchemy, psycopg, redis, boto3, fastapi and LangGraph. The contract was
+proven to bite by planting a forbidden import and watching it break, then
+removing it; a contract on a still-empty package would otherwise be vacuous.
+
+**`tests/acceptance/test_audit_golden.py`** is red on purpose (17 tests, each
+failing with `No module named 'app.audit.api'`), under its own marker
+`audit_acceptance` and its own non-blocking CI job, `audit-golden`. It could not
+share the `acceptance` marker: that job has been a hard gate since week 11, and
+a known-red test there would mask a real regression. Its `run_audit` /
+`AuditResult` interface is **provisional**; what is fixed is what it asserts.
+
+**Found along the way:** `ruff` lints `.ipynb` files and its formatter rewrote
+the generated notebooks, which would have failed the drift test; the generated
+directory is now in `extend-exclude`. `imbalanced-learn` was added as a dev
+dependency (the SMOTE fixture needs it); `nbclient`/`ipykernel` are not needed
+until week 1.
+
+**Week 0 is done by its exit criteria,** except one item: "fixtures run by hand"
+is covered by the self-check test, not by a human.
+
+**Next: Week 1**, starting with the Windows tracing spike (days 1-2): the hidden
+setup cell through nbclient, `trace_runner` for scripts, and a `psutil`
+process-tree kill. Fallback per ADR-015: Linux-first under WSL2.

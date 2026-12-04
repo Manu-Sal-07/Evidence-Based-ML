@@ -74,6 +74,7 @@ dev = [
     # JavaScript anywhere else in it, and a load-test script Sri cannot read
     # without context-switching languages is a script he will not maintain.
     "locust>=2.31,<3.0",
+    "imbalanced-learn>=0.12",
 ]
 
 [build-system]
@@ -88,6 +89,11 @@ packages = ["src/app"]
 target-version = "py312"
 line-length = 100
 src = ["src"]
+# The golden audit notebooks are *generated* by build_audit_fixtures.py from
+# audit_fixture_defs.py and compared byte-for-structure by a test. Their imports
+# are deliberately shared between the buggy notebook and its corrected twin, so
+# some look unused, and a formatter rewriting them would fail the drift test.
+extend-exclude = ["tests/audit_fixtures/notebooks"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "UP", "B", "S", "C4", "SIM"]
@@ -225,6 +231,7 @@ source_modules = [
     "app.security",
     "app.agents",
     "app.infrastructure",
+    "app.audit",
 ]
 forbidden_modules = ["app.worker"]
 
@@ -281,6 +288,35 @@ forbidden_modules = [
 # and forgetting it fails only when the production image runs — never in CI,
 # which installs every group. Promoting a package means deleting it from this
 # list, which makes the promotion a visible, reviewed line in the diff.
+# ADR-013: the audit core must run as `pip install edml` with no Docker,
+# Postgres or Redis. That is only true if nothing under `app.audit` can reach
+# them, directly or through our own adapters: persistence is an adapter that
+# *calls* the audit core, never the other way round. `app.domain` and
+# `app.ml` stay importable (pure by their own contracts); everything with I/O
+# to a server does not.
+[[tool.importlinter.contracts]]
+name = "the audit core has no database, web, queue or storage dependencies"
+type = "forbidden"
+source_modules = ["app.audit"]
+forbidden_modules = [
+    "app.infrastructure",
+    "app.api",
+    "app.application",
+    "app.agents",
+    "app.worker",
+    "app.security",
+    "sqlalchemy",
+    "alembic",
+    "psycopg",
+    "psycopg_pool",
+    "redis",
+    "boto3",
+    "botocore",
+    "fastapi",
+    "langgraph",
+    "langchain_core",
+]
+
 [[tool.importlinter.contracts]]
 name = "app/ must not import dev-only packages"
 type = "forbidden"
@@ -308,4 +344,5 @@ markers = [
     "integration: requires Postgres/Redis/MinIO (testcontainers)",
     "security: tests/security first-class package (see docs/security/threat-model.md)",
     "acceptance: end-to-end golden path (docs/architecture/hld.md §4) — red by design through week 10, green since week 11's Skeptic and Decision engine landed",
+    "audit_acceptance: the audit MVP golden test (02 transition MVP plan.md, week 0) — red by design until week 3, when every planted bug is CONFIRMED",
 ]

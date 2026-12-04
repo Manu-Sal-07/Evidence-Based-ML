@@ -1,0 +1,59 @@
+{
+  "corrected_score_tolerance": 0.02,
+  "fixtures": [
+    {
+      "name": "clean",
+      "bug": null,
+      "expected_intervention": null,
+      "claimed_score": 0.9087,
+      "true_score": 0.91,
+      "inflation": -0.0013,
+      "metric": "roc_auc"
+    },
+    {
+      "name": "fit_before_split",
+      "bug": "FIT_BEFORE_SPLIT",
+      "expected_intervention": "MOVE_TRANSFORMERS_INTO_FOLDS",
+      "claimed_score": 0.7985,
+      "true_score": 0.5871,
+      "inflation": 0.2114,
+      "metric": "roc_auc"
+    },
+    {
+      "name": "smote_before_split",
+      "bug": "RESAMPLE_BEFORE_SPLIT",
+      "expected_intervention": "MOVE_RESAMPLING_INTO_FOLDS",
+      "claimed_score": 0.9824,
+      "true_score": 0.7458,
+      "inflation": 0.2366,
+      "metric": "roc_auc"
+    },
+    {
+      "name": "entity_overlap",
+      "bug": "ENTITY_OVERLAP",
+      "expected_intervention": "GROUP_SPLIT",
+      "claimed_score": 0.8846,
+      "true_score": 0.5624,
+      "inflation": 0.3222,
+      "metric": "roc_auc"
+    },
+    {
+      "name": "time_leak",
+      "bug": "TIME_ORDER_VIOLATED",
+      "expected_intervention": "TIME_SPLIT",
+      "claimed_score": 0.8195,
+      "true_score": 0.5275,
+      "inflation": 0.292,
+      "metric": "roc_auc"
+    },
+    {
+      "name": "post_outcome_column",
+      "bug": "POST_OUTCOME_COLUMN",
+      "expected_intervention": "DROP_COLUMN",
+      "claimed_score": 0.9778,
+      "true_score": 0.8105,
+      "inflation": 0.1673,
+      "metric": "roc_auc"
+    }
+  ]
+}

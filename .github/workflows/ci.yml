@@ -42,7 +42,7 @@ jobs:
         # integration needs Docker and is an order of magnitude slower, and
         # acceptance needs the same. A lint or unit failure should report
         # without waiting on a container pull.
-        run: uv run pytest -q -m "not integration and not acceptance"
+        run: uv run pytest -q -m "not integration and not acceptance and not audit_acceptance"
 
   acceptance:
     runs-on: ubuntu-latest
@@ -64,6 +64,30 @@ jobs:
 
       - name: pytest (acceptance — the golden path, green since week 11)
         run: uv run pytest -q -m acceptance
+
+  audit-golden:
+    runs-on: ubuntu-latest
+    # The audit MVP's golden test (`02 transition MVP plan.md`) is red on
+    # purpose until week 3. `continue-on-error` is the temporary part: when the
+    # intervention engine lands and this goes green, delete that one line and
+    # this becomes a hard gate, exactly as the `acceptance` job above did in
+    # week 11. It is a separate job, and not part of `acceptance`, so a
+    # known-red audit test can never mask a real regression in the platform's
+    # golden path.
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v3
+        with:
+          enable-cache: true
+
+      - name: Install dependencies (incl. dev group)
+        run: uv sync --locked --all-groups
+
+      - name: pytest (audit golden test, red until week 3)
+        run: uv run pytest -q -m audit_acceptance
 
   integration:
     runs-on: ubuntu-latest
