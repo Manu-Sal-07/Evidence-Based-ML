@@ -2895,3 +2895,18 @@ time ordering); metadata inference with a confirmation prompt.
 - Result: **all six fixtures reproduce their claimed score within 0.005**, locally and (two of them) in Docker.
 - Not yet: data checks on the captured frame (entity overlap, cross-split duplicates, time order, the four
   detectors) and metadata inference with a CLI confirm.
+
+## Audit MVP — Week 2, step 4: data checks (Week 2 exit met)
+
+- `analysis/data_checks.py` runs in the worker on the captured frame and the user's own recomputed folds.
+  It proposes candidates only; Week 3 interventions decide. Four checks: TARGET_PROXY_COLUMN → DROP_COLUMN,
+  ENTITY_OVERLAP → GROUP_SPLIT, TIME_ORDER_IGNORED → TIME_SPLIT, CROSS_SPLIT_DUPLICATES → DEDUPLICATE_THEN_SPLIT.
+- Honest limit: the capture holds only what the estimator and splitter saw, so a dropped ID or date column is
+  invisible. Entity structure is inferred from float columns that repeat exactly; a user-confirmed column is
+  accepted as a hint (`entity_columns`). The CLI prompt that supplies it lands with the CLI in Week 4.
+- Calibration finding: at the advisory MI floor of 0.30 the proxy check flagged an ordinary strongest
+  feature in 3 of 6 fixtures (including clean). Raised to 0.50, the strongest legitimate feature
+  `ml/leakage.py` measured in its own suite. Precision on real notebooks is unmeasured until the Week-5 benchmark.
+- Result: each planted data bug yields exactly its finding; clean and the two structural fixtures yield none.
+- Reused only `ml/association.py` (pure) rather than the full detectors: those need a profile and `ProblemSpec`,
+  which would pull `domain/` and `ml/profiling` into the trace image for advisory-grade signals.

@@ -7,7 +7,7 @@ strict types, no extra fields, bounded size.
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -24,9 +24,37 @@ class _Strict(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
 
+CheckKind = Literal[
+    "TARGET_PROXY_COLUMN", "ENTITY_OVERLAP", "TIME_ORDER_IGNORED", "CROSS_SPLIT_DUPLICATES"
+]
+Intervention = Literal["DROP_COLUMN", "GROUP_SPLIT", "TIME_SPLIT", "DEDUPLICATE_THEN_SPLIT"]
+
+
+class DataFinding(_Strict):
+    kind: CheckKind
+    intervention: Intervention
+    summary: str
+    columns: list[str] = Field(default_factory=list)
+    #: The number that justified raising it, so a report can show it.
+    measure: float
+    detail: dict[str, Any] = Field(default_factory=dict)
+
+
+class DataChecksResult(_Strict):
+    findings: list[DataFinding] = Field(default_factory=list)
+    #: Why the checks could not run, if they could not.
+    skipped: str | None = None
+    rows: int = 0
+    folds: int = 0
+
+
 class ReplayRequest(_Strict):
     plan: ReconstructionPlan
     tolerance: float = FIDELITY_TOLERANCE
+    #: Run the data checks too (only meaningful once the replay reproduced).
+    data_checks: bool = True
+    #: User-confirmed entity column(s); inferred from the features when absent.
+    entity_columns: list[str] | None = None
 
 
 class Coverage(_Strict):
@@ -50,6 +78,7 @@ class ReplayResult(_Strict):
     tolerance: float = FIDELITY_TOLERANCE
     reason: str | None = None
     coverage: Coverage = Field(default_factory=Coverage)
+    data: DataChecksResult | None = None
 
     @property
     def structural_interventions_allowed(self) -> bool:

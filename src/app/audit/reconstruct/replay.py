@@ -18,7 +18,7 @@ from typing import Any
 
 import numpy as np
 
-from app.audit.analysis.models import Coverage, ReplayResult
+from app.audit.analysis.models import Coverage, DataChecksResult, ReplayResult
 from app.audit.reconstruct.plan import ReconstructionPlan
 
 #: Metrics scored from a probability, not a hard label.
@@ -58,7 +58,14 @@ class CaptureItems:
         return self.get(f"data:{fp}")
 
 
-def replay(directory: Path, plan: ReconstructionPlan, tolerance: float) -> ReplayResult:
+def replay(
+    directory: Path,
+    plan: ReconstructionPlan,
+    tolerance: float,
+    *,
+    data_checks: bool = False,
+    entity_columns: list[str] | None = None,
+) -> ReplayResult:
     if plan.kind == "unverifiable":
         return ReplayResult(
             status="unverifiable",
@@ -88,6 +95,7 @@ def replay(directory: Path, plan: ReconstructionPlan, tolerance: float) -> Repla
         )
     claimed = float(plan.claimed_value)  # type: ignore[arg-type]
     diff = abs(score - claimed)
+    data = _run_data_checks(items, plan, entity_columns) if data_checks else None
     return ReplayResult(
         status="reproduced" if diff <= tolerance else "diverged",
         replayed_score=score,
@@ -96,6 +104,7 @@ def replay(directory: Path, plan: ReconstructionPlan, tolerance: float) -> Repla
         tolerance=tolerance,
         reason=None if diff <= tolerance else _diverged_reason(score, claimed, diff),
         coverage=coverage,
+        data=data,
     )
 
 
@@ -175,3 +184,38 @@ def _cv(items: CaptureItems, plan: ReconstructionPlan, coverage: Coverage) -> fl
         "test_score" if "test_score" in result else next(k for k in result if k.startswith("test_"))
     )
     return float(np.mean(result[key]))
+
+
+def _as_frame(value: Any) -> Any:
+    import pandas as pd
+
+    if isinstance(value, pd.DataFrame):
+        return value.reset_index(drop=True)
+    array = np.asarray(value)
+    return pd.DataFrame(array, columns=[f"c{i}" for i in range(array.shape[1])])
+
+
+def _run_data_checks(
+    items: CaptureItems, plan: ReconstructionPlan, entity_columns: list[str] | None
+) -> DataChecksResult:
+    """Never raises: a data check that crashes must not erase a good replay."""
+    import pandas as pd
+
+    from app.audit.analysis.data_checks import plan_folds, run_data_checks
+
+    try:
+        if plan.kind == "holdout":
+            split = items.get(f"split:{plan.split_seq}")
+            arrays = [items.data(fp) for fp in split["arrays"]]
+            x, y = _as_frame(arrays[int(plan.x_index)]), arrays[int(plan.y_index)]  # type: ignore[arg-type]
+            stratify = items.data(split["stratify"]) if split.get("stratify") else None
+            folds = plan_folds(plan, split, None, x, stratify, None)
+        else:
+            item = items.get(f"cv:{plan.split_seq}")
+            x, y = _as_frame(items.data(item["x"])), items.data(item["y"])
+            groups = items.data(item["groups"]) if item.get("groups") else None
+            folds = plan_folds(plan, {}, item, x, y, groups)
+        target = pd.Series(np.asarray(y).ravel())
+        return run_data_checks(x, target, folds, entity_columns=entity_columns)
+    except Exception as exc:  # noqa: BLE001
+        return DataChecksResult(skipped=f"{type(exc).__name__}: {str(exc)[:200]}")

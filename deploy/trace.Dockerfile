@@ -34,6 +34,9 @@ COPY src/app/audit/analysis         /app/app/audit/analysis
 COPY src/app/audit/reconstruct      /app/app/audit/reconstruct
 # reconstruct.plan reuses the pure lineage helpers from inspect.
 COPY src/app/audit/inspect          /app/app/audit/inspect
+# data_checks measures feature/target association with the platform's pure helper.
+COPY src/app/ml/__init__.py         /app/app/ml/__init__.py
+COPY src/app/ml/association.py      /app/app/ml/association.py
 
 # The rootfs is read-only at run time; the kernel, matplotlib and Jupyter need
 # somewhere writable, and /tmp is a tmpfs.
@@ -51,7 +54,7 @@ ENV PYTHONPATH=/app \
     MKL_NUM_THREADS=1
 
 # Fail the build, not the audit, if the entry point cannot import.
-RUN python -c "import app.audit.trace.container_entry, app.audit.trace.hooks, app.audit.analysis.worker"
+RUN python -c "import app.audit.trace.container_entry, app.audit.trace.hooks, app.audit.analysis.worker, app.audit.analysis.data_checks"
 
 USER 65534:65534
 WORKDIR /input

@@ -25,7 +25,13 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     request = ReplayRequest.model_validate_json(args.request.read_text(encoding="utf-8"))
-    result = replay(args.dir, request.plan, request.tolerance)
+    result = replay(
+        args.dir,
+        request.plan,
+        request.tolerance,
+        data_checks=request.data_checks,
+        entity_columns=request.entity_columns,
+    )
     args.out.write_text(result.model_dump_json(), encoding="utf-8")
     return 0
 

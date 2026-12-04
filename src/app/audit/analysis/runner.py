@@ -30,7 +30,12 @@ from app.audit.trace.notebook_runner import kill_process_tree
 
 class AnalysisRunner(Protocol):
     def replay(
-        self, artifact_dir: Path, plan: ReconstructionPlan, tolerance: float = FIDELITY_TOLERANCE
+        self,
+        artifact_dir: Path,
+        plan: ReconstructionPlan,
+        tolerance: float = FIDELITY_TOLERANCE,
+        *,
+        entity_columns: list[str] | None = None,
     ) -> ReplayResult: ...
 
 
@@ -60,13 +65,21 @@ class LocalAnalysisRunner:
         self._timeout = timeout
 
     def replay(
-        self, artifact_dir: Path, plan: ReconstructionPlan, tolerance: float = FIDELITY_TOLERANCE
+        self,
+        artifact_dir: Path,
+        plan: ReconstructionPlan,
+        tolerance: float = FIDELITY_TOLERANCE,
+        *,
+        entity_columns: list[str] | None = None,
     ) -> ReplayResult:
         with tempfile.TemporaryDirectory(prefix="edml-analysis-") as scratch:
             request = Path(scratch) / "request.json"
             out = Path(scratch) / "result.json"
             request.write_text(
-                ReplayRequest(plan=plan, tolerance=tolerance).model_dump_json(), encoding="utf-8"
+                ReplayRequest(
+                    plan=plan, tolerance=tolerance, entity_columns=entity_columns
+                ).model_dump_json(),
+                encoding="utf-8",
             )
             process = subprocess.Popen(  # noqa: S603 - fixed argv, no shell
                 [
@@ -128,12 +141,20 @@ class DockerAnalysisRunner:
         ]  # fmt: skip
 
     def replay(
-        self, artifact_dir: Path, plan: ReconstructionPlan, tolerance: float = FIDELITY_TOLERANCE
+        self,
+        artifact_dir: Path,
+        plan: ReconstructionPlan,
+        tolerance: float = FIDELITY_TOLERANCE,
+        *,
+        entity_columns: list[str] | None = None,
     ) -> ReplayResult:
         out = Path(tempfile.mkdtemp(prefix="edml-analysis-out-"))
         out.chmod(0o777)  # the container's uid 65534 must write result.json here
         (out / "request.json").write_text(
-            ReplayRequest(plan=plan, tolerance=tolerance).model_dump_json(), encoding="utf-8"
+            ReplayRequest(
+                plan=plan, tolerance=tolerance, entity_columns=entity_columns
+            ).model_dump_json(),
+            encoding="utf-8",
         )
         name = f"edml-analysis-{uuid.uuid4().hex[:12]}"
         try:

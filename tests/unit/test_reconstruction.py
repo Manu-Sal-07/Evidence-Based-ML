@@ -120,3 +120,22 @@ def test_a_hostile_result_file_is_rejected_not_trusted(tmp_path) -> None:
         assert read_result(path, plan, FIDELITY_TOLERANCE).status == "unverifiable"
     path.write_text("x" * 2_000_000, encoding="utf-8")
     assert "large" in (read_result(path, plan, FIDELITY_TOLERANCE).reason or "")
+
+
+#: Week-2 exit: each planted data bug yields exactly its finding; every other fixture yields none.
+EXPECTED_DATA_FINDING = {
+    "entity_overlap": ("ENTITY_OVERLAP", "GROUP_SPLIT"),
+    "time_leak": ("TIME_ORDER_IGNORED", "TIME_SPLIT"),
+    "post_outcome_column": ("TARGET_PROXY_COLUMN", "DROP_COLUMN"),
+}
+
+
+@pytest.mark.parametrize("name", NAMES)
+def test_each_planted_data_bug_yields_its_finding_and_nothing_else(name, results) -> None:
+    _, result = results[name]
+
+    assert result.data is not None and result.data.skipped is None
+    got = [(f.kind, f.intervention) for f in result.data.findings]
+    assert got == ([EXPECTED_DATA_FINDING[name]] if name in EXPECTED_DATA_FINDING else []), (
+        "the clean notebook especially must produce no hypothesis"
+    )
