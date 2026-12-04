@@ -26,8 +26,9 @@ from app.ml.association import measure_association
 #: A feature must carry at least this much normalised mutual information about the target.
 #: Not tuned on the audit fixtures alone: `ml/leakage.py` measured the strongest *legitimate*
 #: feature across its 12-dataset suite at 0.50, and a noisy re-encoding of the target at 0.78.
-#: 0.30 (that module's advisory floor) flagged an ordinary strongest feature in three of our
-#: six fixtures, so this uses 0.50. Precision here is still unmeasured on real notebooks; the
+#: At 0.10 (my first guess) the check flagged an ordinary strongest feature in three of our
+#: six fixtures; the clean one's reaches 0.41, so even that module's 0.30 advisory floor would
+#: still flag it. Hence 0.50. Precision here is still unmeasured on real notebooks; the
 #: Week-5 benchmark is where it gets measured, and a wrong hypothesis only costs one
 #: intervention run, not a wrong verdict.
 PROXY_MIN_MI = 0.50

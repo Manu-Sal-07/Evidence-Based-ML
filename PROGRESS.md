@@ -2904,8 +2904,10 @@ time ordering); metadata inference with a confirmation prompt.
 - Honest limit: the capture holds only what the estimator and splitter saw, so a dropped ID or date column is
   invisible. Entity structure is inferred from float columns that repeat exactly; a user-confirmed column is
   accepted as a hint (`entity_columns`). The CLI prompt that supplies it lands with the CLI in Week 4.
-- Calibration finding: at the advisory MI floor of 0.30 the proxy check flagged an ordinary strongest
-  feature in 3 of 6 fixtures (including clean). Raised to 0.50, the strongest legitimate feature
+- Calibration finding: at a first-guess threshold of 0.10 the proxy check flagged an ordinary strongest
+  feature in 3 of 6 fixtures (clean f1 0.41, smote f0 0.25, fit_before_split 0.13); even the advisory
+  0.30 floor would still flag clean. (An earlier version of this note wrongly said the run used 0.30.)
+  Raised to 0.50, the strongest legitimate feature
   `ml/leakage.py` measured in its own suite. Precision on real notebooks is unmeasured until the Week-5 benchmark.
 - Result: each planted data bug yields exactly its finding; clean and the two structural fixtures yield none.
 - Reused only `ml/association.py` (pure) rather than the full detectors: those need a profile and `ProblemSpec`,
