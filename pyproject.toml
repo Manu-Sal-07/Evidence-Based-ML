@@ -109,8 +109,9 @@ ignore = ["S101"]
 # S105/S106 (hardcoded password): fake secrets and tokens are the raw
 # material of a security test suite, not a finding.
 # S603: tests that run user-like code do so in a subprocess of `sys.executable`
-# with fixed arguments; there is no untrusted input to the command line.
-"tests/**/*.py" = ["S101", "S105", "S106", "S603"]
+# with fixed arguments (or the `docker` CLI by name); there is no untrusted
+# input to the command line.
+"tests/**/*.py" = ["S101", "S105", "S106", "S603", "S607"]
 
 # --- mypy: strict where invariants live, looser where third-party stubs live -
 [tool.mypy]

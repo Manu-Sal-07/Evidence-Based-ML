@@ -25,3 +25,4 @@ A decision without a documented trigger for reconsidering it becomes dogma.
 | [014](014-capture-and-reconstruct.md) | Capture and reconstruct; never rewrite user code | Accepted |
 | [015](015-trust-model-per-mode.md) | Trust model per mode; capture artifacts unpickled only inside a sandbox | Accepted |
 | [016](016-user-code-in-the-trace-run-only.md) | User code may run, but only in the trace run | Accepted · supersedes part of 003 |
+| [017](017-trace-image.md) | A separate image for audit trace runs | Accepted · extends 005, 015 |

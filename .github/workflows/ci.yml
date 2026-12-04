@@ -113,6 +113,11 @@ jobs:
         # forbidden import in `app/sandbox/runner.py` fails right here.
         run: docker build -f deploy/sandbox.Dockerfile -t evidence-driven-ml-sandbox:dev .
 
+      - name: Build the audit trace image (ADR-017)
+        # Fails here if the trace package grows an import the image lacks; the
+        # Dockerfile's own build-time import check is what catches it.
+        run: docker build -f deploy/trace.Dockerfile -t evidence-driven-ml-trace:dev .
+
       - name: pytest (integration)
         # testcontainers talks to the Docker daemon that ubuntu-latest
         # runners already provide — no `services:` block needed, since each

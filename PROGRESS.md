@@ -2765,3 +2765,24 @@ an `ignore_missing_imports`, per the repo's stubs-over-ignores rule.
 protocol), the 3-seed stability rerun, and the capture artifact. The Docker
 runner changes what the sandbox image contains and how it is mounted, so it
 waits on a design decision recorded in the session summary.
+
+### Week 1: the Docker runner (ADR-017, option A)
+
+`DockerTraceRunner` and `deploy/trace.Dockerfile` (sandbox contents plus
+nbclient/ipykernel/imbalanced-learn, versions pinned to what the local runner is
+tested against; only `app/audit/trace` is copied in). It shells out to the
+`docker` CLI, so no SDK dependency and no `app.infrastructure` import. Same
+posture as ADR-005: no network, read-only rootfs, uid 65534, all capabilities
+dropped, memory/cpu/pids limits, tmpfs `/tmp`. The notebook's directory is
+mounted read-only at `/input`; `/output` is the only writable mount.
+
+**Tests (10 integration + 5 unit, all passing).** All six fixtures trace in the
+container with the same claimed scores as local. A hostile notebook's network
+connect, DNS lookup, and writes to `/input`, `/` and `/etc` are all blocked. A
+timeout leaves no container behind; a 4 GB allocation under a 256 MB limit is
+reported as a failed run, not a hang. The parent treats `result.json` as hostile:
+size cap, strict schema (`extra="forbid"`, no coercion), never unpickled.
+
+**Week 1 status:** both runners done; claimed score 6/6. Still open: the 3-seed
+stability rerun and the capture artifact (pickled clones plus the raw frame),
+which week 2's reconstruction depends on.
