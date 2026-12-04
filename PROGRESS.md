@@ -2980,3 +2980,20 @@ time ordering); metadata inference with a confirmation prompt.
   bare `Command(resume=None)` as "no value" and crashes, so answers are resumed as a dict.
 - Not built: the cell-labelling LLM node (bigger injection surface, no decision depends on it). Not measured:
   explanation quality from a real model (stub only so far).
+
+## Audit MVP — Week 4, step 4: Jupyter magic and packaging
+
+- `audit/magic.py`: `%load_ext app.audit.magic`, then `%audit [path] [--docker]`. With no path it writes the cells
+  already run in the kernel (magics and the `%audit` line removed) to a temp script and audits that in a fresh
+  process, so it re-executes them and cannot see interactive state. Registered via `register_magic_function`;
+  verified against a real IPython shell. The plan wrote `%load_ext edml`; the module is `app.audit.magic` until
+  the package is renamed.
+- Wheel: `uv build --wheel` is 460 KB with 27 requirements; `edml` console script -> `app.edml:main`.
+  **Exit check:** clean venv on Windows (22 s install, audit of `clean` in 22 s) and a clean `python:3.12-slim`
+  container on Linux (install + audits of clean / fit_before_split / entity_overlap in 125 s total, same numbers to
+  4 decimals: corrected 0.6013 and 0.5716). Both well under the plan's 5 minutes.
+- **Not verified:** the "with an LLM" half of the exit check. Ollama is installed and running but has no model;
+  `ollama pull llama3.2` (~2 GB) is needed, then `EDML_LLM_PROVIDER=ollama edml audit nb.ipynb --llm`.
+- Honest packaging note: the wheel's dependencies include the whole platform (FastAPI, SQLAlchemy, boto3...)
+  because `pyproject.toml` has one dependency list. Splitting them into an `audit` core and a `server` extra is
+  the right fix before publishing to PyPI, but it touches the platform's install path, which is frozen until the gate.

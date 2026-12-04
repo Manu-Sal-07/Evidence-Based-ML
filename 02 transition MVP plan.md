@@ -199,13 +199,13 @@ A phase is done only when its gate passes; scope shrinks if a gate slips.
 
 ### Week 4 (~22 h): what the user touches
 
-- [ ] `edml audit <path>` CLI (Typer), with `--docker`, `--no-llm`, `--json`, and the exit codes from Scope
-- [ ] HTML and Markdown report (Jinja templates) showing each finding's evidence chain
-- [ ] Deterministic reference-pipeline generator for `edml_fixed_pipeline.py`
-- [ ] LangGraph audit graph with the in-memory checkpointer; interventions fan out with `Send`; interrupt for metadata confirmation
+- [x] `edml audit <path>` CLI (Typer), with `--docker`, `--no-llm`, `--json`, and the exit codes from Scope
+- [x] HTML and Markdown report (Jinja templates) showing each finding's evidence chain
+- [x] Deterministic reference-pipeline generator for `edml_fixed_pipeline.py`
+- [x] LangGraph audit graph with the in-memory checkpointer; interventions fan out with `Send`; interrupt for metadata confirmation
 - [ ] LLM nodes, each optional: post-outcome column suspicion, cell labelling for the report, narration. Schema-validated output, notebook text passed as delimited data, per-audit token budget.
 - [ ] Jupyter magic: `%load_ext edml`, then `%audit`
-- [ ] Package as a wheel; install into a clean venv on Windows and on Linux and run the fixtures
+- [x] Package as a wheel; install into a clean venv on Windows and on Linux and run the fixtures
 
 **Exit:** a fresh venv on both platforms runs `pip install` and then audits a fixture in under 5 minutes, with and without an LLM.
 
