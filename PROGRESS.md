@@ -2698,3 +2698,53 @@ is covered by the self-check test, not by a human.
 **Next: Week 1**, starting with the Windows tracing spike (days 1-2): the hidden
 setup cell through nbclient, `trace_runner` for scripts, and a `psutil`
 process-tree kill. Fallback per ADR-015: Linux-first under WSL2.
+
+---
+
+## Pivot — Week 1, days 1-2 (2026-12-04): the Windows tracing spike
+
+**Result: it works natively on Windows. The WSL2 fallback in ADR-015 is not
+needed.** Hook injection, partial traces on failure, and the process-tree kill
+all pass on Windows 11 with the repo's own interpreter.
+
+**Built (`src/app/audit/trace/`).** `hooks.py` patches scikit-learn, and
+xgboost/lightgbm/imbalanced-learn when present, in place: splitters,
+`train_test_split`, the CV helpers, every estimator's `fit`/`transform`/
+`predict`/`fit_resample`, and the metric functions. Events are JSON lines
+flushed per event, so a killed run keeps its trace. `script_runner.py` runs a
+script under the hooks with `runpy`. `notebook_runner.py` injects a hidden first
+cell through nbclient into an in-memory copy (the user's file is never
+touched), enforces a per-cell and a total budget, and kills the kernel's whole
+process tree with `psutil` on every exit path.
+
+**Tests (22 new, all passing).** Hooks are tested in subprocesses so the
+monkeypatching never leaks into the pytest process. All six fixtures trace in
+both script and notebook mode and print the score `truth.json` recorded.
+A notebook that spawns a grandchild process and sleeps is killed at its budget,
+and the grandchild is dead afterwards.
+
+**Bugs found by the tests, not by review.**
+1. Hooks patched only a class's own `__dict__`, so inherited methods
+   (`TransformerMixin.fit_transform`, imblearn's `BaseSampler.fit_resample`)
+   were never traced, which would have blinded the week-2 "fit before split"
+   check. Now patched on the defining class, found through the MRO, restricted
+   to sklearn/xgboost/lightgbm/imblearn modules.
+2. sklearn's `available_if` guards are descriptors, not functions; replacing one
+   makes `hasattr(pipe, "predict_proba")` lie. They are skipped, and a test
+   pins it.
+3. `time.monotonic` is ~15 ms-granular on Windows, so every event had `ms: 0`.
+   Now `perf_counter`.
+4. The final cleanup kill ran after the kernel had exited, when its pid could
+   already belong to another process. The runner now holds a `psutil.Process`
+   and checks `is_running()`, which compares creation time as well as the pid.
+
+**Deliberate choices.** `nbclient`, `nbformat`, `ipykernel` and `psutil` became
+main dependencies (they are what `pip install edml` needs); the server image
+does not use them. On Windows the parent sets the selector event loop policy,
+because zmq otherwise warns on every run. The parent process never executes
+user code; the kernel does.
+
+**Not yet done in week 1:** the `TraceRequest` sandbox type and the
+`TraceRunner` port with the Docker runner; automatic claimed-score
+identification from the trace; the 3-seed stability rerun; the capture artifact
+(pickled clones and the raw frame), which week 2's reconstruction needs.
