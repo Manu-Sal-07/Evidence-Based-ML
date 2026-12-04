@@ -2932,3 +2932,14 @@ time ordering); metadata inference with a confirmation prompt.
 - CI: `audit-golden` is now a hard gate. **Only run on Windows so far**; the Linux numbers are unverified.
 - Not built: nested CV, label permutation, adversarial validation (cut-order items), the
   evidence/claims mapping (deferred with the server wiring until the gate; ADR-013).
+
+## Audit MVP — Week 4, step 1: `edml audit`, report files, exit codes
+
+- `audit/cli.py` (Typer; `edml` console script): `edml audit PATH [--docker] [--json] [--out DIR] [--repeats N]`.
+  Exit 0 trustworthy / 1 inflated / 2 unverifiable / 3 audit error. An internal failure is one line and exit 3,
+  never a traceback (a traceback from user code or an unpickled object is untrusted text).
+- `audit/report/render.py`: `edml_report.md`, `edml_report.html`, `edml_result.json` (schema_version 1) from the
+  `AuditResult` alone. Column names are untrusted: HTML via Jinja autoescape plus a `default-src 'none'` CSP,
+  Markdown via `md_escape`. Tests inject `<script>`, a link and a code span.
+- Deps added: typer, jinja2. `--llm` and the LangGraph graph are the next step; `--no-llm` is the only mode.
+- Not yet: reference-pipeline generator, LangGraph graph, LLM nodes + token budget, Jupyter magic, wheel.

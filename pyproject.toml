@@ -53,6 +53,8 @@ dependencies = [
     "nbformat>=5.11.1",
     "ipykernel>=7.4.0",
     "psutil>=7.2.2",
+    "typer>=0.29.3",
+    "jinja2>=3.1",
 ]
 
 [dependency-groups]
@@ -81,6 +83,9 @@ dev = [
     "imbalanced-learn>=0.12",
     "types-psutil>=7.2.2.20261122",
 ]
+
+[project.scripts]
+edml = "app.audit.cli:main"
 
 [build-system]
 requires = ["hatchling"]
@@ -112,6 +117,8 @@ ignore = ["S101"]
 # with fixed arguments (or the `docker` CLI by name); there is no untrusted
 # input to the command line.
 "tests/**/*.py" = ["S101", "S105", "S106", "S603", "S607"]
+# Report templates are prose; wrapping them would change the rendered output.
+"src/app/audit/report/render.py" = ["E501"]
 
 # --- mypy: strict where invariants live, looser where third-party stubs live -
 [tool.mypy]
