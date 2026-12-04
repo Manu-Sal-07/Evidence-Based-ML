@@ -136,3 +136,51 @@ class Measurement(_Strict):
 
 class InterveneResult(_Strict):
     measurements: list[Measurement]
+
+
+# --- pipeline description (input to the reference-pipeline generator) --------------------
+
+Scalar = str | int | float | bool | None
+#: A public import path such as `sklearn.preprocessing.StandardScaler`. Validated again in the
+#: parent before it is ever written into generated code.
+_CLASS_PATH = r"^(sklearn|imblearn)(\.[a-z_][a-z0-9_]*)+\.[A-Z][A-Za-z0-9_]*$"
+
+
+class StepDescription(_Strict):
+    cls: str = Field(pattern=_CLASS_PATH, max_length=200)
+    #: Only plain values survive; an estimator-valued or array-valued parameter is listed in
+    #: `omitted` so the generated script says so instead of silently using a default.
+    params: dict[
+        Annotated[str, Field(pattern=r"^[A-Za-z_][A-Za-z0-9_]*$", max_length=100)], Scalar
+    ] = Field(default_factory=dict, max_length=60)
+    omitted: list[str] = Field(default_factory=list, max_length=60)
+
+
+class SplitDescription(_Strict):
+    kind: Literal["holdout", "cv"]
+    #: The user's splitter (cv only), if it could be described.
+    splitter: StepDescription | None = None
+    n_splits: int | None = Field(default=None, ge=2, le=1000)
+
+
+class PipelineDescription(_Strict):
+    pre: list[StepDescription] = Field(default_factory=list, max_length=20)
+    post: list[StepDescription] = Field(default_factory=list, max_length=20)
+    final: StepDescription | None = None
+    split: SplitDescription | None = None
+    metric: str | None = Field(default=None, pattern=r"^[A-Za-z_][A-Za-z0-9_]*$", max_length=100)
+    n_rows: int = 0
+    columns: list[Annotated[str, Field(max_length=200)]] = Field(
+        default_factory=list, max_length=2000
+    )
+    #: Steps that could not be described (not a public sklearn/imblearn class).
+    undescribed: list[str] = Field(default_factory=list, max_length=20)
+
+
+class DescribeRequest(_Strict):
+    plan: ReconstructionPlan
+
+
+class DescribeResult(_Strict):
+    description: PipelineDescription | None = None
+    reason: str | None = None

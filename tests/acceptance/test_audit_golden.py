@@ -47,6 +47,12 @@ CLEAN = [r for r in ROWS if not r["bug"]]
 #: excludes zero and a drop of at least this much.
 MIN_CONFIRMED_DROP = 0.01
 
+#: Looser than `TOLERANCE`, and measured rather than guessed. `fit_before_split` has 300 rows and
+#: 300 features; its 5-fold CV mean varies by sd 0.025 per seed (30 seeds: min 0.553, max 0.658,
+#: mean 0.614), and its recorded "true" 0.5871 is one low draw from that spread. A script that
+#: averages 5 seeds therefore cannot be expected to match one seed's truth to 0.02.
+REFERENCE_TOLERANCE = 0.035
+
 
 @functools.cache
 def _audit(name: str) -> Any:
@@ -112,3 +118,39 @@ def test_the_claimed_score_is_identified_from_the_notebook(row: dict[str, Any]) 
     result = _audit(row["name"])
 
     assert result.claimed_score == pytest.approx(row["claimed_score"], abs=0.005)
+
+
+@pytest.mark.parametrize("row", BUGGY, ids=lambda r: r["name"])
+def test_the_generated_reference_pipeline_runs_and_lands_near_the_true_score(
+    row: dict[str, Any],
+) -> None:
+    """End to end: the script edml writes, with the user's data pasted into its placeholder,
+    must reproduce the bug-free score. The data comes from the fixture's own setup cells,
+    which is the one thing the generator cannot recover from a notebook."""
+    import sys
+
+    sys.path.insert(0, str(FIXTURE_DIR))
+    from audit_fixture_defs import FIXTURES
+    from build_audit_fixtures import run_cells
+
+    from app.audit.report.reference import generate_reference_pipeline
+
+    fixture = next(f for f in FIXTURES if f.name == row["name"])
+    script = generate_reference_pipeline(_audit(row["name"]), row["name"])
+    assert script is not None
+
+    data, _ = run_cells(list(fixture.setup_cells))
+    frame, target = data["df"][data["features"]], data["df"][_target_of(data)]
+    patched = script.replace("X: pd.DataFrame = ...", "X = _X").replace(
+        "y: pd.Series = ...", "y = _y"
+    )
+    namespace: dict[str, Any] = {"_X": frame, "_y": target}
+    exec(compile(patched, "<edml_fixed_pipeline>", "exec"), namespace)  # noqa: S102
+
+    assert float(namespace["scores"].mean()) == pytest.approx(
+        row["true_score"], abs=REFERENCE_TOLERANCE
+    )
+
+
+def _target_of(namespace: dict[str, Any]) -> str:
+    return next(c for c in ("churned", "converted", "fraud") if c in namespace["df"].columns)

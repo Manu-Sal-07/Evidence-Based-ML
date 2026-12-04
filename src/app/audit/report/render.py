@@ -17,6 +17,7 @@ from typing import Any
 from jinja2 import Environment, StrictUndefined
 
 from app.audit.judge.verdict import AuditResult, Finding, FindingStatus, Verdict
+from app.audit.report.reference import generate_reference_pipeline
 
 SCHEMA_VERSION = 1
 
@@ -210,6 +211,9 @@ def write_all(result: AuditResult, source: Path, out_dir: Path) -> list[Path]:
         "edml_report.html": render_html(result, name),
         "edml_result.json": render_json(result, name),
     }
+    script = generate_reference_pipeline(result, name)
+    if script is not None:
+        files["edml_fixed_pipeline.py"] = script
     paths = []
     for filename, text in files.items():
         path = out_dir / filename

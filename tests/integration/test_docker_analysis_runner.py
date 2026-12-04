@@ -85,3 +85,19 @@ def test_interventions_run_in_the_container_and_agree_with_the_local_engine() ->
         assert boxed.fixed_scores == pytest.approx(plain.fixed_scores, abs=0.002)
     finally:
         trace.discard_artifacts()
+
+
+def test_describe_runs_in_the_container_and_returns_only_validated_data() -> None:
+    trace = DockerTraceRunner().run(NOTEBOOKS / "entity_overlap.ipynb")
+    try:
+        assert trace.ok and trace.artifact_dir
+        plan = build_plan(trace.events, trace.claimed_score)
+
+        described = DockerAnalysisRunner().describe(Path(trace.artifact_dir), plan)
+
+        assert described.description is not None, described.reason
+        assert described.description.final is not None
+        assert described.description.final.cls == "sklearn.ensemble.RandomForestClassifier"
+        assert described.description.split is not None and described.description.split.n_splits == 5
+    finally:
+        trace.discard_artifacts()

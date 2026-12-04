@@ -21,6 +21,8 @@ from pydantic import ValidationError
 from app.audit.analysis.models import (
     FIDELITY_TOLERANCE,
     MAX_RESULT_BYTES,
+    DescribeRequest,
+    DescribeResult,
     InterveneRequest,
     InterveneResult,
     InterventionSpec,
@@ -31,7 +33,7 @@ from app.audit.analysis.models import (
 from app.audit.reconstruct.plan import ReconstructionPlan
 from app.audit.trace.notebook_runner import kill_process_tree
 
-Op = Literal["replay", "intervene"]
+Op = Literal["replay", "intervene", "describe"]
 
 
 class AnalysisRunner(Protocol):
@@ -45,6 +47,8 @@ class AnalysisRunner(Protocol):
     ) -> ReplayResult: ...
 
     def intervene(self, artifact_dir: Path, request: InterveneRequest) -> InterveneResult: ...
+
+    def describe(self, artifact_dir: Path, plan: ReconstructionPlan) -> DescribeResult: ...
 
 
 def failed(plan: ReconstructionPlan, tolerance: float, reason: str) -> ReplayResult:
@@ -88,6 +92,15 @@ def read_intervene_result(path: Path, request: InterveneRequest) -> InterveneRes
             request, "the analysis worker returned the wrong number of results"
         )
     return result
+
+
+def read_describe_result(path: Path) -> DescribeResult:
+    try:
+        return DescribeResult.model_validate_json(_read_text(path))
+    except (OSError, ValueError, ValidationError) as exc:
+        return DescribeResult(
+            reason=f"the analysis worker returned no valid result ({type(exc).__name__})"
+        )
 
 
 def _replay_request(
@@ -155,6 +168,15 @@ class LocalAnalysisRunner:
             return _all_unverifiable(request, why or "unknown")
         try:
             return read_intervene_result(out, request)
+        finally:
+            shutil.rmtree(out.parent, ignore_errors=True)
+
+    def describe(self, artifact_dir: Path, plan: ReconstructionPlan) -> DescribeResult:
+        out, why = self._run("describe", artifact_dir, DescribeRequest(plan=plan).model_dump_json())
+        if out is None:
+            return DescribeResult(reason=why)
+        try:
+            return read_describe_result(out)
         finally:
             shutil.rmtree(out.parent, ignore_errors=True)
 
@@ -246,6 +268,15 @@ class DockerAnalysisRunner:
             return _all_unverifiable(request, why or "unknown")
         try:
             return read_intervene_result(out, request)
+        finally:
+            shutil.rmtree(out.parent, ignore_errors=True)
+
+    def describe(self, artifact_dir: Path, plan: ReconstructionPlan) -> DescribeResult:
+        out, why = self._run("describe", artifact_dir, DescribeRequest(plan=plan).model_dump_json())
+        if out is None:
+            return DescribeResult(reason=why)
+        try:
+            return read_describe_result(out)
         finally:
             shutil.rmtree(out.parent, ignore_errors=True)
 

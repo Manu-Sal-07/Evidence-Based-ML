@@ -25,7 +25,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.audit.analysis.models import Measurement, ReplayResult
+from app.audit.analysis.models import Measurement, PipelineDescription, ReplayResult
 from app.domain.significance import paired_interval
 
 MIN_CONFIRMED_DROP = 0.01
@@ -69,6 +69,8 @@ class AuditResult(BaseModel):
     corrected_score: float | None
     findings: list[Finding]
     replay: ReplayResult | None = None
+    #: The captured pipeline as plain data; the reference-pipeline generator reads it.
+    pipeline: PipelineDescription | None = None
     notes: list[str] = Field(default_factory=list)
 
 

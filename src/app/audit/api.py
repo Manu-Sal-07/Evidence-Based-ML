@@ -149,6 +149,7 @@ def _judge(trace: PipelineTrace, analyst: AnalysisRunner, repeats: int) -> Audit
             if status is FindingStatus.CONFIRMED:
                 confirmed.append(spec)
 
+    pipeline = analyst.describe(artifact, plan).description if plan.kind != "unverifiable" else None
     corrected = _corrected(analyst, artifact, plan, confirmed, findings, claimed, repeats, notes)
     return AuditResult(
         verdict=overall_verdict(findings, replay, claimed),
@@ -156,6 +157,7 @@ def _judge(trace: PipelineTrace, analyst: AnalysisRunner, repeats: int) -> Audit
         corrected_score=corrected,
         findings=findings,
         replay=replay,
+        pipeline=pipeline,
         notes=notes,
     )
 

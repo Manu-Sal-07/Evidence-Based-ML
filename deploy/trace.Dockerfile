@@ -54,7 +54,7 @@ ENV PYTHONPATH=/app \
     MKL_NUM_THREADS=1
 
 # Fail the build, not the audit, if the entry point cannot import.
-RUN python -c "import app.audit.trace.container_entry, app.audit.trace.hooks, app.audit.analysis.worker, app.audit.analysis.data_checks, app.audit.analysis.interventions"
+RUN python -c "import app.audit.trace.container_entry, app.audit.trace.hooks, app.audit.analysis.worker, app.audit.analysis.data_checks, app.audit.analysis.interventions, app.audit.analysis.describe"
 
 USER 65534:65534
 WORKDIR /input

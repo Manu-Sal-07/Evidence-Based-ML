@@ -89,6 +89,11 @@ def _summary(result: AuditResult, out: Path) -> None:
         typer.echo(f"  [{f.status.value}] {f.intervention}{drop}")
     for note in result.notes:
         typer.echo(f"  note: {note}")
+    if result.pipeline is None or result.pipeline.final is None:
+        undescribed = result.pipeline.undescribed if result.pipeline else []
+        typer.echo(
+            f"  note: no reference pipeline written (cannot describe: {undescribed or 'unknown'})"
+        )
     typer.echo(f"Report written to {out.resolve()}")
 
 

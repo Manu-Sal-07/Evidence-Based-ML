@@ -2943,3 +2943,17 @@ time ordering); metadata inference with a confirmation prompt.
   Markdown via `md_escape`. Tests inject `<script>`, a link and a code span.
 - Deps added: typer, jinja2. `--llm` and the LangGraph graph are the next step; `--no-llm` is the only mode.
 - Not yet: reference-pipeline generator, LangGraph graph, LLM nodes + token budget, Jupyter magic, wheel.
+
+## Audit MVP — Week 4, step 2: reference-pipeline generator
+
+- Worker op `describe` returns a validated `PipelineDescription` (public sklearn/imblearn class paths matching a
+  strict pattern, scalar params only; non-scalar params listed as `omitted`; composites such as ColumnTransformer
+  or a search are reported `undescribed`, never emitted hollow). Pipelines are flattened. Splitters have no
+  `get_params`, so their constructor params are read off the instance.
+- `report/reference.py` renders `edml_fixed_pipeline.py` by template: every value and column name goes through
+  `repr` as a literal; applies only CONFIRMED fixes; validation averages 5 seeds (a single CV run was off by 0.036).
+  Data loading is a marked placeholder: the generator cannot recover it from a notebook.
+- Found by the end-to-end test (it runs the generated script on the fixture data): holdout metric names
+  (`roc_auc_score`) are not `scoring=` strings; a Pipeline as the final estimator was emitted empty; splitters
+  crashed `describe`. All fixed. 4 of 5 buggy fixtures land within 0.02; `fit_before_split` is fixture noise
+  (see ADR-018) so that test uses a measured 0.035.
