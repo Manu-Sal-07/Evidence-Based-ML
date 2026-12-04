@@ -325,6 +325,23 @@ forbidden_modules = [
     "langchain_core",
 ]
 
+# ADR-015, Rule 1: the parent process never unpickles a capture. These modules
+# are the parent side of the audit; only `trace.hooks`/`capture` (inside the
+# sandbox), `reconstruct.replay` and the worker may touch pickle.
+[[tool.importlinter.contracts]]
+name = "parent-side audit modules never import pickle"
+type = "forbidden"
+source_modules = [
+    "app.audit.inspect",
+    "app.audit.trace.runner",
+    "app.audit.trace.docker_runner",
+    "app.audit.trace.model",
+    "app.audit.analysis.runner",
+    "app.audit.analysis.models",
+    "app.audit.reconstruct.plan",
+]
+forbidden_modules = ["pickle", "cPickle", "dill", "cloudpickle", "joblib"]
+
 [[tool.importlinter.contracts]]
 name = "app/ must not import dev-only packages"
 type = "forbidden"

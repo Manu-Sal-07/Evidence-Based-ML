@@ -2878,3 +2878,20 @@ partition, a reported `best_score_`, and a properly nested search (nothing).
 reconstruction and the 0.005 fidelity replay; data checks on the captured
 frame (the four existing detectors plus entity overlap, cross-split duplicates,
 time ordering); metadata inference with a confirmation prompt.
+
+## Audit MVP — Week 2, step 3: reconstruction and fidelity replay
+
+- `reconstruct/plan.py` (pure, parent-side): turns a trace and its claimed score into a `ReconstructionPlan`
+  (holdout | cv | unverifiable, with reasons). No claim, a search's `best_score_`, no split, or a cv call
+  whose mean is not the claim → unverifiable with a stated reason, never a guess.
+- `reconstruct/replay.py` + `analysis/worker.py` (unpickle; sandbox only): replays the user's own cloned
+  estimators on the user's own captured arrays with the user's own split parameters. Result is strict JSON.
+- `analysis/runner.py`: `LocalAnalysisRunner` (subprocess, timeout, tree kill) and `DockerAnalysisRunner`
+  (same isolation flags as the trace container, capture mounted read-only). Worker output is parsed as hostile
+  (size cap, strict schema); every failure becomes `unverifiable` with a reason.
+- New import-linter contract: parent-side audit modules never import pickle (shown to fire by injecting one).
+- `trace.Dockerfile` now also copies `analysis`, `reconstruct`, `inspect`; its build-time import check caught
+  the missing `inspect` copy.
+- Result: **all six fixtures reproduce their claimed score within 0.005**, locally and (two of them) in Docker.
+- Not yet: data checks on the captured frame (entity overlap, cross-split duplicates, time order, the four
+  detectors) and metadata inference with a CLI confirm.

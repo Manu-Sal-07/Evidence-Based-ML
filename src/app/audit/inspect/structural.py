@@ -32,7 +32,7 @@ _BEST_SCORE_TOLERANCE = 1e-6
 
 def structural_hypotheses(trace: PipelineTrace) -> list[Hypothesis]:
     top = [e for e in trace.events if e.get("depth") == 0]
-    split = _first_split(top)
+    split = first_split(top)
     found: list[Hypothesis] = []
     if split is not None:
         found.extend(_fits_before_split(top, split))
@@ -44,18 +44,18 @@ def structural_hypotheses(trace: PipelineTrace) -> list[Hypothesis]:
 # --- locating the split ---------------------------------------------------------
 
 
-def _first_split(top: list[dict[str, Any]]) -> dict[str, Any] | None:
+def first_split(top: list[dict[str, Any]]) -> dict[str, Any] | None:
     return next((e for e in top if e.get("call") in _SPLIT_CALLS), None)
 
 
-def _split_input(split: dict[str, Any]) -> dict[str, Any] | None:
+def split_input(split: dict[str, Any]) -> dict[str, Any] | None:
     if split["call"] == "train_test_split":
         inputs = split.get("inputs") or []
         return inputs[0] if inputs else None
     return split.get("x")
 
 
-def _ancestors(top: list[dict[str, Any]], target_fp: str | None) -> set[str]:
+def ancestors(top: list[dict[str, Any]], target_fp: str | None) -> set[str]:
     """Every fingerprint the split's input was derived from, itself included."""
     if not target_fp:
         return set()
@@ -79,11 +79,11 @@ def _ancestors(top: list[dict[str, Any]], target_fp: str | None) -> set[str]:
 
 
 def _fits_before_split(top: list[dict[str, Any]], split: dict[str, Any]) -> list[Hypothesis]:
-    data = _split_input(split)
+    data = split_input(split)
     if data is None:
         return []
     total_rows = data.get("rows")
-    ancestors = _ancestors(top, data.get("fp"))
+    fed_split = ancestors(top, data.get("fp"))
     steps: list[dict[str, Any]] = []
     for event in top:
         if event["seq"] >= split["seq"]:
@@ -98,7 +98,7 @@ def _fits_before_split(top: list[dict[str, Any]], split: dict[str, Any]) -> list
     if not steps:
         return []
 
-    traced = [e for e in steps if (e["x_out"] or {}).get("fp") in ancestors]
+    traced = [e for e in steps if (e["x_out"] or {}).get("fp") in fed_split]
     chosen, lineage = (traced, "fingerprint") if traced else (steps, "row-count")
     hypotheses = [_hypothesis("FIT_BEFORE_SPLIT", chosen, split, total_rows, lineage)]
     selectors = [e for e in chosen if e.get("module", "").startswith("sklearn.feature_selection")]
@@ -137,10 +137,10 @@ def _hypothesis(
 
 
 def _resampling_before_split(top: list[dict[str, Any]], split: dict[str, Any]) -> list[Hypothesis]:
-    data = _split_input(split)
+    data = split_input(split)
     if data is None:
         return []
-    ancestors = _ancestors(top, data.get("fp"))
+    fed_split = ancestors(top, data.get("fp"))
     resamplers = [
         e
         for e in top
@@ -150,7 +150,7 @@ def _resampling_before_split(top: list[dict[str, Any]], split: dict[str, Any]) -
     ]
     if not resamplers:
         return []
-    traced = [e for e in resamplers if (e.get("x_out") or {}).get("fp") in ancestors]
+    traced = [e for e in resamplers if (e.get("x_out") or {}).get("fp") in fed_split]
     chosen, lineage = (traced, "fingerprint") if traced else (resamplers, "row-count")
     names = [e["cls"] for e in chosen]
     before = chosen[0].get("x", {}).get("rows")
