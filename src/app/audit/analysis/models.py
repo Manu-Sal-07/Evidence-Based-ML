@@ -107,8 +107,11 @@ MAX_SPECS = 16
 class InterventionSpec(_Strict):
     kind: ImplementedIntervention
     #: Column names the intervention acts on (drop / group by / order by). Bounded.
+    # An entity key can be every static attribute of a row (30 columns in the benchmark's
+    # `entity_bc_a`), so this is a hostile-size bound like `PipelineDescription.columns`, not a
+    # statement about plausible keys. The first value, 20, crashed an audit the benchmark found.
     columns: list[Annotated[str, Field(max_length=200)]] = Field(
-        default_factory=list, max_length=20
+        default_factory=list, max_length=2000
     )
 
 

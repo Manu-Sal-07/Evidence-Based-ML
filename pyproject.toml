@@ -86,6 +86,12 @@ dev = [
 
 [project.scripts]
 edml = "app.edml:main"
+edml-mcp = "app.edml_mcp:main"
+
+[project.optional-dependencies]
+mcp = [
+    "mcp>=2.3,<3",
+]
 
 [build-system]
 requires = ["hatchling"]
@@ -119,6 +125,8 @@ ignore = ["S101"]
 "tests/**/*.py" = ["S101", "S105", "S106", "S603", "S607"]
 # Report templates are prose; wrapping them would change the rendered output.
 "src/app/audit/report/render.py" = ["E501"]
+# Benchmark cases embed generated notebook source and long descriptions; S101: scoring asserts.
+"benchmark/**/*.py" = ["E501", "S101", "S102"]
 
 # --- mypy: strict where invariants live, looser where third-party stubs live -
 [tool.mypy]
