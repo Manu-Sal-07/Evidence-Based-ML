@@ -2748,3 +2748,20 @@ user code; the kernel does.
 `TraceRunner` port with the Docker runner; automatic claimed-score
 identification from the trace; the 3-seed stability rerun; the capture artifact
 (pickled clones and the raw frame), which week 2's reconstruction needs.
+
+### Week 1, later the same day: the local half is complete
+
+`PipelineTrace` and `identify_claimed_score` (`trace/model.py`), the
+`TraceRunner` port and `LocalTraceRunner` (`trace/runner.py`) dispatching on
+`.ipynb` / `.py`. **Week 1's local exit criterion is met and exceeded: all six
+fixtures produce a trace in both modes, and the claimed score is identified
+automatically in 6 of 6** (the plan asked for 5 of 6). The score rule prefers a
+value that matches a number the notebook *printed*, and marks a
+nothing-printed fallback `traced` (weak); with no scored call at all it returns
+`None` and the CLI will ask rather than guess. Added `types-psutil` rather than
+an `ignore_missing_imports`, per the repo's stubs-over-ignores rule.
+
+**Still open in week 1:** the Docker runner (`TraceRequest` in the sandbox
+protocol), the 3-seed stability rerun, and the capture artifact. The Docker
+runner changes what the sandbox image contains and how it is mounted, so it
+waits on a design decision recorded in the session summary.
