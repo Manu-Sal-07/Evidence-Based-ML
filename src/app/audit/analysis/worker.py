@@ -13,18 +13,27 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from app.audit.analysis.models import ReplayRequest
+from app.audit.analysis.interventions import intervene
+from app.audit.analysis.models import InterveneRequest, ReplayRequest
 from app.audit.reconstruct.replay import replay
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m app.audit.analysis.worker")
+    parser.add_argument("--op", choices=["replay", "intervene"], default="replay")
     parser.add_argument("--dir", type=Path, required=True, help="directory holding capture.pkl")
     parser.add_argument("--request", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args(argv)
 
-    request = ReplayRequest.model_validate_json(args.request.read_text(encoding="utf-8"))
+    text = args.request.read_text(encoding="utf-8")
+    if args.op == "intervene":
+        args.out.write_text(
+            intervene(args.dir, InterveneRequest.model_validate_json(text)).model_dump_json(),
+            encoding="utf-8",
+        )
+        return 0
+    request = ReplayRequest.model_validate_json(text)
     result = replay(
         args.dir,
         request.plan,

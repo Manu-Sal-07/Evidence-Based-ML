@@ -169,3 +169,29 @@ def test_alpha_is_configurable_and_named_not_hardcoded() -> None:
     assert strict.alpha == 0.01
     assert lenient.alpha == 0.10
     assert DEFAULT_ALPHA == 0.05
+
+
+@pytest.mark.parametrize(
+    ("df", "expected"),
+    [(1, 12.706), (4, 2.776), (9, 2.262), (19, 2.093), (29, 2.045)],
+)
+def test_t_critical_matches_the_printed_t_table(df: int, expected: float) -> None:
+    from app.domain.significance import t_critical
+
+    assert t_critical(df) == pytest.approx(expected, abs=0.001)
+
+
+def test_the_interval_excludes_zero_exactly_when_the_test_is_significant() -> None:
+    from app.domain.significance import paired_interval, paired_significance
+
+    for deltas in ([0.02, 0.03, 0.01, 0.025, 0.02], [0.02, -0.03, 0.01, -0.025, 0.0]):
+        interval = paired_interval(deltas)
+        assert interval is not None
+        excludes_zero = interval.low > 0 or interval.high < 0
+        assert excludes_zero == paired_significance(deltas).significant
+
+
+def test_one_measurement_has_no_interval() -> None:
+    from app.domain.significance import paired_interval
+
+    assert paired_interval([0.05]) is None

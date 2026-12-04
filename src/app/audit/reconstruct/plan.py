@@ -82,10 +82,10 @@ def _pre_split_seqs(top: list[dict[str, Any]], split: dict[str, Any]) -> tuple[i
         e["seq"]
         for e in top
         if e["seq"] < split["seq"]
-        and e.get("call") == "fit_transform"
-        and not e.get("module", "").startswith("imblearn")
+        and e.get("call") in ("fit_transform", "fit_resample")
         and (e.get("x_out") or {}).get("fp") in anc
-        and (e.get("x") or {}).get("rows") == data.get("rows")
+        # A sampler changes the row count by design; a transformer must not.
+        and (e.get("call") == "fit_resample" or (e.get("x") or {}).get("rows") == data.get("rows"))
     )
 
 

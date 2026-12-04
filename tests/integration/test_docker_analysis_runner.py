@@ -60,3 +60,28 @@ def test_a_container_failure_is_unverifiable_not_an_exception(tmp_path: Path) ->
     result = DockerAnalysisRunner().replay(tmp_path, plan)
 
     assert result.status == "unverifiable" and result.reason
+
+
+def test_interventions_run_in_the_container_and_agree_with_the_local_engine() -> None:
+    from app.audit.analysis.models import InterveneRequest, InterventionSpec
+    from app.audit.analysis.runner import LocalAnalysisRunner
+
+    trace = DockerTraceRunner().run(NOTEBOOKS / "post_outcome_column.ipynb")
+    try:
+        assert trace.ok and trace.artifact_dir
+        plan = build_plan(trace.events, trace.claimed_score)
+        request = InterveneRequest(
+            plan=plan,
+            specs=[InterventionSpec(kind="DROP_COLUMN", columns=["retention_offer_minutes"])],
+            repeats=3,
+        )
+
+        in_container = DockerAnalysisRunner().intervene(Path(trace.artifact_dir), request)
+        locally = LocalAnalysisRunner().intervene(Path(trace.artifact_dir), request)
+
+        [boxed], [plain] = in_container.measurements, locally.measurements
+        assert boxed.status == "measured", boxed.reason
+        # Same estimators, same data, same seeds: the sandbox must not change the numbers.
+        assert boxed.fixed_scores == pytest.approx(plain.fixed_scores, abs=0.002)
+    finally:
+        trace.discard_artifacts()

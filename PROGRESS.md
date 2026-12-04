@@ -2912,3 +2912,23 @@ time ordering); metadata inference with a confirmation prompt.
 - Result: each planted data bug yields exactly its finding; clean and the two structural fixtures yield none.
 - Reused only `ml/association.py` (pure) rather than the full detectors: those need a profile and `ProblemSpec`,
   which would pull `domain/` and `ml/profiling` into the trace image for advisory-grade signals.
+
+## Audit MVP — Week 3: intervention engine and verdict (golden test green)
+
+- **`analysis/interventions.py`** (worker-side): re-runs the user's protocol and a fixed protocol at paired
+  repeats and returns raw per-repeat scores. Allow-listed `InterventionSpec` (`extra="forbid"`, bounded):
+  MOVE_TRANSFORMERS / MOVE_RESAMPLING_INTO_FOLDS, DROP_COLUMN, GROUP_SPLIT, TIME_SPLIT, DEDUPLICATE_THEN_SPLIT.
+- **`judge/verdict.py`** (parent, pure): CONFIRMED / SUSPECTED / CLEARED / UNVERIFIABLE from the per-repeat
+  scores only. `domain/significance.py` gained `t_critical` (bisection on the same incomplete beta; checked
+  against five printed t-table rows) and `paired_interval`. ADR-018.
+- **`api.run_audit`**: trace → plan → replay (+ data checks) → hypotheses → interventions → judge. Corrected
+  score measured with all confirmed fixes applied together.
+- **Results (all six fixtures):** clean TRUSTWORTHY (corrected 0.9087 vs true 0.91); the five planted bugs
+  INFLATED and CONFIRMED with CIs well above zero; corrected-score error 0.0004–0.0142 against a 0.02
+  tolerance. `fit_before_split` (0.0142) is the thin one: 10 repeats of a single holdout.
+- Fixes found on the way: the plan dropped sampler steps from the pre-split chain (excluded imblearn, and
+  required equal row counts); a transformer called without `y` made the raw target unrecoverable.
+- Docker: `intervene` op in the same worker; container and local agree within 0.002. Image rebuilt.
+- CI: `audit-golden` is now a hard gate. **Only run on Windows so far**; the Linux numbers are unverified.
+- Not built: nested CV, label permutation, adversarial validation (cut-order items), the
+  evidence/claims mapping (deferred with the server wiring until the gate; ADR-013).

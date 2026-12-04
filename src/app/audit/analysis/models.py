@@ -7,7 +7,7 @@ strict types, no extra fields, bounded size.
 
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -83,3 +83,56 @@ class ReplayResult(_Strict):
     @property
     def structural_interventions_allowed(self) -> bool:
         return self.status == "reproduced"
+
+
+# --- interventions ---------------------------------------------------------------------
+
+#: The allow-list of what the engine can do (ADR-003's pattern, ADR-016's rule: no LLM-written
+#: code ever runs). A spec naming anything else fails validation before it reaches the worker.
+ImplementedIntervention = Literal[
+    "MOVE_TRANSFORMERS_INTO_FOLDS",
+    "MOVE_RESAMPLING_INTO_FOLDS",
+    "DROP_COLUMN",
+    "GROUP_SPLIT",
+    "TIME_SPLIT",
+    "DEDUPLICATE_THEN_SPLIT",
+]
+
+#: Repeats of the user's protocol vs the fixed protocol. Paired by repeat index.
+DEFAULT_REPEATS = 10
+MAX_REPEATS = 50
+MAX_SPECS = 16
+
+
+class InterventionSpec(_Strict):
+    kind: ImplementedIntervention
+    #: Column names the intervention acts on (drop / group by / order by). Bounded.
+    columns: list[Annotated[str, Field(max_length=200)]] = Field(
+        default_factory=list, max_length=20
+    )
+
+
+class InterveneRequest(_Strict):
+    plan: ReconstructionPlan
+    specs: list[InterventionSpec] = Field(max_length=MAX_SPECS)
+    repeats: int = Field(default=DEFAULT_REPEATS, ge=2, le=MAX_REPEATS)
+    #: `each`: measure every spec alone against the user's protocol.
+    #: `combined`: apply all specs together, in the fixed order, as one fixed protocol.
+    mode: Literal["each", "combined"] = "each"
+
+
+class Measurement(_Strict):
+    """Per-repeat scores. The worker reports numbers; the policy (in the parent) judges them."""
+
+    specs: list[InterventionSpec]
+    status: Literal["measured", "unverifiable"]
+    #: Score of the user's own protocol on each repeat, and of the fixed protocol, same repeats.
+    user_scores: list[float] = Field(default_factory=list)
+    fixed_scores: list[float] = Field(default_factory=list)
+    reason: str | None = None
+    #: What varied between repeats, so a reader knows what the interval is an interval *of*.
+    varies: Literal["split_and_model_seed", "model_seed_only"] = "split_and_model_seed"
+
+
+class InterveneResult(_Strict):
+    measurements: list[Measurement]

@@ -339,6 +339,8 @@ source_modules = [
     "app.audit.analysis.runner",
     "app.audit.analysis.models",
     "app.audit.reconstruct.plan",
+    "app.audit.judge",
+    "app.audit.api",
 ]
 forbidden_modules = ["pickle", "cPickle", "dill", "cloudpickle", "joblib"]
 

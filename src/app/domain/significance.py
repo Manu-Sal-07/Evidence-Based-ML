@@ -200,3 +200,56 @@ def _continued_fraction(a: float, b: float, x: float) -> float:
             break
 
     return h
+
+
+def t_critical(degrees_of_freedom: int, *, alpha: float = DEFAULT_ALPHA) -> float:
+    """The two-sided critical value: the `t` whose two-sided p-value is exactly `alpha`.
+
+    Found by bisection on the same `_regularized_incomplete_beta` the p-value uses, so the
+    interval and the test cannot disagree (a mean whose interval excludes zero is
+    significant at `alpha`, and conversely). p falls monotonically as |t| grows, which is
+    what makes bisection valid; 200 halvings far exceed double precision.
+    """
+    if degrees_of_freedom < 1:
+        raise ValueError("degrees_of_freedom must be at least 1")
+    df = float(degrees_of_freedom)
+
+    def p_two_sided(t: float) -> float:
+        return _regularized_incomplete_beta(df / (df + t * t), df / 2.0, 0.5)
+
+    low, high = 0.0, 1.0
+    while p_two_sided(high) > alpha:  # grow until the bracket contains the root
+        high *= 2.0
+        if high > 1e6:
+            raise ValueError("no critical value found; alpha is implausibly small")
+    for _ in range(200):
+        mid = (low + high) / 2.0
+        if p_two_sided(mid) > alpha:
+            low = mid
+        else:
+            high = mid
+    return (low + high) / 2.0
+
+
+@dataclass(frozen=True)
+class MeanInterval:
+    mean: float
+    low: float
+    high: float
+    n: int
+
+
+def paired_interval(
+    deltas: Sequence[float], *, alpha: float = DEFAULT_ALPHA
+) -> MeanInterval | None:
+    """The mean of `deltas` with a two-sided `1 - alpha` t-interval; `None` below two deltas.
+
+    `None` rather than a zero-width interval: with one measurement the spread was not
+    measured, and an interval of width zero would read as certainty.
+    """
+    n = len(deltas)
+    if n < 2:
+        return None
+    mean = statistics.fmean(deltas)
+    half = t_critical(n - 1, alpha=alpha) * statistics.stdev(deltas) / math.sqrt(n)
+    return MeanInterval(mean=mean, low=mean - half, high=mean + half, n=n)

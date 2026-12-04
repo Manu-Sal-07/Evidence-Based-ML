@@ -1,7 +1,7 @@
 """The audit MVP's golden test (`02 transition MVP plan.md`, Week 0).
 
-**Red on purpose. It stays red until Week 3**, when the intervention engine
-and the verdict policy exist. It is the finish line, written first: it says
+**Written red on purpose; green since Week 3**, when the intervention engine
+and the verdict policy landed (ADR-018). It is the finish line, written first: it says
 what "done" means for the core engine before any of the engine exists, so the
 engine is built toward a fixed target and not the other way round.
 
@@ -22,12 +22,12 @@ not move is what is *asserted*: verdict, per-finding status, measured drop
 with its confidence interval, and the corrected score.
 
 Run it with `uv run pytest -m audit_acceptance`. It is excluded from the unit
-job and runs in its own non-blocking CI job until week 3, the same pattern the
-platform's golden path used before week 11.
+job and runs in its own CI job, now a hard gate.
 """
 
 from __future__ import annotations
 
+import functools
 import json
 from pathlib import Path
 from typing import Any
@@ -48,7 +48,10 @@ CLEAN = [r for r in ROWS if not r["bug"]]
 MIN_CONFIRMED_DROP = 0.01
 
 
+@functools.cache
 def _audit(name: str) -> Any:
+    # Cached: one audit per fixture, asserted on from several tests, because an audit is
+    # a real traced run plus repeated cross-validation (about a minute each).
     # Imported inside the function so that, until week 3, the failure is a
     # clear "ModuleNotFoundError: app.audit.api" per fixture instead of one
     # collection error that hides which fixtures would otherwise pass.

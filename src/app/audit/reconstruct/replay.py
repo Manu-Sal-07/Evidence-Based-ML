@@ -22,7 +22,7 @@ from app.audit.analysis.models import Coverage, DataChecksResult, ReplayResult
 from app.audit.reconstruct.plan import ReconstructionPlan
 
 #: Metrics scored from a probability, not a hard label.
-_PROBA_METRICS = {"roc_auc_score", "average_precision_score", "log_loss"}
+PROBA_METRICS = {"roc_auc_score", "average_precision_score", "log_loss"}
 
 
 class MissingItem(Exception):  # noqa: N818 - reads better as a domain word than an error suffix
@@ -157,7 +157,7 @@ def _holdout(items: CaptureItems, plan: ReconstructionPlan, coverage: Coverage) 
     coverage.final_estimator = type(final).__name__
     final.fit(x_train, y_train)
     metric = getattr(metrics, str(plan.metric))
-    if plan.metric in _PROBA_METRICS:
+    if plan.metric in PROBA_METRICS:
         proba = final.predict_proba(x_test)
         predicted = proba[:, 1] if proba.shape[1] == 2 else proba
     else:

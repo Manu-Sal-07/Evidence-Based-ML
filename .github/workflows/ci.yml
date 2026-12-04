@@ -67,14 +67,8 @@ jobs:
 
   audit-golden:
     runs-on: ubuntu-latest
-    # The audit MVP's golden test (`02 transition MVP plan.md`) is red on
-    # purpose until week 3. `continue-on-error` is the temporary part: when the
-    # intervention engine lands and this goes green, delete that one line and
-    # this becomes a hard gate, exactly as the `acceptance` job above did in
-    # week 11. It is a separate job, and not part of `acceptance`, so a
-    # known-red audit test can never mask a real regression in the platform's
-    # golden path.
-    continue-on-error: true
+    # The audit MVP's golden test (`02 transition MVP plan.md`). Green since week 3, so this is
+    # a hard gate. It stays a separate job from `acceptance` so the two goldens fail independently.
     steps:
       - uses: actions/checkout@v4
 
@@ -86,7 +80,7 @@ jobs:
       - name: Install dependencies (incl. dev group)
         run: uv sync --locked --all-groups
 
-      - name: pytest (audit golden test, red until week 3)
+      - name: pytest (audit golden test)
         run: uv run pytest -q -m audit_acceptance
 
   integration:
