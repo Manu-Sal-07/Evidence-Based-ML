@@ -49,12 +49,12 @@ class NotebookRunResult:
     notes: list[str] = field(default_factory=list)
 
 
-def _setup_cell_source(trace_out: Path) -> str:
+def _setup_cell_source(trace_out: Path, seed_offset: int = 0) -> str:
     return (
         "import os\n"
         'os.environ.setdefault("MPLBACKEND", "Agg")\n'
         "from app.audit.trace import hooks as _edml_hooks\n"
-        f"_edml_hooks.install({str(trace_out)!r})\n"
+        f"_edml_hooks.install({str(trace_out)!r}, seed_offset={int(seed_offset)})\n"
         "del _edml_hooks\n"
     )
 
@@ -103,6 +103,7 @@ def run_notebook(
     *,
     cell_timeout: int = 600,
     total_timeout: int = 1800,
+    seed_offset: int = 0,
 ) -> NotebookRunResult:
     if sys.platform == "win32":
         # zmq needs a selector loop; the default Proactor loop works only via
@@ -114,7 +115,7 @@ def run_notebook(
         # user's file and not ours to complain about.
         warnings.simplefilter("ignore")
         nb = nbformat.read(str(notebook), as_version=4)
-    hidden = nbformat.v4.new_code_cell(_setup_cell_source(trace_out))
+    hidden = nbformat.v4.new_code_cell(_setup_cell_source(trace_out, seed_offset))
     hidden.metadata["tags"] = [HIDDEN_CELL_TAG]
     nb.cells.insert(0, hidden)
 

@@ -49,13 +49,18 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--target", required=True)
     parser.add_argument("--total-timeout", type=int, default=1800)
     parser.add_argument("--cell-timeout", type=int, default=600)
+    parser.add_argument("--seed-offset", type=int, default=0)
     args = parser.parse_args(argv)
 
     target = INPUT_DIR / _safe_name(args.target)
     trace = OUTPUT_DIR / TRACE_NAME
     if target.suffix == ".ipynb":
         outcome = run_notebook(
-            target, trace, cell_timeout=args.cell_timeout, total_timeout=args.total_timeout
+            target,
+            trace,
+            cell_timeout=args.cell_timeout,
+            total_timeout=args.total_timeout,
+            seed_offset=args.seed_offset,
         )
         _write_result(outcome.ok, outcome.timed_out, outcome.error, outcome.stdout)
         return 0
@@ -68,6 +73,8 @@ def main(argv: list[str] | None = None) -> int:
                     "app.audit.trace.script_runner",
                     "--out",
                     str(trace),
+                    "--seed-offset",
+                    str(args.seed_offset),
                     str(target),
                 ],
                 capture_output=True,

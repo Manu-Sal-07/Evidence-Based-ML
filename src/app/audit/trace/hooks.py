@@ -82,6 +82,7 @@ class _State:
         self.lock = threading.Lock()
         self.start = time.perf_counter()
         self.unhooked: set[str] = set()
+        self.seed_offset = 0
 
     @property
     def depth(self) -> int:
@@ -339,18 +340,82 @@ def _metric_summary(name: str) -> Callable[..., dict[str, Any]]:
     return summarise
 
 
+# --- seed variation (the one deliberate exception to "observe only") ----------
+#
+# The stability rerun asks "is the claimed score a lucky seed?". Answering it
+# means the run must differ, so with `seed_offset != 0` (and only then) every
+# integer `random_state` on an estimator, a splitter or `train_test_split` is
+# shifted for the duration of the call and restored afterwards. Offset 0 changes
+# nothing, which a test pins. User-written data generation is NOT re-seeded:
+# for a real notebook the data comes from a file, and varying it would measure
+# something else.
+
+
+def _shift(value: Any) -> Any:
+    if isinstance(value, int) and not isinstance(value, bool):
+        return value + _state.seed_offset
+    return value
+
+
+@contextlib.contextmanager
+def _shifted(obj: Any):  # noqa: ANN202
+    original = getattr(obj, "random_state", None)
+    shifted = _shift(original)
+    if shifted is original or shifted == original:
+        yield
+        return
+    obj.random_state = shifted
+    try:
+        yield
+    finally:
+        obj.random_state = original
+
+
+def _shifted_iter(obj: Any, generator: Any) -> Any:
+    """A generator body runs lazily, long after the wrapper returned, so the
+    shift has to wrap each `next()` and not just the call that created it."""
+    while True:
+        with _shifted(obj):
+            try:
+                item = next(generator)
+            except StopIteration:
+                return
+        yield item
+
+
+def _seed_shifted(original: Callable[..., Any], kind: str) -> Callable[..., Any]:
+    @functools.wraps(original)
+    def wrapper(*args: Any, **kwargs: Any) -> Any:
+        if kind == "kwarg":
+            if "random_state" in kwargs:
+                kwargs["random_state"] = _shift(kwargs["random_state"])
+            return original(*args, **kwargs)
+        owner = args[0]
+        if inspect.isgeneratorfunction(original):
+            return _shifted_iter(owner, original(*args, **kwargs))
+        with _shifted(owner):
+            return original(*args, **kwargs)
+
+    return wrapper
+
+
 # --- installing ----------------------------------------------------------------
 
 
 def _patch_attr(
-    owner: Any, name: str, label: str, summarise: Callable[..., dict[str, Any]]
+    owner: Any,
+    name: str,
+    label: str,
+    summarise: Callable[..., dict[str, Any]],
+    shift: str | None = None,
 ) -> None:
     original = owner.__dict__.get(name) if inspect.isclass(owner) else getattr(owner, name, None)
     # Skip descriptors such as sklearn's `available_if`: replacing one with a
     # plain function would make `hasattr(pipe, "predict_proba")` lie.
     if original is None or not inspect.isfunction(original) or getattr(original, _MARK, False):
         return
-    setattr(owner, name, _traced(label, original, summarise))
+    inner = _seed_shifted(original, shift) if shift and _state.seed_offset else original
+    setattr(owner, name, _traced(label, inner, summarise))
 
 
 #: Only classes from these libraries are patched. Walking the MRO reaches
@@ -359,7 +424,9 @@ def _patch_attr(
 _PATCHABLE_PREFIXES = ("sklearn.", "xgboost.", "lightgbm.", "imblearn.")
 
 
-def _patch_defining_class(cls: type, method: str, summarise: Callable[..., dict[str, Any]]) -> None:
+def _patch_defining_class(
+    cls: type, method: str, summarise: Callable[..., dict[str, Any]], shift: str | None = None
+) -> None:
     """Patch `method` on the class that *defines* it, found through the MRO.
 
     Patching only `cls.__dict__` misses inherited methods: `StandardScaler`
@@ -370,7 +437,7 @@ def _patch_defining_class(cls: type, method: str, summarise: Callable[..., dict[
     for owner in cls.__mro__:
         if method in owner.__dict__:
             if owner.__module__.startswith(_PATCHABLE_PREFIXES):
-                _patch_attr(owner, method, method, summarise)
+                _patch_attr(owner, method, method, summarise, shift)
             return
 
 
@@ -394,7 +461,7 @@ def _estimator_classes() -> list[type]:
     return classes
 
 
-def install(out: str | os.PathLike[str] | None = None) -> None:
+def install(out: str | os.PathLike[str] | None = None, seed_offset: int = 0) -> None:
     """Patch the ML libraries and start logging to `out` (JSON lines).
 
     Safe to call twice. `out` defaults to `$EDML_TRACE_OUT`. Without either,
@@ -407,6 +474,7 @@ def install(out: str | os.PathLike[str] | None = None) -> None:
     if _state.installed:
         return
     _state.installed = True
+    _state.seed_offset = seed_offset
     _state.start = time.perf_counter()
 
     import sklearn.metrics as sk_metrics
@@ -415,7 +483,7 @@ def install(out: str | os.PathLike[str] | None = None) -> None:
 
     for func in ("train_test_split",):
         for module in (sk_model_selection, sk_split):
-            _patch_attr(module, func, func, _split_summary)
+            _patch_attr(module, func, func, _split_summary, "kwarg")
     for func in ("cross_val_score", "cross_validate", "cross_val_predict"):
         for module in (
             sk_model_selection,
@@ -430,7 +498,7 @@ def install(out: str | os.PathLike[str] | None = None) -> None:
 
     for cls in _estimator_classes():
         for method in ESTIMATOR_METHODS:
-            _patch_defining_class(cls, method, _estimator_summary(method))
+            _patch_defining_class(cls, method, _estimator_summary(method), "attr")
 
     # Splitter objects: `.split` is a generator function, so it is logged when
     # created. That is enough to know which splitter ran, on what data, grouped
@@ -442,6 +510,9 @@ def install(out: str | os.PathLike[str] | None = None) -> None:
             and inspect.isfunction(original)
             and not getattr(original, _MARK, False)
         ):
-            splitter_cls.split = _traced("split", original, _splitter_summary)
+            inner = _seed_shifted(original, "attr") if _state.seed_offset else original
+            splitter_cls.split = _traced("split", inner, _splitter_summary)
 
-    _emit({"seq": -1, "depth": 0, "call": "install", "pid": os.getpid()})
+    _emit(
+        {"seq": -1, "depth": 0, "call": "install", "pid": os.getpid(), "seed_offset": seed_offset}
+    )

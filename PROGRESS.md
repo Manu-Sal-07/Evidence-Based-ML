@@ -2786,3 +2786,32 @@ size cap, strict schema (`extra="forbid"`, no coercion), never unpickled.
 **Week 1 status:** both runners done; claimed score 6/6. Still open: the 3-seed
 stability rerun and the capture artifact (pickled clones plus the raw frame),
 which week 2's reconstruction depends on.
+
+### Week 1: seed-stability rerun, and week 1 is done
+
+`hooks.install(seed_offset=N)` and `trace/stability.py`. **The one place hooks
+stop being observe-only, and only when the offset is non-zero:** integer
+`random_state`s on estimators, splitters and `train_test_split` are shifted for
+the duration of the call and restored after it. Offset 0 is pinned byte-identical
+to a plain `python script.py`. Alternatives rejected: replacing
+`np.random.RandomState` globally (sklearn's own `isinstance` checks would break
+on objects built before the patch) and rewriting user code (ADR-014). Not
+re-seeded: user-written data generation, deliberately, since a real notebook's
+data comes from a file.
+
+Found writing it: `KFold.split` is a generator, so its body runs *after* the
+wrapper returns; a shift around the call alone silently does nothing. The shift
+now wraps each `next()`. Test pins it, and pins that `cv.random_state` is restored.
+
+Measured on the fixtures (3 runs each): the single 90-row holdout in
+`fit_before_split` moves visibly with the seed; `clean`'s 5-fold mean over
+1000 rows stays within 0.02.
+
+**Week 1 exit, all of it:** both runners trace all six fixtures; the claimed
+score is identified 6/6; `--docker` is isolated (no network, read-only, killed on
+timeout); stability rerun works through all three runners. **80 trace-related
+tests pass** (unit, Docker integration, fixtures).
+
+**Carried into week 2:** the capture artifact (pickled clones plus the raw frame
+at the first fit). It is deliberately not started: its shape is dictated by what
+reconstruction needs, so it is the first task of week 2, not the last of week 1.

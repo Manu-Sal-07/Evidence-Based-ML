@@ -58,7 +58,7 @@ class DockerTraceRunner:
         self._image = image
         self._limits = limits or TraceLimits()
 
-    def run(self, target: Path) -> PipelineTrace:
+    def run(self, target: Path, seed_offset: int = 0) -> PipelineTrace:
         target = target.resolve()
         if target.suffix not in (".ipynb", ".py"):
             raise ValueError(f"cannot audit {target.name}: expected a .ipynb or .py file")
@@ -68,7 +68,7 @@ class DockerTraceRunner:
             out = Path(out_dir)
             # The container runs as uid 65534 and must be able to write here.
             out.chmod(0o777)
-            outcome = self._run_container(name, target, out)
+            outcome = self._run_container(name, target, out, seed_offset)
             trace_file = out / "trace.jsonl"
             events = (
                 load_events(trace_file)
@@ -87,7 +87,7 @@ class DockerTraceRunner:
             claimed_score=identify_claimed_score(events, result.stdout),
         )
 
-    def _command(self, name: str, target: Path, out: Path) -> list[str]:
+    def _command(self, name: str, target: Path, out: Path, seed_offset: int) -> list[str]:
         lim = self._limits
         return [
             "docker", "run", "--rm", "--name", name,
@@ -107,15 +107,18 @@ class DockerTraceRunner:
             "--target", target.name,
             "--total-timeout", str(lim.total_timeout),
             "--cell-timeout", str(lim.cell_timeout),
+            "--seed-offset", str(seed_offset),
         ]  # fmt: skip
 
-    def _run_container(self, name: str, target: Path, out: Path) -> _ContainerResult | None:
+    def _run_container(
+        self, name: str, target: Path, out: Path, seed_offset: int
+    ) -> _ContainerResult | None:
         """Run it. Returns a synthetic result only when the container was killed
         from outside or could not start; otherwise None (read `result.json`)."""
         deadline = self._limits.total_timeout + self._limits.kill_grace_seconds
         try:
             done = subprocess.run(  # noqa: S603 - fixed argv, no shell
-                self._command(name, target, out),
+                self._command(name, target, out, seed_offset),
                 capture_output=True,
                 text=True,
                 timeout=deadline,

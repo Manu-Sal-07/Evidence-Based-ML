@@ -25,7 +25,7 @@ from app.audit.trace.notebook_runner import kill_process_tree, run_notebook
 
 
 class TraceRunner(Protocol):
-    def run(self, target: Path) -> PipelineTrace: ...
+    def run(self, target: Path, seed_offset: int = 0) -> PipelineTrace: ...
 
 
 class LocalTraceRunner:
@@ -33,7 +33,7 @@ class LocalTraceRunner:
         self._cell_timeout = cell_timeout
         self._total_timeout = total_timeout
 
-    def run(self, target: Path) -> PipelineTrace:
+    def run(self, target: Path, seed_offset: int = 0) -> PipelineTrace:
         target = target.resolve()
         with tempfile.TemporaryDirectory(prefix="edml-trace-") as scratch:
             trace_file = Path(scratch) / "trace.jsonl"
@@ -45,6 +45,7 @@ class LocalTraceRunner:
                     trace_file,
                     cell_timeout=self._cell_timeout,
                     total_timeout=self._total_timeout,
+                    seed_offset=seed_offset,
                 )
                 ok, timed_out, error, stdout = (
                     outcome.ok,
@@ -54,7 +55,7 @@ class LocalTraceRunner:
                 )
             elif target.suffix == ".py":
                 runner = "local-script"
-                ok, timed_out, error, stdout = self._run_script(target, trace_file)
+                ok, timed_out, error, stdout = self._run_script(target, trace_file, seed_offset)
             else:
                 raise ValueError(f"cannot audit {target.name}: expected a .ipynb or .py file")
             events = load_events(trace_file)
@@ -69,7 +70,9 @@ class LocalTraceRunner:
             claimed_score=identify_claimed_score(events, stdout),
         )
 
-    def _run_script(self, script: Path, trace_file: Path) -> tuple[bool, bool, str | None, str]:
+    def _run_script(
+        self, script: Path, trace_file: Path, seed_offset: int
+    ) -> tuple[bool, bool, str | None, str]:
         # S603: executing the user's script is this class's purpose (ADR-016).
         process = subprocess.Popen(  # noqa: S603
             [
@@ -78,6 +81,8 @@ class LocalTraceRunner:
                 "app.audit.trace.script_runner",
                 "--out",
                 str(trace_file),
+                "--seed-offset",
+                str(seed_offset),
                 str(script),
             ],
             stdout=subprocess.PIPE,
