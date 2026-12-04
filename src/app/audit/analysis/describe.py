@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import importlib
 import inspect
+import math
 from pathlib import Path
 from typing import Any
 
@@ -67,7 +68,9 @@ def describe_step(obj: Any) -> StepDescription | None:
     params: dict[str, Any] = {}
     omitted: list[str] = []
     for key, value in _params_of(obj).items():
-        if isinstance(value, _SCALAR) and not (isinstance(value, float) and value != value):
+        if isinstance(value, _SCALAR) and not (
+            isinstance(value, float) and not math.isfinite(value)
+        ):
             params[key] = value
         elif _holds_estimator(value):
             return None

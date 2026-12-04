@@ -138,3 +138,36 @@ def test_non_scalar_parameters_are_called_out_not_silently_defaulted() -> None:
 
 def test_no_description_means_no_script() -> None:
     assert generate_reference_pipeline(_result([], None), "n") is None
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        'x""";__import__("os").system("echo pwned");"""y.py',
+        "x'''; import os; os.system('echo pwned') #.py",
+        "line1\nimport os\nos.system('echo pwned')\n.py",
+        " import os .py",
+    ],
+)
+def test_a_hostile_source_file_name_cannot_inject_code_into_the_script(name: str) -> None:
+    """File names with quotes and newlines are legal on Linux and macOS. The name is
+    untrusted text, so it may appear only in a comment, with everything unusual removed."""
+    script = generate_reference_pipeline(_result([], _description()), name)
+
+    assert script is not None
+    tree = ast.parse(script)
+    calls = {ast.unparse(n.func) for n in ast.walk(tree) if isinstance(n, ast.Call)}
+    assert not {c for c in calls if "system" in c or "__import__" in c or c.startswith("os.")}
+    assert not any(
+        isinstance(n, ast.Import) and any(a.name == "os" for a in n.names) for n in ast.walk(tree)
+    )
+
+
+def test_non_finite_float_parameters_are_omitted_not_emitted_as_bare_names() -> None:
+    from sklearn.linear_model import LogisticRegression
+
+    from app.audit.analysis.describe import describe_step
+
+    step = describe_step(LogisticRegression(C=float("inf")))
+
+    assert step is not None and "C" not in step.params and "C" in step.omitted

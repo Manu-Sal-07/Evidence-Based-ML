@@ -2957,3 +2957,9 @@ time ordering); metadata inference with a confirmation prompt.
   (`roc_auc_score`) are not `scoring=` strings; a Pipeline as the final estimator was emitted empty; splitters
   crashed `describe`. All fixed. 4 of 5 buggy fixtures land within 0.02; `fit_before_split` is fixture noise
   (see ADR-018) so that test uses a measured 0.035.
+- **Security fix (found by the notes sub-agent, not by our tests):** the generator interpolated the source file
+  name into the script's docstring via `repr`, which does not escape `"`; a file named `x""";...;"""y.py` ran code
+  when someone ran the generated script. `repr` is safe only where the surrounding context is ordinary code, so
+  the lesson is to audit every interpolation *site*. The name now appears only in a restricted `#` comment;
+  non-finite float params are omitted; four hostile-name tests added. The existing hostile-*column* test had passed
+  throughout: it tested the value I had thought of.
