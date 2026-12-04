@@ -72,6 +72,7 @@ def _view(result: AuditResult) -> dict[str, Any]:
                 else ""
             ),
             "reason": f.detail.get("reason", ""),
+            "explanation": f.explanation or "",
         }
 
     order = {s: i for i, s in enumerate(FindingStatus)}
@@ -123,7 +124,8 @@ _MD = """\
 {% endif %}{% for f in v.findings %}### {{ loop.index }}. {{ f.title }} — {{ f.status }}
 
 - Evidence: {{ f.summary | md }}
-{% if f.drop %}- Measured: the score drops {{ f.drop }} when this is fixed, 95% interval {{ f.interval }} over {{ f.repeats }} paired repeats.
+{% if f.explanation %}- Explanation (written by a language model; the status above is computed, not written): {{ f.explanation | md }}
+{% endif %}{% if f.drop %}- Measured: the score drops {{ f.drop }} when this is fixed, 95% interval {{ f.interval }} over {{ f.repeats }} paired repeats.
 {% endif %}{% if f.caveat %}- Caveat: {{ f.caveat }}
 {% endif %}{% if f.reason %}- Not measured because: {{ f.reason | md }}
 {% endif %}{% if f.fix %}- Fix: {{ f.fix }}
@@ -166,6 +168,7 @@ small,.muted{color:#555}code{background:#f3f3f3;padding:0 .25rem}
 {% if not v.findings %}<p>No problems were proposed for testing.</p>{% endif %}
 {% for f in v.findings %}<div class="f"><h3>{{ loop.index }}. {{ f.title }} <span class="tag {{ f.status }}">{{ f.status }}</span></h3>
 <p><b>Evidence:</b> {{ f.summary }}</p>
+{% if f.explanation %}<p><b>Explanation</b> <small>(written by a language model; the status is computed, not written)</small>: {{ f.explanation }}</p>{% endif %}
 {% if f.drop %}<p><b>Measured:</b> the score drops {{ f.drop }} when this is fixed;
 95% interval {{ f.interval }} over {{ f.repeats }} paired repeats.</p>{% endif %}
 {% if f.caveat %}<p class="muted">Caveat: {{ f.caveat }}</p>{% endif %}

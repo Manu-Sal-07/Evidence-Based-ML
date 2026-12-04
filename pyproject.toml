@@ -85,7 +85,7 @@ dev = [
 ]
 
 [project.scripts]
-edml = "app.audit.cli:main"
+edml = "app.edml:main"
 
 [build-system]
 requires = ["hatchling"]
@@ -328,9 +328,25 @@ forbidden_modules = [
     "boto3",
     "botocore",
     "fastapi",
-    "langgraph",
-    "langchain_core",
 ]
+
+# ADR-019: the audit graph may use LangGraph (an in-memory checkpointer: still no database),
+# but only `audit.graph` may. Every stage below it stays framework-free and unit-testable.
+# `audit.api` and `audit.cli` are left out of `source_modules` on purpose: they import
+# `audit.graph`, so listing them would flag the one legitimate indirect path.
+[[tool.importlinter.contracts]]
+name = "audit stages stay free of LangGraph; only audit.graph uses it"
+type = "forbidden"
+source_modules = [
+    "app.audit.inspect",
+    "app.audit.trace",
+    "app.audit.analysis",
+    "app.audit.reconstruct",
+    "app.audit.judge",
+    "app.audit.report",
+    "app.audit.llm",
+]
+forbidden_modules = ["langgraph", "langchain_core"]
 
 # ADR-015, Rule 1: the parent process never unpickles a capture. These modules
 # are the parent side of the audit; only `trace.hooks`/`capture` (inside the

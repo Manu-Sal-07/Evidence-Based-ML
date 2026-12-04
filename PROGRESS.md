@@ -2963,3 +2963,20 @@ time ordering); metadata inference with a confirmation prompt.
   the lesson is to audit every interpolation *site*. The name now appears only in a restricted `#` comment;
   non-finite float params are omitted; four hostile-name tests added. The existing hostile-*column* test had passed
   throughout: it tested the value I had thought of.
+
+## Audit MVP — Week 4, step 3: audit graph, prose-only LLM node, token budget (ADR-019)
+
+- `audit/graph/`: `AuditState` (serializable), `build_audit_graph` — trace → reconstruct → inspect →
+  confirm_metadata → intervene → judge → [explain]. `NODE_KINDS` labels every node; only `explain` is LLM.
+  In-memory checkpointer; `run_audit` now drives this graph (one pipeline). LangGraph confined to `audit.graph`
+  by a new import-linter contract (the old audit-core contract no longer lists it; ADR-019 says why).
+- `audit/llm/budget.py`: `TokenBudgetLLM` wraps any `LLMPort`; refuses before calling when the worst case
+  does not fit; reserves under a lock; failed calls cost nothing.
+- `audit/llm/explain.py`: facts in an escaped `<data>` block, schema-validated reply, one reprompt, soft failure.
+  Runs after `judge`; tests assert nothing that decides changes, even if the model obeys an injection.
+- CLI: `--llm`, `--llm-budget`, `--ask/--no-ask`; interactive entity-column confirmation via `interrupt`.
+  `app/edml.py` is the composition root (the audit core may not import adapters); `edml` script points there.
+- Found by tests: the `<` escape was a no-op (`"<"` is just `<`; it needed `"\u003c"`); LangGraph treats a
+  bare `Command(resume=None)` as "no value" and crashes, so answers are resumed as a dict.
+- Not built: the cell-labelling LLM node (bigger injection surface, no decision depends on it). Not measured:
+  explanation quality from a real model (stub only so far).

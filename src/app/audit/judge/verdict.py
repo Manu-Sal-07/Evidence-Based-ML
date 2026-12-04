@@ -59,6 +59,8 @@ class Finding(BaseModel):
     #: Deterministic text. Where the hypothesis came from, or why it could not be tested.
     summary: str
     detail: dict[str, Any] = Field(default_factory=dict)
+    #: Model-written prose, if the optional LLM node ran. Never read by any decision.
+    explanation: str | None = None
 
 
 class AuditResult(BaseModel):

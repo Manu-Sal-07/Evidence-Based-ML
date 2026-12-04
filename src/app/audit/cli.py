@@ -11,16 +11,27 @@ unpickled object is untrusted text, and the report says what failed in one line 
 
 from __future__ import annotations
 
+import sys
+from collections.abc import Callable
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any
 
 import typer
 
 from app.audit.analysis.runner import AnalysisRunner
 from app.audit.api import run_audit
 from app.audit.judge.verdict import AuditResult
+from app.audit.llm.budget import TokenBudgetLLM
 from app.audit.report.render import AUDIT_ERROR_EXIT, EXIT_CODES, render_json, write_all
 from app.audit.trace.runner import TraceRunner
+from app.domain.llm import LLMPort
+
+#: Set by the composition root (`app.edml`), which is the only place allowed to import an LLM
+#: adapter. This module is part of the audit core and may not (import-linter), so the adapter
+#: is injected rather than imported.
+LLM_FACTORY: Callable[[], LLMPort] | None = None
+
+DEFAULT_LLM_BUDGET = 20_000
 
 app = typer.Typer(
     add_completion=False, no_args_is_help=True, help="Audit an ML notebook's claimed score."
@@ -56,14 +67,48 @@ def audit(
     repeats: Annotated[
         int, typer.Option(min=2, max=50, help="Paired repeats per intervention")
     ] = 10,
+    llm: Annotated[
+        bool, typer.Option("--llm", help="Add model-written explanations (prose only)")
+    ] = False,
+    llm_budget: Annotated[
+        int, typer.Option(min=1000, help="Token budget for the whole audit with --llm")
+    ] = DEFAULT_LLM_BUDGET,
+    ask: Annotated[
+        bool | None,
+        typer.Option(
+            "--ask/--no-ask", help="Ask which column identifies an entity (default: if a terminal)"
+        ),
+    ] = None,
 ) -> None:
     """Trace the notebook, rerun with each suspected problem fixed, report the change."""
     if path.suffix not in (".ipynb", ".py"):
         typer.echo(f"error: expected a .ipynb or .py file, got {path.name}", err=True)
         raise typer.Exit(AUDIT_ERROR_EXIT)
     tracer, analyst = _runners(docker)
+    model: LLMPort | None = None
+    if llm:
+        if LLM_FACTORY is None:
+            typer.echo(
+                "error: --llm needs an LLM; run the `edml` command, not this module", err=True
+            )
+            raise typer.Exit(AUDIT_ERROR_EXIT)
+        try:
+            model = TokenBudgetLLM(LLM_FACTORY(), max_tokens=llm_budget)
+        except Exception as exc:  # noqa: BLE001 - a config error is one line
+            typer.echo(f"error: --llm is not configured ({exc})", err=True)
+            raise typer.Exit(AUDIT_ERROR_EXIT) from None
+    interactive = (sys.stdin.isatty() and not json_only) if ask is None else ask
     try:
-        result = run_audit(path, trace_runner=tracer, analysis_runner=analyst, repeats=repeats)
+        result = run_audit(
+            path,
+            trace_runner=tracer,
+            analysis_runner=analyst,
+            repeats=repeats,
+            use_llm=llm,
+            llm=model,
+            interactive=interactive,
+            ask=_ask_entity if interactive else None,
+        )
     except Exception as exc:  # noqa: BLE001 - one line, never a traceback from untrusted code
         typer.echo(
             f"error: the audit could not complete ({type(exc).__name__}: {str(exc)[:200]})",
@@ -77,6 +122,18 @@ def audit(
         write_all(result, path, out)
         _summary(result, out)
     raise typer.Exit(EXIT_CODES[result.verdict])
+
+
+def _ask_entity(question: dict[str, Any]) -> list[str] | None:
+    inferred = ", ".join(question.get("inferred", []))
+    typer.echo(question.get("message", ""))
+    answer = typer.prompt(
+        f"Entity column(s), comma-separated [Enter keeps: {inferred}]",
+        default="",
+        show_default=False,
+    )
+    chosen = [c.strip() for c in answer.split(",") if c.strip()]
+    return chosen or None
 
 
 def _summary(result: AuditResult, out: Path) -> None:

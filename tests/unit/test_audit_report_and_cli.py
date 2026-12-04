@@ -156,3 +156,77 @@ def test_the_installed_command_audits_a_real_notebook_end_to_end() -> None:
     assert done.returncode == 0, done.stderr[-500:]
     document = json.loads(done.stdout[done.stdout.index("{") :])
     assert document["result"]["verdict"] == "TRUSTWORTHY"
+
+
+def _nb(tmp_path: Path) -> Path:
+    notebook = tmp_path / "n.py"
+    notebook.write_text("print(1)", encoding="utf-8")
+    return notebook
+
+
+def test_llm_flag_without_a_configured_model_is_exit_3_and_one_line(monkeypatch, tmp_path) -> None:
+    monkeypatch.setattr(cli, "LLM_FACTORY", None)
+
+    outcome = CliRunner().invoke(cli.app, ["audit", str(_nb(tmp_path)), "--llm"])
+
+    assert outcome.exit_code == 3 and "--llm" in outcome.output
+
+
+def test_llm_flag_wraps_the_model_in_the_token_budget_and_turns_the_node_on(
+    monkeypatch, tmp_path
+) -> None:
+    from app.audit.llm.budget import TokenBudgetLLM
+    from app.infrastructure.llm.stub import StubLLM
+
+    seen: dict = {}
+
+    def fake_run(*args, **kwargs):
+        seen.update(kwargs)
+        return _result(Verdict.TRUSTWORTHY)
+
+    monkeypatch.setattr(cli, "run_audit", fake_run)
+    monkeypatch.setattr(cli, "LLM_FACTORY", lambda: StubLLM([]))
+
+    CliRunner().invoke(
+        cli.app,
+        [
+            "audit",
+            str(_nb(tmp_path)),
+            "--llm",
+            "--llm-budget",
+            "5000",
+            "--out",
+            str(tmp_path / "o"),
+        ],
+    )
+
+    assert seen["use_llm"] is True and isinstance(seen["llm"], TokenBudgetLLM)
+    assert seen["llm"].remaining == 5000
+
+
+def test_without_llm_no_model_is_built_even_if_a_factory_exists(monkeypatch, tmp_path) -> None:
+    built: list[bool] = []
+    monkeypatch.setattr(cli, "LLM_FACTORY", lambda: built.append(True))
+    monkeypatch.setattr(cli, "run_audit", lambda *a, **k: _result(Verdict.TRUSTWORTHY))
+
+    CliRunner().invoke(cli.app, ["audit", str(_nb(tmp_path)), "--out", str(tmp_path / "o")])
+
+    assert built == []
+
+
+def test_the_entity_prompt_returns_columns_or_none_to_accept(monkeypatch) -> None:
+    question = {"inferred": ["a"], "message": "m"}
+    monkeypatch.setattr(cli.typer, "prompt", lambda *a, **k: " cust , day ")
+    assert cli._ask_entity(question) == ["cust", "day"]
+    monkeypatch.setattr(cli.typer, "prompt", lambda *a, **k: "")
+    assert cli._ask_entity(question) is None
+
+
+def test_the_llm_environment_defaults_to_nothing_and_fails_loud() -> None:
+    from app.edml import build_llm_from_env
+
+    with pytest.raises(ValueError, match="EDML_LLM_PROVIDER"):
+        build_llm_from_env({})
+    with pytest.raises(ValueError, match="EDML_LLM_API_KEY"):
+        build_llm_from_env({"EDML_LLM_PROVIDER": "openai_compatible"})
+    assert build_llm_from_env({"EDML_LLM_PROVIDER": "ollama"}) is not None
