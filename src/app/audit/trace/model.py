@@ -119,6 +119,8 @@ def _candidates(events: list[dict[str, Any]]) -> list[tuple[float, str]]:
             continue
         if event.get("metric") and event.get("value") is not None:
             found.append((float(event["value"]), str(event["metric"])))
+        elif event.get("call") == "fit" and isinstance(event.get("best_score_"), int | float):
+            found.append((float(event["best_score_"]), "search:best_score_"))
         elif event.get("call") in ("cross_val_score", "cross_validate"):
             scores = event.get("scores")
             if isinstance(scores, dict):

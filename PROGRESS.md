@@ -2847,3 +2847,34 @@ any later stage could use it. They now keep the directory
 baseline's capture is ever used.
 
 94 trace tests pass (unit, security, Docker integration, fixtures).
+
+### Week 2, step 2: structural checks (`audit/inspect/`)
+
+`Hypothesis` (with `InterventionKind`, the allow-list week 3's `InterventionSpec`
+will accept: a check cannot suggest anything outside it) and
+`structural_hypotheses(trace)`: pure functions over trace events, so they run in
+the parent with no pickle. Four kinds: `FIT_BEFORE_SPLIT`,
+`SELECTION_BEFORE_SPLIT`, `RESAMPLE_BEFORE_SPLIT`, `SEARCH_SCORED_ON_TEST`.
+
+**The technique: lineage by content fingerprint.** From the data a split
+consumed, walk `x_out -> x` edges backwards to find every step that produced it.
+A scaler fitted on all rows only raises a hypothesis if its output fed the
+split. When fingerprints cannot be linked (`.values`, `.copy()`) the hypothesis
+is still reported but marked `lineage="row-count"`, i.e. weak, rather than
+silently dropped or silently trusted.
+
+**Results on the fixtures:** `fit_before_split` yields `FIT_BEFORE_SPLIT`
+(StandardScaler, SelectKBest, 300 rows, supervised) and `SELECTION_BEFORE_SPLIT`;
+`smote_before_split` yields `RESAMPLE_BEFORE_SPLIT` (2000 -> more rows); **the
+clean fixture and the three data-level fixtures yield none**, asserted
+explicitly. Synthetic scripts cover: a scaler on unrelated data (weak lineage),
+a scaler correctly fitted on train only (nothing), a search fitted on the test
+partition, a reported `best_score_`, and a properly nested search (nothing).
+
+`best_score_` is now a claimed-score candidate: a user who prints
+`grid.best_score_` is claiming exactly that number.
+
+**Still open in week 2:** the sandboxed analysis worker; canonical pipeline
+reconstruction and the 0.005 fidelity replay; data checks on the captured
+frame (the four existing detectors plus entity overlap, cross-split duplicates,
+time ordering); metadata inference with a confirmation prompt.
