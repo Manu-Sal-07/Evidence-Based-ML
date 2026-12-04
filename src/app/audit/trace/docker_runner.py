@@ -23,7 +23,12 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, ValidationError
 
-from app.audit.trace.model import PipelineTrace, identify_claimed_score, load_events
+from app.audit.trace.model import (
+    PipelineTrace,
+    identify_claimed_score,
+    load_capture_index,
+    load_events,
+)
 
 DEFAULT_IMAGE = "evidence-driven-ml-trace:dev"
 #: Anything bigger is a notebook trying to exhaust the parent, not a trace.
@@ -54,7 +59,14 @@ class _ContainerResult(BaseModel):
 
 
 class DockerTraceRunner:
-    def __init__(self, *, image: str = DEFAULT_IMAGE, limits: TraceLimits | None = None) -> None:
+    def __init__(
+        self,
+        *,
+        image: str = DEFAULT_IMAGE,
+        limits: TraceLimits | None = None,
+        work_dir: Path | None = None,
+    ) -> None:
+        self._work_dir = work_dir
         self._image = image
         self._limits = limits or TraceLimits()
 
@@ -64,18 +76,18 @@ class DockerTraceRunner:
             raise ValueError(f"cannot audit {target.name}: expected a .ipynb or .py file")
         started = time.perf_counter()
         name = f"edml-trace-{uuid.uuid4().hex[:12]}"
-        with tempfile.TemporaryDirectory(prefix="edml-out-") as out_dir:
-            out = Path(out_dir)
-            # The container runs as uid 65534 and must be able to write here.
-            out.chmod(0o777)
-            outcome = self._run_container(name, target, out, seed_offset)
-            trace_file = out / "trace.jsonl"
-            events = (
-                load_events(trace_file)
-                if trace_file.exists() and trace_file.stat().st_size <= MAX_TRACE_BYTES
-                else []
-            )
-            result = outcome or self._read_result(out / "result.json")
+        out_dir = tempfile.mkdtemp(prefix="edml-out-", dir=self._work_dir)
+        out = Path(out_dir)
+        # The container runs as uid 65534 and must be able to write here.
+        out.chmod(0o777)
+        outcome = self._run_container(name, target, out, seed_offset)
+        trace_file = out / "trace.jsonl"
+        events = (
+            load_events(trace_file)
+            if trace_file.exists() and trace_file.stat().st_size <= MAX_TRACE_BYTES
+            else []
+        )
+        result = outcome or self._read_result(out / "result.json")
         return PipelineTrace(
             runner="docker",
             ok=result.ok,
@@ -85,6 +97,8 @@ class DockerTraceRunner:
             events=events,
             stdout=result.stdout,
             claimed_score=identify_claimed_score(events, result.stdout),
+            artifact_dir=out_dir,
+            capture=load_capture_index(out),
         )
 
     def _command(self, name: str, target: Path, out: Path, seed_offset: int) -> list[str]:

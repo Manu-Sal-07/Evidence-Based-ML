@@ -2815,3 +2815,35 @@ tests pass** (unit, Docker integration, fixtures).
 **Carried into week 2:** the capture artifact (pickled clones plus the raw frame
 at the first fit). It is deliberately not started: its shape is dictated by what
 reconstruction needs, so it is the first task of week 2, not the last of week 1.
+
+---
+
+## Pivot — Week 2, step 1 (2026-12-04): the capture artifact
+
+`trace/capture.py`, written next to the hooks inside the user's process. Keeps
+**unfitted `sklearn.clone`s** of every top-level estimator call, the CV
+helpers' estimator and splitter, the split arguments, and the data they used
+(deduplicated by content fingerprint). Written at exit (`atexit`, plus an
+explicit call in the script runner), as `capture.pkl` (a dict of
+*separately pickled items*, so one lambda inside a `FunctionTransformer` costs
+that item, not the capture) and `capture_index.json`. **The parent reads only
+the JSON index**, validated against an allow-list of kinds and a 1 MB cap.
+Frames over 250k rows are subsampled with a fixed seed and flagged; a total
+cell cap and a dataset-count cap stop a notebook turning the capture into a
+copy of its heap.
+
+**ADR-015 Rule 1 is now tested, not just stated:**
+`tests/security/test_audit_no_parent_unpickle.py` replaces `pickle.load`,
+`loads` and `Unpickler` with tripwires, runs a real script and a real notebook
+through the parent, and asserts the artifact exists *and* was never opened. The
+tripwire's own test proves it can fire. Contents are inspected by a child
+process in tests, never the pytest process.
+
+**A structural bug caught while wiring it:** both runners held their output in a
+`TemporaryDirectory`, deleting the artifact the moment `run()` returned, before
+any later stage could use it. They now keep the directory
+(`PipelineTrace.artifact_dir`) and the caller owns cleanup
+(`discard_artifacts()`); stability reruns discard theirs, since only the
+baseline's capture is ever used.
+
+94 trace tests pass (unit, security, Docker integration, fixtures).

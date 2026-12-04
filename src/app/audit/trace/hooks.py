@@ -27,6 +27,7 @@ fits it triggers.
 
 from __future__ import annotations
 
+import atexit
 import contextlib
 import functools
 import hashlib
@@ -83,6 +84,7 @@ class _State:
         self.start = time.perf_counter()
         self.unhooked: set[str] = set()
         self.seed_offset = 0
+        self.capture: Any = None
 
     @property
     def depth(self) -> int:
@@ -223,9 +225,31 @@ def _traced(call: str, original: Callable[..., Any], summarise: Callable[..., di
             if error:
                 event["error"] = error
             _emit(event)
+            if depth == 0 and error is None and _state.capture is not None:
+                _capture(call, seq, args, kwargs)
 
     setattr(wrapper, _MARK, True)
     return wrapper
+
+
+def _capture(call: str, seq: int, args: tuple, kwargs: dict) -> None:
+    """Hand a top-level call's arguments to the capture. Never raises."""
+    try:
+        cap = _state.capture
+        if call in ("fit", "fit_transform", "fit_resample", "fit_predict"):
+            data = args[1:]
+            x = kwargs.get("X", data[0] if data else None)
+            y = kwargs.get("y", data[1] if len(data) > 1 else None)
+            cap.record_estimator_call(seq, call, args[0], x, y, describe)
+        elif call in ("cross_val_score", "cross_validate", "cross_val_predict"):
+            merged = dict(kwargs)
+            for name, value in zip(("estimator", "X", "y"), args, strict=False):
+                merged.setdefault(name, value)
+            cap.record_cv(seq, call, merged, merged.get("X"), merged.get("y"), describe)
+        elif call == "train_test_split":
+            cap.record_split(seq, args, kwargs, describe)
+    except Exception:  # noqa: BLE001 - capture must never break the user's run
+        return
 
 
 # --- summaries -----------------------------------------------------------------
@@ -461,6 +485,16 @@ def _estimator_classes() -> list[type]:
     return classes
 
 
+def finalize() -> None:
+    """Write the capture artifact. Idempotent; also registered with `atexit`,
+    so a notebook whose last cell failed still leaves one."""
+    capture, _state.capture = _state.capture, None
+    if capture is None:
+        return
+    with contextlib.suppress(Exception):  # never turn a finished run into a failed one
+        capture.finalize()
+
+
 def install(out: str | os.PathLike[str] | None = None, seed_offset: int = 0) -> None:
     """Patch the ML libraries and start logging to `out` (JSON lines).
 
@@ -475,6 +509,11 @@ def install(out: str | os.PathLike[str] | None = None, seed_offset: int = 0) -> 
         return
     _state.installed = True
     _state.seed_offset = seed_offset
+    if _state.out is not None:
+        from app.audit.trace.capture import Capture
+
+        _state.capture = Capture(_state.out.parent)
+        atexit.register(finalize)
     _state.start = time.perf_counter()
 
     import sklearn.metrics as sk_metrics

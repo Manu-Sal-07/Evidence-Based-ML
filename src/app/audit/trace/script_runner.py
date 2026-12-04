@@ -32,7 +32,10 @@ def run(script: Path, out: Path, script_args: list[str], seed_offset: int = 0) -
     # `python script.py` puts the script's directory first on sys.path so that
     # sibling imports work; run_path does not, so do it explicitly.
     sys.path.insert(0, str(script.parent))
-    runpy.run_path(str(script), run_name="__main__")
+    try:
+        runpy.run_path(str(script), run_name="__main__")
+    finally:
+        hooks.finalize()
 
 
 def main(argv: list[str] | None = None) -> int:

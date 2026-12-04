@@ -62,6 +62,10 @@ def test_every_golden_fixture_traces_in_the_container(name: str, tmp_path: Path)
     assert trace.claimed_score is not None
     assert trace.claimed_score.value == pytest.approx(TRUTH[name]["claimed_score"], abs=0.005)
     assert any(e["call"] == "fit" for e in trace.events)
+    # The container wrote a capture the parent can describe but not open.
+    assert trace.capture is not None and trace.capture.items
+    assert (Path(trace.artifact_dir or "") / "capture.pkl").exists()
+    trace.discard_artifacts()
 
 
 def test_the_container_has_no_network_and_cannot_write_input_or_root(tmp_path: Path) -> None:

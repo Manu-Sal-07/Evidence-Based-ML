@@ -11,10 +11,11 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
 from pathlib import Path
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 #: A printed score is usually rounded; two printed digits is the loosest
 #: rounding a person would call "the same number".
@@ -32,6 +33,44 @@ class ClaimedScore(BaseModel):
     alternatives: list[float] = Field(default_factory=list)
 
 
+#: The index is a few KB for any real run; anything past this is hostile or broken.
+MAX_INDEX_BYTES = 1_000_000
+
+
+class CaptureItem(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    key: str
+    kind: Literal["data", "estimator", "cv", "split"]
+    seq: int
+    bytes: int | None = None
+    #: Why this item could not be captured (not picklable, over size cap, ...).
+    #: A step with an error is UNVERIFIABLE rather than guessed at.
+    error: str | None = None
+
+
+class CaptureIndex(BaseModel):
+    """JSON description of `capture.pkl`. The parent reads *this*, never the
+    pickle (ADR-015, Rule 1)."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    version: int
+    items: list[CaptureItem]
+    subsampled: dict[str, int] = Field(default_factory=dict)
+    dropped_for_size: int = 0
+
+
+def load_capture_index(directory: Path) -> CaptureIndex | None:
+    path = directory / "capture_index.json"
+    try:
+        if path.stat().st_size > MAX_INDEX_BYTES:
+            return None
+        return CaptureIndex.model_validate(json.loads(path.read_text(encoding="utf-8")))
+    except (OSError, ValueError):
+        return None
+
+
 class PipelineTrace(BaseModel):
     """What one traced run produced. `claimed_score` is None when nothing in
     the run was scored; the CLI then asks the user rather than guessing."""
@@ -44,6 +83,17 @@ class PipelineTrace(BaseModel):
     events: list[dict[str, Any]]
     stdout: str = ""
     claimed_score: ClaimedScore | None = None
+    #: Where `capture.pkl` lives. Only a sandbox may open it. None if the run
+    #: wrote none (killed, or hooks never installed).
+    artifact_dir: str | None = None
+    capture: CaptureIndex | None = None
+
+    def discard_artifacts(self) -> None:
+        """Delete the run's working directory. The caller owns it: a trace is
+        only useful to later stages while it exists."""
+        if self.artifact_dir:
+            shutil.rmtree(self.artifact_dir, ignore_errors=True)
+            self.artifact_dir = None
 
 
 def load_events(path: Path) -> list[dict[str, Any]]:

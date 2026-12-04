@@ -49,6 +49,8 @@ def run_with_seed_variation(
     skipped: list[int] = []
     for offset in offsets:
         trace = runner.run(target, seed_offset=offset)
+        # Reruns exist only for their score; their captures are never used.
+        trace.discard_artifacts()
         if trace.ok and trace.claimed_score is not None:
             used.append(offset)
             scores.append(trace.claimed_score.value)

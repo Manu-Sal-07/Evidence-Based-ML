@@ -20,7 +20,12 @@ from typing import Protocol
 
 import psutil
 
-from app.audit.trace.model import PipelineTrace, identify_claimed_score, load_events
+from app.audit.trace.model import (
+    PipelineTrace,
+    identify_claimed_score,
+    load_capture_index,
+    load_events,
+)
 from app.audit.trace.notebook_runner import kill_process_tree, run_notebook
 
 
@@ -29,36 +34,43 @@ class TraceRunner(Protocol):
 
 
 class LocalTraceRunner:
-    def __init__(self, *, cell_timeout: int = 600, total_timeout: int = 1800) -> None:
+    def __init__(
+        self, *, cell_timeout: int = 600, total_timeout: int = 1800, work_dir: Path | None = None
+    ) -> None:
+        self._work_dir = work_dir
         self._cell_timeout = cell_timeout
         self._total_timeout = total_timeout
 
     def run(self, target: Path, seed_offset: int = 0) -> PipelineTrace:
         target = target.resolve()
-        with tempfile.TemporaryDirectory(prefix="edml-trace-") as scratch:
-            trace_file = Path(scratch) / "trace.jsonl"
-            started = time.perf_counter()
-            if target.suffix == ".ipynb":
-                runner = "local-notebook"
-                outcome = run_notebook(
-                    target,
-                    trace_file,
-                    cell_timeout=self._cell_timeout,
-                    total_timeout=self._total_timeout,
-                    seed_offset=seed_offset,
-                )
-                ok, timed_out, error, stdout = (
-                    outcome.ok,
-                    outcome.timed_out,
-                    outcome.error,
-                    outcome.stdout,
-                )
-            elif target.suffix == ".py":
-                runner = "local-script"
-                ok, timed_out, error, stdout = self._run_script(target, trace_file, seed_offset)
-            else:
-                raise ValueError(f"cannot audit {target.name}: expected a .ipynb or .py file")
-            events = load_events(trace_file)
+        if target.suffix not in (".ipynb", ".py"):
+            raise ValueError(f"cannot audit {target.name}: expected a .ipynb or .py file")
+        # Not a context manager: the capture artifact in here is the input to
+        # every later stage, so the caller owns the directory's lifetime.
+        scratch = tempfile.mkdtemp(prefix="edml-trace-", dir=self._work_dir)
+        trace_file = Path(scratch) / "trace.jsonl"
+        started = time.perf_counter()
+        if target.suffix == ".ipynb":
+            runner = "local-notebook"
+            outcome = run_notebook(
+                target,
+                trace_file,
+                cell_timeout=self._cell_timeout,
+                total_timeout=self._total_timeout,
+                seed_offset=seed_offset,
+            )
+            ok, timed_out, error, stdout = (
+                outcome.ok,
+                outcome.timed_out,
+                outcome.error,
+                outcome.stdout,
+            )
+        elif target.suffix == ".py":
+            runner = "local-script"
+            ok, timed_out, error, stdout = self._run_script(target, trace_file, seed_offset)
+        else:
+            raise ValueError(f"cannot audit {target.name}: expected a .ipynb or .py file")
+        events = load_events(trace_file)
         return PipelineTrace(
             runner=runner,  # type: ignore[arg-type]
             ok=ok,
@@ -68,6 +80,8 @@ class LocalTraceRunner:
             events=events,
             stdout=stdout,
             claimed_score=identify_claimed_score(events, stdout),
+            artifact_dir=scratch,
+            capture=load_capture_index(Path(scratch)),
         )
 
     def _run_script(
