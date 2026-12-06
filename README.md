@@ -1,32 +1,53 @@
 # Evidence-Driven ML
 
-**Plan. Execute. Challenge. Decide.**
-
-A multi-agent system that helps decide whether an ML result should be
-**trusted** — not one that trains models for you.
-
-Training a model is easy. Knowing whether the number it produced means
-anything is the hard part, and it is where most tabular ML goes wrong:
-leakage, the wrong validation strategy, a metric that flatters an imbalanced
-target, no baseline to measure against, and a conclusion nobody can trace
-back to a measurement.
+**`edml audit your_notebook.ipynb` — find out whether your model's score is real, with proof.**
 
 ---
 
-## The demo, in one paragraph
+## What this is
 
-Upload a customer-churn CSV. The system profiles it, runs four leakage
-detectors against the target you named, and **refuses to let a plan train on
-a column that leaks**. It proposes two or three experiment plans, explains
-them, and waits for you to approve one — it will not execute on its own.
-Training runs in a locked-down container. Then a Skeptic challenges the
-result with deterministic checks (baseline present? improvement significant?
-folds consistent?), a **deterministic policy** turns those findings into a
-verdict, and a Decision records a recommendation, a confidence, the
-trade-offs, the limitations, and the evidence it cites.
+A command-line auditor for machine-learning notebooks. You point it at the
+notebook you already wrote. It runs your pipeline once under instrumentation,
+works out how you split, transformed and scored, then **reruns your pipeline
+with each suspected problem fixed** and reports the measured change in your
+score.
 
-The point is not the model. The point is that every claim has a citation, and
-the parts that decide anything are ordinary Python that you can read.
+Not a linter. Not a model trainer. An auditor.
+
+```
+$ edml audit fit_before_split.ipynb
+
+Verdict: INFLATED
+Claimed 0.7985 -> corrected 0.6013
+  [CONFIRMED] MOVE_TRANSFORMERS_INTO_FOLDS (drop +0.198)
+Report written to .../edml_report.html
+```
+
+That notebook fitted its scaler on all the rows before splitting. The audit
+did not *warn* about it — it moved the transformers inside the folds, reran
+the pipeline, and measured the 0.198 the mistake was worth.
+
+## The goal
+
+**Other tools flag possible leakage. This one proves it, by rerunning your
+pipeline with the leak removed and measuring the drop.**
+
+That is the whole thesis. A warning costs the reader nothing to ignore, and
+most leakage warnings are ignored, because a static check cannot tell a real
+leak from a strong feature. A measured number — *your* 0.80 is a 0.60 — is an
+argument that survives contact with a sceptical reviewer, and it is exactly
+what the tool is built to produce.
+
+The broader project goal, under that: **a system that helps decide whether an
+ML result should be trusted**, in which the parts that *decide* anything are
+ordinary, readable, tested Python — never a language model.
+
+## Who it is for
+
+Anyone who has to believe, or disbelieve, a number in a notebook: the person
+who trained the model and wants to know before their lead does, the reviewer
+of a take-home or a thesis, a CI job that should fail a pull request whose
+validation score just became impossible.
 
 ---
 
@@ -42,131 +63,251 @@ The Skeptic challenges.
 Evidence supports.
 ```
 
-An LLM never enforces anything here — not permissions, not limits, not
-verdicts. It writes prose and proposes structured documents; everything that
-decides is deterministic and tested. The Skeptic's verdict is a pure function
-of `Finding` objects. The recommendation is computed from the verdict. If the
-model provider is down, profiling, leakage detection, training, metrics and
-evidence all still work.
+An LLM never enforces or decides anything here — not a verdict, not a limit,
+not a permission. It suggests which column *name* looks like it was recorded
+after the outcome, and it writes the prose explanation. Every verdict is a
+pure function of measured `Finding` objects. The LLM is **off unless you pass
+`--llm`**, and without it the audit is deterministic end to end.
 
 ---
 
-## Architecture
+## How it works — capture and reconstruct
+
+**We never rewrite your code.** Rewriting arbitrary notebook code with AST
+edits or an LLM breaks on the first unusual notebook, and an LLM-written
+rewrite cannot be trusted to have changed only one thing. Instead we capture
+the real objects at runtime and rerun them through **our own fixed executor**.
 
 ```
-Browser ─→ Caddy (TLS) ─→ FastAPI ─┬─→ PostgreSQL   (system of record + job queue)
-                                    ├─→ Redis        (rate limits + cache only)
-                                    └─→ MinIO / S3   (dataset bytes)
-                                            │
-                          jobs (SKIP LOCKED)│
-                                            ▼
-                                        Worker ──→ LangGraph
-                                            │         understand → investigate →
-                                            │         plan → [PAUSE for approval] →
-                                            │         execute → evidence → skeptic → decide
-                                            ▼
-                                     Docker sandbox   (--network=none, --cap-drop=ALL,
-                                                       read-only rootfs, non-root,
-                                                       memory/cpu/pid limits)
+Your code runs ONCE; every rerun after that uses our executor
+
+ [1 Trace]*  ->  [2 Reconstruct]  ->  [3 Inspect]  ->  [4 Intervene]*  ->  [5 Judge]
+  your code,      canonical form,     code, data and    allow-listed       deterministic
+  under hooks     replayed to         evaluation        fixes only,        verdict policy
+  that log every  prove fidelity      checks ->         paired repeated    + corrected
+  fit/split/score within 0.005        hypotheses        CV                 score
+        |                                                                       |
+        v                                                                       v
+   PipelineTrace (JSON) + capture artifact                 edml_report.html / .md
+   * = runs in a sandbox; the artifact is                  edml_result.json + exit code
+       unpickled ONLY there                                edml_fixed_pipeline.py
 ```
 
-Two processes (`api`, `worker`), one modular monolith. Expensive work never
-runs inside an HTTP request — uploads and approvals return `202 Accepted` and
-a job id.
+1. **Trace.** Hooks wrap `train_test_split`, the CV splitters,
+   `cross_val_score`, the search CVs, every estimator's `fit`/`transform`/
+   `predict` (from `sklearn.utils.all_estimators()`, plus the xgboost and
+   lightgbm wrappers), imblearn's `fit_resample` and the metric functions.
+   Each call is logged with row counts, column names and a data fingerprint.
+2. **Reconstruct.** Build a canonical pipeline from the trace and **replay it
+   unchanged**. If the replay does not reproduce your claimed score within
+   0.005, structural findings are reported `UNVERIFIABLE` rather than guessed
+   at. The report always states how much of the pipeline was reconstructed.
+3. **Inspect.** Deterministic checks on the trace and the captured frame —
+   transformer fitted before the split, resampling before the split, entity
+   in both train and test, time ordering violated, duplicate rows across the
+   split, target copy, identifier column, no baseline, unstable across seeds.
+   Each emits a `Hypothesis` bound to one allow-listed intervention.
+4. **Intervene.** Each hypothesis becomes an `InterventionSpec` — a
+   declarative document, `extra="forbid"`, chosen from an allow-list, never
+   generated code. Runs use paired repeated CV, so each change comes with a
+   confidence interval from a hand-rolled exact paired t-test.
+5. **Judge.** A deterministic policy labels each finding `CONFIRMED`,
+   `SUSPECTED` or `CLEARED`, labels the claimed score `TRUSTWORTHY`,
+   `INFLATED` or `UNVERIFIABLE`, and computes a corrected estimate by
+   applying the confirmed fixes in a fixed order.
 
-**Reading the code:** `domain/` is pure and imports nothing external (enforced
-in CI by nine import-linter contracts). `application/` holds use cases,
-`infrastructure/` holds adapters, `agents/` holds the graph, `ml/` is pure
-statistics, `sandbox/` is the isolation boundary.
+**The honest limit:** feature engineering written in plain pandas before the
+first sklearn `fit` (a rolling mean over the whole dataset, say) is already
+baked into the captured frame, so its *structure* cannot be intervened on.
+Those findings stay `SUSPECTED` unless a data-level intervention confirms them.
+
+---
+
+## What it catches, measured
+
+A benchmark of **33 labelled cases** — 25 with a planted bug, 8 clean on
+purpose — scored by a pure scorer against a truth file (ADR-020):
+
+| | |
+|---|---|
+| Detection recall | **0.926** (25 of 27 planted bugs) |
+| Confirmed precision | **1.000** |
+| False alarms on the 8 clean cases | **0** |
+| Median corrected-score error | **0.008** |
+| Median wall-clock per case | 28 s |
+
+Per family: `FIT_BEFORE_SPLIT` 4/4, `RESAMPLE_BEFORE_SPLIT` 4/4,
+`TIME_ORDER_VIOLATED` 4/4, `DUPLICATES_ACROSS_SPLIT` 3/3,
+`ENTITY_OVERLAP` 3/4, `POST_OUTCOME_COLUMN` 3/4. CI fails if any of these
+regress. `benchmark/baseline.json`, reproduced by `benchmark/run.py`.
+
+The comparison runs against **Deepchecks** and against **a frontier model
+alone** are built but **not yet final**, so no number for them is claimed
+here. (The Deepchecks harness mis-scores silently when its interpreter path
+is wrong — every case records as an error and the scorer counts an error as a
+miss, which produces a complete-looking score file in which it appears to
+have missed everything. `error_rate` is the field that tells the two apart.)
 
 ---
 
 ## Quickstart
 
-Requires Docker, Python 3.12 and [uv](https://docs.astral.sh/uv/).
+Python 3.12 and [uv](https://docs.astral.sh/uv/). **No** Docker, Postgres or
+Redis needed for an audit.
 
 ```sh
-git clone <this repo> && cd evidence-driven-ml
-cp .env.example .env            # then set JWT_SECRET
-docker compose up -d            # postgres, redis, minio, prometheus, grafana
+git clone https://github.com/Manu-Sal-07/Evidence-Based-ML.git
+cd evidence-driven-ml
 uv sync
-uv run alembic upgrade head
-docker build -f deploy/sandbox.Dockerfile -t evidence-driven-ml-sandbox:dev .
+uv run edml audit path/to/your_notebook.ipynb
 ```
 
-Then, in three terminals:
+Or build the wheel and install it into the environment the notebook itself
+runs in — which is the point, because then your own package versions are the
+ones under audit:
 
 ```sh
-uv run uvicorn app.api.main:create_app --factory --host 0.0.0.0 --port 8000
-uv run python -m app.worker
-cd frontend && npm install && npm run dev
+uv build --wheel
+pip install dist/edml-*.whl
+edml audit your_notebook.ipynb
 ```
 
-Open <http://localhost:5173>.
+Not yet on PyPI.
 
-### Giving it a model
+### Useful flags
 
-The graph's planning, Skeptic narration and Decision nodes need an LLM. The
-default provider is `stub`, which **fails loudly** rather than inventing
-output. The fully open-source path is [Ollama](https://ollama.com):
+| | |
+|---|---|
+| `--docker` | run the notebook and the capture analysis in containers. **Use this for code you did not write.** |
+| `--out DIR` | where the report files go |
+| `--json` | print the result as JSON, write no files |
+| `--repeats N` | paired repeats per intervention (default 10) |
+| `--llm` / `--llm-budget` | add model-written explanations (prose only) under a hard token budget |
+| `--no-ask` | never prompt; take the inferred metadata |
+
+### Exit codes, so CI can block
+
+`0` trustworthy · `1` inflated · `2` unverifiable · `3` audit error.
+
+### Other front ends
+
+```sh
+%load_ext app.audit.magic      # in Jupyter, then:  %audit  (audits the cells you have run)
+edml-mcp                       # MCP server exposing audit_pipeline(path)
+```
+
+### Giving it a model (optional)
+
+There is no default provider: `--llm` without `EDML_LLM_PROVIDER` **fails
+loudly** rather than inventing output. The fully open-source path is
+[Ollama](https://ollama.com):
 
 ```sh
 ollama pull llama3.2
-# in .env:
-LLM_PROVIDER=ollama
+EDML_LLM_PROVIDER=ollama edml audit nb.ipynb --llm
 ```
 
-Any OpenAI-compatible hosted provider (Groq, Together, Fireworks, OpenRouter)
-also works and is much faster — see [ADR-012](docs/decisions/012-llm-provider-adapters.md)
-for why Ollama is nonetheless the reference path.
+Any OpenAI-compatible provider works too and is much faster —
+[ADR-012](docs/decisions/012-llm-provider-adapters.md) says why Ollama is
+nonetheless the reference path.
 
 ---
 
-## What is actually measured
+## Trust model — read this before auditing someone else's notebook
 
-This project's own rule is that no performance or quality claim ships without
-a measurement behind it, so here are the numbers and where they came from.
+Auditing code means **running** it, and the capture artifact contains pickled
+objects. A pickle produced by hostile code executes code when it is loaded.
+So the rule is absolute: **the capture artifact is unpickled only inside a
+sandbox**, never in the CLI's own process. Only JSON metrics come back out.
 
-**Leakage detection** — recall **1.000**, precision **0.857** across a
-12-dataset labelled suite that is half clean on purpose. CI fails if either
-drops. `scripts/evaluate_leakage_detectors.py`.
+Trust is therefore per mode ([ADR-015](docs/decisions/015-trust-model-per-mode.md)):
 
-**Read API under load** — p95 of **27 ms** at 100 concurrent users, against a
-200 ms target, with zero failures. At 250 users it **collapses**: throughput
-falls, CPU falls, and 43.9 % of requests fail, because the database
-connection pool (10 connections) saturates and `sqlalchemy.exc.TimeoutError`
-surfaces as a 500. The full write-up, including the fact that this
-**falsified a prediction the project had written down** in ADR-011, is in
-[docs/deploy/load-test-results.md](docs/deploy/load-test-results.md).
+- **Local mode (default).** Your notebook runs as a subprocess with a
+  timeout. That is a convenience, **not a security boundary** — process-level
+  isolation is weak on Windows (no rlimits, no network namespace). The stated
+  model is "you are auditing your own code on your own machine, with the same
+  trust as running the notebook yourself."
+- **`--docker`.** One container per stage: `--network=none`,
+  `--cap-drop=ALL`, read-only rootfs, non-root, memory/cpu/pid limits.
+  **Required for code you did not write.**
 
-That last one is the honest shape of this repository: the ADR guessed the
-threadpool would bind first, said "including if we turn out to be wrong," and
-was wrong. Writing the prediction down is what made it findable.
+Two more rules that hold in both modes: no traceback from user code or an
+unpickled object is ever printed (it is untrusted text — the report says what
+failed in one line), and every column name reaching a report is escaped —
+HTML through Jinja autoescape plus a `default-src 'none'` CSP, Markdown
+through `md_escape`. Tests inject `<script>` and friends.
 
 ---
 
-## Security
+## Reading the code
 
-Every endpoint answers: who can call it, how are they authenticated and
-authorized, can they reach another user's resource, can the input be hostile,
-should it be rate limited. `tests/security/` is a first-class package and
-**a PR adding an endpoint without an authorization test does not merge.**
+```
+src/app/audit/        the auditor. Imports no database, by CI contract.
+  trace/              hooks, the bootstrap, the notebook runner
+  reconstruct/        canonical pipeline + fidelity replay
+  inspect/            deterministic checks -> Hypothesis
+  analysis/           the fixed executor: replay, interventions, describe
+  judge/              verdict policy, corrected score
+  report/             md / html / json / edml_fixed_pipeline.py
+  graph/              LangGraph nodes; NODE_KINDS labels each LLM or DETERMINISTIC
+  llm/                token budget, prose-only explanation
+src/app/domain/       pure: imports nothing external, enforced in CI
+src/app/ml/           profiling, leakage detectors, pure statistics
+src/app/sandbox/      the isolation boundary
+benchmark/            33 labelled cases, three systems, a pure scorer
+```
 
-- Missing and forbidden collapse to the same 404, so ids cannot be enumerated
-- argon2id passwords; access JWT in memory, rotating refresh cookie with
-  reuse detection; identity re-read from the database on every request so
-  revocation is immediate
-- Dataset content is passed to models as delimited, labelled **data**, never
-  concatenated into instructions — and nothing the model returns is trusted
-  regardless: it must survive an allow-list and a validator
-- CSV parsing happens **inside the sandbox**, not in the worker
-- `model_key` is an allow-listed string resolved by a factory; nothing
-  user- or LLM-supplied ever reaches `importlib`
+Twelve `import-linter` contracts hold these boundaries in CI. *A dependency
+rule that isn't tested is a comment.*
 
-The honest weakness, stated where it will be read: the worker talks to the
-Docker socket, which is root-equivalent on the host.
-[`threat-model.md`](docs/security/threat-model.md) §95 records it as an
-accepted residual risk with a closing condition.
+---
+
+## The platform underneath
+
+Before the pivot this was a full server-side system, and it still works and
+still passes its tests: FastAPI + Postgres + Redis + MinIO, a
+`SELECT ... FOR UPDATE SKIP LOCKED` job queue with leases and a reaper, a
+LangGraph investigation graph that **pauses across processes** for human
+approval, argon2id auth with refresh-token reuse detection, Docker-sandboxed
+training, an evidence/claims graph, the Skeptic and its verdict policy,
+Prometheus + Grafana, and a React frontend. Phases 0–15 in
+[`PROGRESS.md`](PROGRESS.md).
+
+It is **deliberately not wired to the auditor yet.** The audit core must not
+depend on a database, and the server path is frozen until the decision gate
+([ADR-013](docs/decisions/013-audit-the-users-pipeline.md)).
+
+Two things the platform measured, kept here because the project's rule is
+that no claim ships without a measurement:
+
+- **Leakage detectors** — recall 1.000, precision 0.857 on a 12-dataset
+  labelled suite that is half clean on purpose. CI fails if either drops.
+- **Read API under load** — p95 **27 ms** at 100 concurrent users; **collapse
+  at 250**, because the 10-connection database pool saturates. This
+  *falsified a prediction the project had written down* — ADR-011 said the
+  threadpool would bind first, added "including if we turn out to be wrong,"
+  and was wrong. Writing the prediction down is what made it findable.
+  [`docs/deploy/load-test-results.md`](docs/deploy/load-test-results.md).
+
+---
+
+## Status
+
+**Transition MVP, week 5 of 6.** Built: the five stages, the CLI, the Jupyter
+magic, the MCP server, the reference-pipeline generator, the audit graph with
+its prose-only LLM node and token budget, a wheel verified in a clean venv on
+Windows and a clean `python:3.12-slim` container on Linux, and the 33-case
+benchmark. Remaining: the comparison systems' final numbers and the write-up
+on public notebooks.
+
+**A decision gate at the end of week 6** decides whether this continues:
+*continue if the benchmark beats the frontier-model baseline on confirmed
+findings and at least three real public notebooks show a verified inflation.*
+Otherwise the reusable core moves to the next idea. The gate is written down
+in advance, with its criteria, precisely so that it cannot be argued away
+afterwards.
+
+Plan: [`02 transition MVP plan.md`](02%20transition%20MVP%20plan.md).
 
 ---
 
@@ -174,22 +315,24 @@ accepted residual risk with a closing condition.
 
 | | |
 |---|---|
+| [`02 transition MVP plan.md`](02%20transition%20MVP%20plan.md) | **current plan** — the pivot, week by week, gates, benchmark |
+| [`PROGRESS.md`](PROGRESS.md) | what was built each session, and what broke |
+| [`docs/decisions/`](docs/decisions/) | ADRs 001–020, each with a "revisit when" |
+| [`docs/security/threat-model.md`](docs/security/threat-model.md) | trust boundaries, STRIDE, and the test each mitigation names |
+| [`docs/architecture/`](docs/architecture/) | HLD, data model, DDL |
+| [`docs/learning/`](docs/learning/) | notes written while building |
 | [`CONTEXT.md`](CONTEXT.md) | the original specification |
 | [`00 scope and plan.md`](00%20scope%20and%20plan.md) | what was cut from it, and why |
-| [`01 roadmap.md`](01%20roadmap.md) | what is left, and every verified gap |
-| [`docs/architecture/`](docs/architecture/) | HLD, data model, DDL |
-| [`docs/security/threat-model.md`](docs/security/threat-model.md) | trust boundaries, STRIDE, and the test each mitigation names |
-| [`docs/decisions/`](docs/decisions/) | ADRs 001–012, each with a "revisit when" |
-| [`docs/learning/`](docs/learning/) | notes written while building |
+| [`01 roadmap.md`](01%20roadmap.md) | the platform's verified gaps — superseded until the gate |
 
 ---
 
 ## Not built, on purpose
 
 Kubernetes, Kafka, microservices, a service mesh, multi-region, a vector
-database, AutoML, a model registry, deep learning. Each was considered and
-each has a recorded reason. The rule: *what requirement does this solve
-today?* — "it might be useful later" is a no.
+database, AutoML, a model registry, deep learning, LLM-generated code. Each
+was considered and each has a recorded reason. The rule: *what requirement
+does this solve today?* — "it might be useful later" is a no.
 
 ---
 
@@ -197,8 +340,8 @@ today?* — "it might be useful later" is a no.
 
 MIT (see [LICENSE](LICENSE)). The stack is open source with one exception
 worth naming rather than glossing: **Redis 7.4+ is RSALv2/SSPL —
-source-available, not OSI-approved open source.**
-[Valkey](https://valkey.io) (BSD-3) is a drop-in replacement if strict OSI
-licensing matters to you, and `redis:8-alpine` is AGPL-3.0. Everything else
-— PostgreSQL, MinIO, Prometheus, Grafana, Caddy, Ollama, Locust — is OSI
-open source.
+source-available, not OSI-approved open source.** [Valkey](https://valkey.io)
+(BSD-3) is a drop-in replacement, and `redis:8-alpine` is AGPL-3.0.
+Everything else — PostgreSQL, MinIO, Prometheus, Grafana, Caddy, Ollama,
+scikit-learn, Locust — is OSI open source. Redis is not needed to run an
+audit.
