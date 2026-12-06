@@ -1,6 +1,7 @@
 name: CI
 
 on:
+  workflow_dispatch:
   push:
     branches: [main]
   pull_request:
@@ -82,6 +83,31 @@ jobs:
 
       - name: pytest (audit golden test)
         run: uv run pytest -q -m audit_acceptance
+
+  audit-benchmark:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    # ADR-020: scores edml on the labelled benchmark and fails if a metric is worse than the
+    # recorded baseline by more than the margin. Slow (about an hour), so it runs only on pushes to main
+    # or when started by hand, never on every pull request. The model and
+    # Deepchecks baselines are never run here: they need keys or a second environment.
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v3
+        with:
+          enable-cache: true
+
+      - name: Install dependencies (incl. dev group)
+        run: uv sync --locked --all-groups
+
+      - name: Score edml on the benchmark
+        run: uv run python -m benchmark.run edml --fresh
+
+      - name: Fail on regression against benchmark/baseline.json
+        run: uv run python -m benchmark.check edml
 
   integration:
     runs-on: ubuntu-latest

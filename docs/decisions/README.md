@@ -28,3 +28,4 @@ A decision without a documented trigger for reconsidering it becomes dogma.
 | [017](017-trace-image.md) | A separate image for audit trace runs | Accepted · extends 005, 015 |
 | [018](018-measured-interventions-and-verdict-policy.md) | Interventions measured as paired repeats; verdict is a pure policy | Accepted · extends 014 |
 | [019](019-audit-graph-and-prose-only-llm.md) | The audit is a LangGraph graph; the only LLM node writes prose | Accepted · applies 006, 010 |
+| [020](020-benchmark-design.md) | The benchmark: labelled cases, three systems, metrics fixed before results | Accepted · decides the week-6 gate |

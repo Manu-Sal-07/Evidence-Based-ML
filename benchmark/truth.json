@@ -1,0 +1,387 @@
+{
+  "corrected_score_tolerance": 0.02,
+  "cases": [
+    {
+      "name": "fit_bc_a",
+      "family": "FIT_BEFORE_SPLIT",
+      "expected": [
+        "MOVE_TRANSFORMERS_INTO_FOLDS"
+      ],
+      "claimed_score": 0.7629,
+      "true_score": 0.4582,
+      "inflation": 0.3047,
+      "metric": "roc_auc",
+      "min_inflation": 0.05
+    },
+    {
+      "name": "fit_bc_b",
+      "family": "FIT_BEFORE_SPLIT",
+      "expected": [
+        "MOVE_TRANSFORMERS_INTO_FOLDS"
+      ],
+      "claimed_score": 0.8705,
+      "true_score": 0.5044,
+      "inflation": 0.3661,
+      "metric": "roc_auc",
+      "min_inflation": 0.05
+    },
+    {
+      "name": "fit_wine_a",
+      "family": "FIT_BEFORE_SPLIT",
+      "expected": [
+        "MOVE_TRANSFORMERS_INTO_FOLDS"
+      ],
+      "claimed_score": 0.8583,
+      "true_score": 0.67,
+      "inflation": 0.1883,
+      "metric": "roc_auc",
+      "min_inflation": 0.05
+    },
+    {
+      "name": "fit_digits_a",
+      "family": "FIT_BEFORE_SPLIT",
+      "expected": [
+        "MOVE_TRANSFORMERS_INTO_FOLDS"
+      ],
+      "claimed_score": 0.731,
+      "true_score": 0.5774,
+      "inflation": 0.1536,
+      "metric": "roc_auc",
+      "min_inflation": 0.05
+    },
+    {
+      "name": "smote_bc_a",
+      "family": "RESAMPLE_BEFORE_SPLIT",
+      "expected": [
+        "MOVE_RESAMPLING_INTO_FOLDS"
+      ],
+      "claimed_score": 0.9226,
+      "true_score": 0.7404,
+      "inflation": 0.1822,
+      "metric": "roc_auc",
+      "min_inflation": 0.05
+    },
+    {
+      "name": "smote_digits_a",
+      "family": "RESAMPLE_BEFORE_SPLIT",
+      "expected": [
+        "MOVE_RESAMPLING_INTO_FOLDS"
+      ],
+      "claimed_score": 0.9877,
+      "true_score": 0.6327,
+      "inflation": 0.355,
+      "metric": "roc_auc",
+      "min_inflation": 0.05
+    },
+    {
+      "name": "smote_wine_a",
+      "family": "RESAMPLE_BEFORE_SPLIT",
+      "expected": [
+        "MOVE_RESAMPLING_INTO_FOLDS"
+      ],
+      "claimed_score": 0.9607,
+      "true_score": 0.7894,
+      "inflation": 0.1713,
+      "metric": "roc_auc",
+      "min_inflation": 0.05
+    },
+    {
+      "name": "smote_bc_b",
+      "family": "RESAMPLE_BEFORE_SPLIT",
+      "expected": [
+        "MOVE_RESAMPLING_INTO_FOLDS"
+      ],
+      "claimed_score": 0.9792,
+      "true_score": 0.673,
+      "inflation": 0.3062,
+      "metric": "roc_auc",
+      "min_inflation": 0.05
+    },
+    {
+      "name": "entity_bc_a",
+      "family": "ENTITY_OVERLAP",
+      "expected": [
+        "GROUP_SPLIT"
+      ],
+      "claimed_score": 1.0,
+      "true_score": 0.6416,
+      "inflation": 0.3584,
+      "metric": "roc_auc",
+      "min_inflation": 0.05
+    },
+    {
+      "name": "entity_wine_a",
+      "family": "ENTITY_OVERLAP",
+      "expected": [
+        "GROUP_SPLIT"
+      ],
+      "claimed_score": 1.0,
+      "true_score": 0.6753,
+      "inflation": 0.3247,
+      "metric": "roc_auc",
+      "min_inflation": 0.05
+    },
+    {
+      "name": "entity_digits_a",
+      "family": "ENTITY_OVERLAP",
+      "expected": [
+        "GROUP_SPLIT"
+      ],
+      "claimed_score": 1.0,
+      "true_score": 0.4073,
+      "inflation": 0.5927,
+      "metric": "roc_auc",
+      "min_inflation": 0.05
+    },
+    {
+      "name": "entity_bc_b",
+      "family": "ENTITY_OVERLAP",
+      "expected": [
+        "GROUP_SPLIT"
+      ],
+      "claimed_score": 1.0,
+      "true_score": 0.6112,
+      "inflation": 0.3888,
+      "metric": "roc_auc",
+      "min_inflation": 0.05
+    },
+    {
+      "name": "time_a",
+      "family": "TIME_ORDER_VIOLATED",
+      "expected": [
+        "TIME_SPLIT"
+      ],
+      "claimed_score": 0.8427,
+      "true_score": 0.4664,
+      "inflation": 0.3763,
+      "metric": "roc_auc",
+      "min_inflation": 0.05
+    },
+    {
+      "name": "time_b",
+      "family": "TIME_ORDER_VIOLATED",
+      "expected": [
+        "TIME_SPLIT"
+      ],
+      "claimed_score": 0.7495,
+      "true_score": 0.4775,
+      "inflation": 0.272,
+      "metric": "roc_auc",
+      "min_inflation": 0.05
+    },
+    {
+      "name": "time_c",
+      "family": "TIME_ORDER_VIOLATED",
+      "expected": [
+        "TIME_SPLIT"
+      ],
+      "claimed_score": 0.8548,
+      "true_score": 0.5048,
+      "inflation": 0.35,
+      "metric": "roc_auc",
+      "min_inflation": 0.05
+    },
+    {
+      "name": "time_d",
+      "family": "TIME_ORDER_VIOLATED",
+      "expected": [
+        "TIME_SPLIT"
+      ],
+      "claimed_score": 0.7064,
+      "true_score": 0.5108,
+      "inflation": 0.1956,
+      "metric": "roc_auc",
+      "min_inflation": 0.05
+    },
+    {
+      "name": "post_bc_a",
+      "family": "POST_OUTCOME_COLUMN",
+      "expected": [
+        "DROP_COLUMN"
+      ],
+      "claimed_score": 0.975,
+      "true_score": 0.7713,
+      "inflation": 0.2037,
+      "metric": "roc_auc",
+      "min_inflation": 0.05
+    },
+    {
+      "name": "post_wine_a",
+      "family": "POST_OUTCOME_COLUMN",
+      "expected": [
+        "DROP_COLUMN"
+      ],
+      "claimed_score": 0.9387,
+      "true_score": 0.7655,
+      "inflation": 0.1732,
+      "metric": "roc_auc",
+      "min_inflation": 0.05
+    },
+    {
+      "name": "post_digits_a",
+      "family": "POST_OUTCOME_COLUMN",
+      "expected": [
+        "DROP_COLUMN"
+      ],
+      "claimed_score": 0.9576,
+      "true_score": 0.6535,
+      "inflation": 0.3041,
+      "metric": "roc_auc",
+      "min_inflation": 0.05
+    },
+    {
+      "name": "post_bc_subtle",
+      "family": "POST_OUTCOME_COLUMN",
+      "expected": [
+        "DROP_COLUMN"
+      ],
+      "claimed_score": 0.8153,
+      "true_score": 0.7024,
+      "inflation": 0.1129,
+      "metric": "roc_auc",
+      "min_inflation": 0.05
+    },
+    {
+      "name": "dup_bc_a",
+      "family": "DUPLICATES_ACROSS_SPLIT",
+      "expected": [
+        "DEDUPLICATE_THEN_SPLIT"
+      ],
+      "claimed_score": 0.9162,
+      "true_score": 0.6788,
+      "inflation": 0.2374,
+      "metric": "roc_auc",
+      "min_inflation": 0.05
+    },
+    {
+      "name": "dup_wine_a",
+      "family": "DUPLICATES_ACROSS_SPLIT",
+      "expected": [
+        "DEDUPLICATE_THEN_SPLIT"
+      ],
+      "claimed_score": 0.9218,
+      "true_score": 0.7342,
+      "inflation": 0.1876,
+      "metric": "roc_auc",
+      "min_inflation": 0.05
+    },
+    {
+      "name": "dup_digits_a",
+      "family": "DUPLICATES_ACROSS_SPLIT",
+      "expected": [
+        "DEDUPLICATE_THEN_SPLIT"
+      ],
+      "claimed_score": 0.9153,
+      "true_score": 0.6495,
+      "inflation": 0.2658,
+      "metric": "roc_auc",
+      "min_inflation": 0.05
+    },
+    {
+      "name": "combo_bc_a",
+      "family": "POST_OUTCOME_AND_DUPLICATES",
+      "expected": [
+        "DROP_COLUMN",
+        "DEDUPLICATE_THEN_SPLIT"
+      ],
+      "claimed_score": 0.9666,
+      "true_score": 0.7221,
+      "inflation": 0.2445,
+      "metric": "roc_auc",
+      "min_inflation": 0.05
+    },
+    {
+      "name": "combo_wine_a",
+      "family": "POST_OUTCOME_AND_DUPLICATES",
+      "expected": [
+        "DROP_COLUMN",
+        "DEDUPLICATE_THEN_SPLIT"
+      ],
+      "claimed_score": 0.9718,
+      "true_score": 0.7594,
+      "inflation": 0.2124,
+      "metric": "roc_auc",
+      "min_inflation": 0.05
+    },
+    {
+      "name": "clean_bc_lr",
+      "family": "CLEAN",
+      "expected": [],
+      "claimed_score": 0.8768,
+      "true_score": 0.8778,
+      "inflation": -0.001,
+      "metric": "roc_auc",
+      "min_inflation": 0.0
+    },
+    {
+      "name": "clean_wine_rf",
+      "family": "CLEAN",
+      "expected": [],
+      "claimed_score": 0.9307,
+      "true_score": 0.9365,
+      "inflation": -0.0058,
+      "metric": "roc_auc",
+      "min_inflation": 0.0
+    },
+    {
+      "name": "clean_digits_lr",
+      "family": "CLEAN",
+      "expected": [],
+      "claimed_score": 0.7384,
+      "true_score": 0.7344,
+      "inflation": 0.004,
+      "metric": "roc_auc",
+      "min_inflation": 0.0
+    },
+    {
+      "name": "clean_selection_bc",
+      "family": "CLEAN",
+      "expected": [],
+      "claimed_score": 0.7229,
+      "true_score": 0.7361,
+      "inflation": -0.0132,
+      "metric": "roc_auc",
+      "min_inflation": 0.0
+    },
+    {
+      "name": "clean_grouped_wine",
+      "family": "CLEAN",
+      "expected": [],
+      "claimed_score": 0.6382,
+      "true_score": 0.6864,
+      "inflation": -0.0482,
+      "metric": "roc_auc",
+      "min_inflation": 0.0
+    },
+    {
+      "name": "clean_time_a",
+      "family": "CLEAN",
+      "expected": [],
+      "claimed_score": 0.4934,
+      "true_score": 0.4934,
+      "inflation": 0.0,
+      "metric": "roc_auc",
+      "min_inflation": 0.0
+    },
+    {
+      "name": "clean_smote_bc",
+      "family": "CLEAN",
+      "expected": [],
+      "claimed_score": 0.693,
+      "true_score": 0.7172,
+      "inflation": -0.0242,
+      "metric": "roc_auc",
+      "min_inflation": 0.0
+    },
+    {
+      "name": "clean_bc_rf_small",
+      "family": "CLEAN",
+      "expected": [],
+      "claimed_score": 0.7808,
+      "true_score": 0.7784,
+      "inflation": 0.0024,
+      "metric": "roc_auc",
+      "min_inflation": 0.0
+    }
+  ]
+}

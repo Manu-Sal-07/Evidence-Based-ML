@@ -1,0 +1,11 @@
+# The Deepchecks baseline's own environment. Deepchecks 0.19.1 breaks on scikit-learn >= 1.6
+# (removed scorer `max_error`) and on category_encoders >= 2.7; the project cannot adopt these pins.
+#   uv venv .venv-deepchecks --python 3.12
+#   VIRTUAL_ENV=.venv-deepchecks uv pip install -r benchmark/requirements-deepchecks.txt
+#   export EDML_DEEPCHECKS_PYTHON=.venv-deepchecks/Scripts/python.exe   (bin/python on Linux)
+deepchecks==0.19.1
+scikit-learn==1.5.2
+numpy<2
+pandas<2.2
+category_encoders<2.7
+setuptools<81
