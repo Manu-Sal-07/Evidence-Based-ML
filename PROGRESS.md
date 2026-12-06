@@ -2997,3 +2997,44 @@ time ordering); metadata inference with a confirmation prompt.
 - Honest packaging note: the wheel's dependencies include the whole platform (FastAPI, SQLAlchemy, boto3...)
   because `pyproject.toml` has one dependency list. Splitting them into an `audit` core and a `server` extra is
   the right fix before publishing to PyPI, but it touches the platform's install path, which is frozen until the gate.
+
+## Audit MVP — Week 5: the benchmark, and three systems scored
+
+- **33 labelled cases** (25 buggy across 7 families, 8 clean on purpose), a pure scorer
+  (`benchmark/score.py`), a regression gate (`benchmark/check.py`, `MARGIN = 0.05`) and the MCP server
+  exposing `audit_pipeline(path)`. ADR-020 records the design.
+- **edml:** confirmed recall 0.926, precision 1.000, **false alarms 0 of 8**, median corrected-score
+  error 0.008.
+- **Deepchecks 0.19.1** (its own venv: it breaks on scikit-learn >= 1.6, which the project cannot
+  un-adopt): recall 0.370, precision 0.313, **false alarms 7 of 8**, correction error 0.266,
+  `estimate_rate` 0.0. It finds what is visible in the rows — POST_OUTCOME 3/4, DUPLICATES 3/3, both
+  together 4/4 — and **0/4 on each of FIT_BEFORE_SPLIT, RESAMPLE_BEFORE_SPLIT, ENTITY_OVERLAP and
+  TIME_ORDER_VIOLATED**, because it inspects data and not the order of steps. That is a property of the
+  tool, not a stingy mapping, and the write-up says so. The number that matters is the false-alarm rate:
+  7 of 8 clean pipelines get `DROP_COLUMN: CONFIRMED`, so the same finding comes back on sound and
+  flawed pipelines alike, with no corrected score attached.
+- **Two harness bugs, both of the same shape — a failure that reads as a result.**
+  1. `EDML_DEEPCHECKS_PYTHON` was documented as a relative path with forward slashes, which Windows
+     `CreateProcess` rejects (`WinError 2`) for a *relative* executable; absolute-with-forward-slashes
+     launches fine, so **absoluteness** is the operative property and the backslashes `resolve()`
+     produces are a side effect. All 33 cases failed, and because `score.py` counts an errored case as
+     no detection, the run produced a complete-looking `_score.json` in which Deepchecks appeared to
+     have missed everything. Fixed with `_interpreter()` (`resolve(strict=True)`) plus
+     `HarnessMisconfigured`, re-raised past `predict`'s catch-all: the catch-all is right for a bad
+     notebook and wrong for a bad harness, and without its own type the guard is swallowed 33 times.
+  2. The frontier baseline hit Groq's 8000 TPM free-tier cap and 22 of 33 cases came back 429. Same
+     failure shape. `frontier_system.complete` now waits out a throttle with bounded backoff — the
+     adapter already classifies 429 as `LLMUnavailableError`, its own word for retryable, so the
+     *policy* belongs in the caller and not in the production adapter, where it would change the graph's
+     behaviour too.
+- **The lesson, and it is the week's real finding:** an error is not neutral under this scorer, it is
+  *rewarded*. A crashed clean case contributes no CONFIRMED flag, so `false_alarm_rate` and
+  `confirmed_precision` both improve while `confirmed_recall` cannot move at all (clean cases never
+  increment `planted`). Four of the six gated metrics move the good way when a system fails more. That
+  is why `error_rate` is gated and not merely reported, and why Deepchecks went into `baseline.json`
+  even though it is a comparator and not the product: a future sweep with a broken interpreter now
+  fails CI instead of reading as a bad result for someone else's tool.
+- Honest limit on the frontier baseline: the model is `openai/gpt-oss-120b` via Groq, which is what the
+  available key reaches. It is a strong open-weight model and **not** the strongest hosted model, so the
+  write-up must name the model rather than claim "a frontier model", and the comparison is open to being
+  re-run against a stronger one.

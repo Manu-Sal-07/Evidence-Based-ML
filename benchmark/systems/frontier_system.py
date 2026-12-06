@@ -23,7 +23,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from app.domain.llm import LLMError, LLMPort, LLMRequest
+from app.domain.llm import LLMError, LLMPort, LLMRequest, LLMUnavailableError
 from benchmark.score import Detection, Prediction
 
 NAME = "frontier"
@@ -97,6 +97,30 @@ def build_request(source: str, claimed: float | None) -> LLMRequest:
     )
 
 
+#: Waits between retries of a throttled call, in seconds. A hosted free tier can cap tokens
+#: per minute well below one notebook a second, so the first wait clears most of a window.
+RETRY_SLEEPS = (20.0, 40.0, 60.0, 60.0, 120.0)
+
+
+def complete(llm: LLMPort, request: LLMRequest) -> str:
+    """One completion, waiting out a throttle.
+
+    A 429 is the provider's quota, not the model's judgement, and `LLMUnavailableError` is the
+    adapter's own word for retryable (`openai_compatible.py:_RETRYABLE_STATUS`). The adapter
+    classifies; the policy belongs here, in the caller. It matters for the scoring and not just
+    for convenience: `score.py` reads an errored case as no detection, so a throttled run would
+    make the model look like it found nothing while *improving* `confirmed_precision` and
+    `false_alarm_rate`, and the baseline would be worthless in the model's favour. The waits are
+    bounded so a genuine outage still ends as a recorded error rather than hanging the sweep.
+    """
+    for sleep_for in RETRY_SLEEPS:
+        try:
+            return llm.complete(request).text
+        except LLMUnavailableError:
+            time.sleep(sleep_for)
+    return llm.complete(request).text
+
+
 def predict(
     notebook: Path, claimed_score: float | None = None, llm: LLMPort | None = None
 ) -> Prediction:
@@ -108,7 +132,7 @@ def predict(
         request = build_request(notebook_source(notebook), claimed_score)
         review: Review | None = None
         for _ in range(2):
-            text = llm.complete(request).text
+            text = complete(llm, request)
             try:
                 review = Review.model_validate_json(text)
                 break
