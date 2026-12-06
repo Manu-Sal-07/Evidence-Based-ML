@@ -31,6 +31,19 @@ from benchmark.score import Detection, Prediction
 
 NAME = "deepchecks"
 TIMEOUT_SECONDS = 300
+
+
+class HarnessMisconfigured(Exception):
+    """This harness is wrong, so no case can produce a result.
+
+    Raised past `predict`'s catch-all deliberately. A missing interpreter is not a finding
+    about Deepchecks, and recording it per notebook gives a complete-looking score file in
+    which Deepchecks appears to have missed all 33 cases: the scorer counts an errored case
+    as no detection, so only `error_rate` separates that from a real miss. One loud failure
+    before the first case is worth more than 33 quiet ones.
+    """
+
+
 FAILS = {
     "Train Test Samples Mix": "DEDUPLICATE_THEN_SPLIT",
     "Feature Label Correlation Change": "DROP_COLUMN",
@@ -84,13 +97,27 @@ def _first_split(notebook: Path) -> tuple[Any, Any]:
     )
 
 
-def _run_suite(train: Any, test: Any) -> list[dict[str, Any]]:
+def _interpreter() -> str:
+    """The Deepchecks virtualenv's python, as an absolute path that exists."""
     python = os.environ.get("EDML_DEEPCHECKS_PYTHON")
     if not python:
-        raise RuntimeError(
+        raise HarnessMisconfigured(
             "set EDML_DEEPCHECKS_PYTHON to the Deepchecks virtualenv's python "
             "(see benchmark/requirements-deepchecks.txt)"
         )
+    try:
+        # Absolute, because Windows CreateProcess rejects a relative path written with
+        # forward slashes; resolving it here means either spelling works.
+        return str(Path(python).resolve(strict=True))
+    except OSError as exc:
+        raise HarnessMisconfigured(
+            f"EDML_DEEPCHECKS_PYTHON={python!r} does not name a file that exists "
+            "(see benchmark/requirements-deepchecks.txt)"
+        ) from exc
+
+
+def _run_suite(train: Any, test: Any) -> list[dict[str, Any]]:
+    python = _interpreter()
     with tempfile.TemporaryDirectory() as tmp:
         train.to_csv(Path(tmp) / "train.csv", index=False)
         test.to_csv(Path(tmp) / "test.csv", index=False)
@@ -115,6 +142,8 @@ def predict(notebook: Path, claimed_score: float | None = None) -> Prediction:
     try:
         train, test = _first_split(notebook)
         rows = _run_suite(train, test)
+    except HarnessMisconfigured:
+        raise  # not a result about Deepchecks; stop the run instead of recording 33 errors
     except Exception as exc:  # recorded and counted, never hidden
         return Prediction(
             case=notebook.stem,

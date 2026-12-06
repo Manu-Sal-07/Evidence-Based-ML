@@ -2,7 +2,15 @@
 # (removed scorer `max_error`) and on category_encoders >= 2.7; the project cannot adopt these pins.
 #   uv venv .venv-deepchecks --python 3.12
 #   VIRTUAL_ENV=.venv-deepchecks uv pip install -r benchmark/requirements-deepchecks.txt
-#   export EDML_DEEPCHECKS_PYTHON=.venv-deepchecks/Scripts/python.exe   (bin/python on Linux)
+#   export EDML_DEEPCHECKS_PYTHON="$PWD/.venv-deepchecks/Scripts/python.exe"   (bin/python on Linux)
+# Give it an ABSOLUTE path. `deepchecks_system._run_suite` launches that interpreter with
+# subprocess.run, and Windows CreateProcess rejects a relative path written with forward
+# slashes: `.venv-deepchecks/Scripts/python.exe` raises WinError 2 on every case, while the
+# backslash form and an absolute path both work. This is worth getting right because the
+# failure is quiet -- each case is recorded as an error, and the scorer counts an errored
+# case as no detection, so a wrong path yields a complete-looking score file in which
+# Deepchecks appears to have missed everything. `error_rate` is the only field that tells
+# the two apart; check it before reading anything else.
 deepchecks==0.19.1
 scikit-learn==1.5.2
 numpy<2
