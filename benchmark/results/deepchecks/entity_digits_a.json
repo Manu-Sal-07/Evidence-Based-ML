@@ -1,0 +1,13 @@
+{
+ "case": "entity_digits_a",
+ "system": "deepchecks",
+ "detections": [
+  {
+   "intervention": "DROP_COLUMN",
+   "level": "CONFIRMED"
+  }
+ ],
+ "estimated_true_score": null,
+ "seconds": 25.3900000000001,
+ "error": null
+}

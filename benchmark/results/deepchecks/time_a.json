@@ -1,0 +1,13 @@
+{
+ "case": "time_a",
+ "system": "deepchecks",
+ "detections": [
+  {
+   "intervention": "DROP_COLUMN",
+   "level": "CONFIRMED"
+  }
+ ],
+ "estimated_true_score": null,
+ "seconds": 43.577999999999975,
+ "error": null
+}

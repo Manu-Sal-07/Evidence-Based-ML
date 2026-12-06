@@ -1,0 +1,13 @@
+{
+ "case": "clean_bc_rf_small",
+ "system": "deepchecks",
+ "detections": [
+  {
+   "intervention": "DROP_COLUMN",
+   "level": "CONFIRMED"
+  }
+ ],
+ "estimated_true_score": null,
+ "seconds": 48.75,
+ "error": null
+}

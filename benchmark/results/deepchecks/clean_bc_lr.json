@@ -1,0 +1,13 @@
+{
+ "case": "clean_bc_lr",
+ "system": "deepchecks",
+ "detections": [
+  {
+   "intervention": "DROP_COLUMN",
+   "level": "CONFIRMED"
+  }
+ ],
+ "estimated_true_score": null,
+ "seconds": 23.297000000000025,
+ "error": null
+}

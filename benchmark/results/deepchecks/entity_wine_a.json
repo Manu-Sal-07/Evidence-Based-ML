@@ -1,0 +1,13 @@
+{
+ "case": "entity_wine_a",
+ "system": "deepchecks",
+ "detections": [
+  {
+   "intervention": "DROP_COLUMN",
+   "level": "CONFIRMED"
+  }
+ ],
+ "estimated_true_score": null,
+ "seconds": 24.297000000000025,
+ "error": null
+}

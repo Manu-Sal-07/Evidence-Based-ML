@@ -1,0 +1,13 @@
+{
+ "case": "fit_bc_a",
+ "system": "deepchecks",
+ "detections": [
+  {
+   "intervention": "DROP_COLUMN",
+   "level": "CONFIRMED"
+  }
+ ],
+ "estimated_true_score": null,
+ "seconds": 31.047000000000025,
+ "error": null
+}

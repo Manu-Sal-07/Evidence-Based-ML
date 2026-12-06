@@ -1,0 +1,13 @@
+{
+ "case": "clean_wine_rf",
+ "system": "deepchecks",
+ "detections": [
+  {
+   "intervention": "DROP_COLUMN",
+   "level": "CONFIRMED"
+  }
+ ],
+ "estimated_true_score": null,
+ "seconds": 21.34400000000005,
+ "error": null
+}

@@ -1,0 +1,17 @@
+{
+ "case": "combo_wine_a",
+ "system": "deepchecks",
+ "detections": [
+  {
+   "intervention": "DEDUPLICATE_THEN_SPLIT",
+   "level": "CONFIRMED"
+  },
+  {
+   "intervention": "DROP_COLUMN",
+   "level": "CONFIRMED"
+  }
+ ],
+ "estimated_true_score": null,
+ "seconds": 30.983999999999924,
+ "error": null
+}

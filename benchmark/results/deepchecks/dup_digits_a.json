@@ -1,0 +1,13 @@
+{
+ "case": "dup_digits_a",
+ "system": "deepchecks",
+ "detections": [
+  {
+   "intervention": "DEDUPLICATE_THEN_SPLIT",
+   "level": "CONFIRMED"
+  }
+ ],
+ "estimated_true_score": null,
+ "seconds": 33.047000000000025,
+ "error": null
+}

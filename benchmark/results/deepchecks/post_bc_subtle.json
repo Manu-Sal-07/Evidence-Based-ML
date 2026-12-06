@@ -1,0 +1,13 @@
+{
+ "case": "post_bc_subtle",
+ "system": "deepchecks",
+ "detections": [
+  {
+   "intervention": "DROP_COLUMN",
+   "level": "CONFIRMED"
+  }
+ ],
+ "estimated_true_score": null,
+ "seconds": 51.952999999999975,
+ "error": null
+}

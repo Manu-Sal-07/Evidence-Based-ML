@@ -1,0 +1,8 @@
+{
+ "case": "clean_digits_lr",
+ "system": "deepchecks",
+ "detections": [],
+ "estimated_true_score": null,
+ "seconds": 31.483999999999924,
+ "error": null
+}

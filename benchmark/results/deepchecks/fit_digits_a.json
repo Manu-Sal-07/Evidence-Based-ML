@@ -1,0 +1,13 @@
+{
+ "case": "fit_digits_a",
+ "system": "deepchecks",
+ "detections": [
+  {
+   "intervention": "DROP_COLUMN",
+   "level": "CONFIRMED"
+  }
+ ],
+ "estimated_true_score": null,
+ "seconds": 13.641000000000076,
+ "error": null
+}

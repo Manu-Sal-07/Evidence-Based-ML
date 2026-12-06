@@ -1,0 +1,13 @@
+{
+ "case": "fit_wine_a",
+ "system": "deepchecks",
+ "detections": [
+  {
+   "intervention": "DROP_COLUMN",
+   "level": "CONFIRMED"
+  }
+ ],
+ "estimated_true_score": null,
+ "seconds": 12.780999999999949,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "case": "smote_bc_b",
+ "system": "deepchecks",
+ "detections": [
+  {
+   "intervention": "DROP_COLUMN",
+   "level": "CONFIRMED"
+  }
+ ],
+ "estimated_true_score": null,
+ "seconds": 48.906000000000176,
+ "error": null
+}

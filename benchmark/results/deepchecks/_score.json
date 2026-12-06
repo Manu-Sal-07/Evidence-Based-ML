@@ -2,21 +2,101 @@
   "cases": 33,
   "buggy": 25,
   "clean": 8,
-  "detection_recall": 0.037,
-  "confirmed_recall": 0.037,
-  "confirmed_precision": 0.3333,
-  "false_alarm_rate": 0.0,
+  "detection_recall": 0.3704,
+  "confirmed_recall": 0.3704,
+  "confirmed_precision": 0.3125,
+  "false_alarm_rate": 0.875,
   "correction_error_median": 0.26580000000000004,
   "estimate_rate": 0.0,
-  "error_rate": 0.9394,
-  "median_seconds": 61.53149999999994,
+  "error_rate": 0.0,
+  "median_seconds": 38.90599999999995,
   "unplanted_confirmed": [
+    {
+      "case": "fit_bc_a",
+      "intervention": "DROP_COLUMN"
+    },
     {
       "case": "fit_bc_b",
       "intervention": "DROP_COLUMN"
     },
     {
+      "case": "fit_wine_a",
+      "intervention": "DROP_COLUMN"
+    },
+    {
+      "case": "fit_digits_a",
+      "intervention": "DROP_COLUMN"
+    },
+    {
+      "case": "smote_bc_a",
+      "intervention": "DROP_COLUMN"
+    },
+    {
+      "case": "smote_digits_a",
+      "intervention": "DROP_COLUMN"
+    },
+    {
+      "case": "smote_wine_a",
+      "intervention": "DROP_COLUMN"
+    },
+    {
+      "case": "smote_bc_b",
+      "intervention": "DROP_COLUMN"
+    },
+    {
+      "case": "entity_bc_a",
+      "intervention": "DROP_COLUMN"
+    },
+    {
+      "case": "entity_wine_a",
+      "intervention": "DROP_COLUMN"
+    },
+    {
+      "case": "entity_digits_a",
+      "intervention": "DROP_COLUMN"
+    },
+    {
+      "case": "entity_bc_b",
+      "intervention": "DROP_COLUMN"
+    },
+    {
+      "case": "time_a",
+      "intervention": "DROP_COLUMN"
+    },
+    {
       "case": "dup_bc_a",
+      "intervention": "DROP_COLUMN"
+    },
+    {
+      "case": "dup_wine_a",
+      "intervention": "DROP_COLUMN"
+    },
+    {
+      "case": "clean_bc_lr",
+      "intervention": "DROP_COLUMN"
+    },
+    {
+      "case": "clean_wine_rf",
+      "intervention": "DROP_COLUMN"
+    },
+    {
+      "case": "clean_selection_bc",
+      "intervention": "DROP_COLUMN"
+    },
+    {
+      "case": "clean_grouped_wine",
+      "intervention": "DROP_COLUMN"
+    },
+    {
+      "case": "clean_time_a",
+      "intervention": "DROP_COLUMN"
+    },
+    {
+      "case": "clean_smote_bc",
+      "intervention": "DROP_COLUMN"
+    },
+    {
+      "case": "clean_bc_rf_small",
       "intervention": "DROP_COLUMN"
     }
   ],
@@ -43,18 +123,18 @@
     },
     "POST_OUTCOME_COLUMN": {
       "planted": 4,
-      "detected": 0,
-      "confirmed": 0
+      "detected": 3,
+      "confirmed": 3
     },
     "DUPLICATES_ACROSS_SPLIT": {
       "planted": 3,
-      "detected": 1,
-      "confirmed": 1
+      "detected": 3,
+      "confirmed": 3
     },
     "POST_OUTCOME_AND_DUPLICATES": {
       "planted": 4,
-      "detected": 0,
-      "confirmed": 0
+      "detected": 4,
+      "confirmed": 4
     }
   }
 }

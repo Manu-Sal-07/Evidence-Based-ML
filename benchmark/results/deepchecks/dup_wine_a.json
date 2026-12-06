@@ -1,0 +1,17 @@
+{
+ "case": "dup_wine_a",
+ "system": "deepchecks",
+ "detections": [
+  {
+   "intervention": "DEDUPLICATE_THEN_SPLIT",
+   "level": "CONFIRMED"
+  },
+  {
+   "intervention": "DROP_COLUMN",
+   "level": "CONFIRMED"
+  }
+ ],
+ "estimated_true_score": null,
+ "seconds": 41.547000000000025,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "case": "entity_bc_a",
+ "system": "deepchecks",
+ "detections": [
+  {
+   "intervention": "DROP_COLUMN",
+   "level": "CONFIRMED"
+  }
+ ],
+ "estimated_true_score": null,
+ "seconds": 50.3599999999999,
+ "error": null
+}

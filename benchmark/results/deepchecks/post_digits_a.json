@@ -1,0 +1,8 @@
+{
+ "case": "post_digits_a",
+ "system": "deepchecks",
+ "detections": [],
+ "estimated_true_score": null,
+ "seconds": 55.141000000000076,
+ "error": null
+}
