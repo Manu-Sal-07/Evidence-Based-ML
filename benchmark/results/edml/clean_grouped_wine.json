@@ -1,0 +1,8 @@
+{
+ "case": "clean_grouped_wine",
+ "system": "edml",
+ "detections": [],
+ "estimated_true_score": 0.6382051282051282,
+ "seconds": 8.311999999999898,
+ "error": null
+}

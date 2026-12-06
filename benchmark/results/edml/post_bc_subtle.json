@@ -1,0 +1,8 @@
+{
+ "case": "post_bc_subtle",
+ "system": "edml",
+ "detections": [],
+ "estimated_true_score": 0.8153185703185704,
+ "seconds": 23.202999999999975,
+ "error": null
+}

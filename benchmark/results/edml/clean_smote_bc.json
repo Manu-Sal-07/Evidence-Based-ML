@@ -1,0 +1,8 @@
+{
+ "case": "clean_smote_bc",
+ "system": "edml",
+ "detections": [],
+ "estimated_true_score": 0.6929677559912854,
+ "seconds": 9.844000000000051,
+ "error": null
+}

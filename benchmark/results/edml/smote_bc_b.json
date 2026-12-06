@@ -1,0 +1,13 @@
+{
+ "case": "smote_bc_b",
+ "system": "edml",
+ "detections": [
+  {
+   "intervention": "MOVE_RESAMPLING_INTO_FOLDS",
+   "level": "CONFIRMED"
+  }
+ ],
+ "estimated_true_score": 0.6637130801687763,
+ "seconds": 27.75,
+ "error": null
+}

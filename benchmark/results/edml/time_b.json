@@ -1,0 +1,13 @@
+{
+ "case": "time_b",
+ "system": "edml",
+ "detections": [
+  {
+   "intervention": "TIME_SPLIT",
+   "level": "CONFIRMED"
+  }
+ ],
+ "estimated_true_score": 0.47814196208911924,
+ "seconds": 113.23399999999992,
+ "error": null
+}

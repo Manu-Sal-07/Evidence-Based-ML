@@ -1,0 +1,13 @@
+{
+ "case": "smote_wine_a",
+ "system": "edml",
+ "detections": [
+  {
+   "intervention": "MOVE_RESAMPLING_INTO_FOLDS",
+   "level": "CONFIRMED"
+  }
+ ],
+ "estimated_true_score": 0.7628472222222222,
+ "seconds": 24.702999999999975,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "case": "fit_bc_a",
+ "system": "edml",
+ "detections": [
+  {
+   "intervention": "MOVE_TRANSFORMERS_INTO_FOLDS",
+   "level": "CONFIRMED"
+  }
+ ],
+ "estimated_true_score": 0.45534858701545133,
+ "seconds": 20.735000000000127,
+ "error": null
+}

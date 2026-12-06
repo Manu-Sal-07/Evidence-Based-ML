@@ -1,0 +1,51 @@
+{
+  "cases": 33,
+  "buggy": 25,
+  "clean": 8,
+  "detection_recall": 0.9259,
+  "confirmed_recall": 0.9259,
+  "confirmed_precision": 1.0,
+  "false_alarm_rate": 0.0,
+  "correction_error_median": 0.008487610775811949,
+  "estimate_rate": 1.0,
+  "error_rate": 0.0,
+  "median_seconds": 28.15599999999995,
+  "unplanted_confirmed": [],
+  "per_family": {
+    "FIT_BEFORE_SPLIT": {
+      "planted": 4,
+      "detected": 4,
+      "confirmed": 4
+    },
+    "RESAMPLE_BEFORE_SPLIT": {
+      "planted": 4,
+      "detected": 4,
+      "confirmed": 4
+    },
+    "ENTITY_OVERLAP": {
+      "planted": 4,
+      "detected": 3,
+      "confirmed": 3
+    },
+    "TIME_ORDER_VIOLATED": {
+      "planted": 4,
+      "detected": 4,
+      "confirmed": 4
+    },
+    "POST_OUTCOME_COLUMN": {
+      "planted": 4,
+      "detected": 3,
+      "confirmed": 3
+    },
+    "DUPLICATES_ACROSS_SPLIT": {
+      "planted": 3,
+      "detected": 3,
+      "confirmed": 3
+    },
+    "POST_OUTCOME_AND_DUPLICATES": {
+      "planted": 4,
+      "detected": 4,
+      "confirmed": 4
+    }
+  }
+}

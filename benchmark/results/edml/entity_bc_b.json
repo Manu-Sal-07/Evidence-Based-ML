@@ -1,0 +1,13 @@
+{
+ "case": "entity_bc_b",
+ "system": "edml",
+ "detections": [
+  {
+   "intervention": "GROUP_SPLIT",
+   "level": "CONFIRMED"
+  }
+ ],
+ "estimated_true_score": 0.6114833189897406,
+ "seconds": 138.70299999999997,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "case": "post_wine_a",
+ "system": "edml",
+ "detections": [
+  {
+   "intervention": "DROP_COLUMN",
+   "level": "CONFIRMED"
+  }
+ ],
+ "estimated_true_score": 0.7786123015873015,
+ "seconds": 38.358999999999924,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "case": "dup_bc_a",
+ "system": "edml",
+ "detections": [
+  {
+   "intervention": "DEDUPLICATE_THEN_SPLIT",
+   "level": "CONFIRMED"
+  }
+ ],
+ "estimated_true_score": 0.6797798235992794,
+ "seconds": 137.51499999999987,
+ "error": null
+}

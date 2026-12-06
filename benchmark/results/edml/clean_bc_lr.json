@@ -1,0 +1,8 @@
+{
+ "case": "clean_bc_lr",
+ "system": "edml",
+ "detections": [],
+ "estimated_true_score": 0.8768408724930463,
+ "seconds": 6.780999999999949,
+ "error": null
+}

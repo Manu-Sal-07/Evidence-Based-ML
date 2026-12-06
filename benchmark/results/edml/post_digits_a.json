@@ -1,0 +1,13 @@
+{
+ "case": "post_digits_a",
+ "system": "edml",
+ "detections": [
+  {
+   "intervention": "DROP_COLUMN",
+   "level": "CONFIRMED"
+  }
+ ],
+ "estimated_true_score": 0.652976897236981,
+ "seconds": 42.3130000000001,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "case": "dup_wine_a",
+ "system": "edml",
+ "detections": [
+  {
+   "intervention": "DEDUPLICATE_THEN_SPLIT",
+   "level": "CONFIRMED"
+  }
+ ],
+ "estimated_true_score": 0.7414404988376674,
+ "seconds": 100.46900000000005,
+ "error": null
+}

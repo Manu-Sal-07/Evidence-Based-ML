@@ -1,0 +1,10 @@
+{
+  "edml": {
+    "detection_recall": 0.9259,
+    "confirmed_recall": 0.9259,
+    "confirmed_precision": 1.0,
+    "false_alarm_rate": 0.0,
+    "correction_error_median": 0.008487610775811949,
+    "error_rate": 0.0
+  }
+}

@@ -1,0 +1,8 @@
+{
+ "case": "clean_wine_rf",
+ "system": "edml",
+ "detections": [],
+ "estimated_true_score": 0.9306577480490524,
+ "seconds": 7.9370000000001255,
+ "error": null
+}

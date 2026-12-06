@@ -1,0 +1,13 @@
+{
+ "case": "fit_digits_a",
+ "system": "edml",
+ "detections": [
+  {
+   "intervention": "MOVE_TRANSFORMERS_INTO_FOLDS",
+   "level": "CONFIRMED"
+  }
+ ],
+ "estimated_true_score": 0.5221774193548387,
+ "seconds": 19.452999999999975,
+ "error": null
+}

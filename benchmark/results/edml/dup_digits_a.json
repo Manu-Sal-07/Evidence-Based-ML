@@ -1,0 +1,13 @@
+{
+ "case": "dup_digits_a",
+ "system": "edml",
+ "detections": [
+  {
+   "intervention": "DEDUPLICATE_THEN_SPLIT",
+   "level": "CONFIRMED"
+  }
+ ],
+ "estimated_true_score": 0.6470554099261353,
+ "seconds": 66.85900000000015,
+ "error": null
+}

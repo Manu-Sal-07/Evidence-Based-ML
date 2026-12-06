@@ -1,0 +1,17 @@
+{
+ "case": "combo_wine_a",
+ "system": "edml",
+ "detections": [
+  {
+   "intervention": "DROP_COLUMN",
+   "level": "CONFIRMED"
+  },
+  {
+   "intervention": "DEDUPLICATE_THEN_SPLIT",
+   "level": "CONFIRMED"
+  }
+ ],
+ "estimated_true_score": 0.7742926116997402,
+ "seconds": 32.391000000000076,
+ "error": null
+}

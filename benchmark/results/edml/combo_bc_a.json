@@ -1,0 +1,17 @@
+{
+ "case": "combo_bc_a",
+ "system": "edml",
+ "detections": [
+  {
+   "intervention": "DROP_COLUMN",
+   "level": "CONFIRMED"
+  },
+  {
+   "intervention": "DEDUPLICATE_THEN_SPLIT",
+   "level": "CONFIRMED"
+  }
+ ],
+ "estimated_true_score": 0.7230377123860419,
+ "seconds": 45.64099999999985,
+ "error": null
+}

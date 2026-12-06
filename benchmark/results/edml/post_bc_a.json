@@ -1,0 +1,13 @@
+{
+ "case": "post_bc_a",
+ "system": "edml",
+ "detections": [
+  {
+   "intervention": "DROP_COLUMN",
+   "level": "CONFIRMED"
+  }
+ ],
+ "estimated_true_score": 0.7690872046417528,
+ "seconds": 43.78099999999995,
+ "error": null
+}

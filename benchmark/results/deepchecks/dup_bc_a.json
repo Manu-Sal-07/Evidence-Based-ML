@@ -1,0 +1,17 @@
+{
+ "case": "dup_bc_a",
+ "system": "deepchecks",
+ "detections": [
+  {
+   "intervention": "DEDUPLICATE_THEN_SPLIT",
+   "level": "CONFIRMED"
+  },
+  {
+   "intervention": "DROP_COLUMN",
+   "level": "CONFIRMED"
+  }
+ ],
+ "estimated_true_score": null,
+ "seconds": 33.172000000000025,
+ "error": null
+}

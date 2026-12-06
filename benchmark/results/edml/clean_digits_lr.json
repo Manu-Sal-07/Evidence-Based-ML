@@ -1,0 +1,8 @@
+{
+ "case": "clean_digits_lr",
+ "system": "edml",
+ "detections": [],
+ "estimated_true_score": 0.7384270504818703,
+ "seconds": 6.953999999999951,
+ "error": null
+}
