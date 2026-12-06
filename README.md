@@ -128,25 +128,48 @@ Those findings stay `SUSPECTED` unless a data-level intervention confirms them.
 A benchmark of **33 labelled cases** — 25 with a planted bug, 8 clean on
 purpose — scored by a pure scorer against a truth file (ADR-020):
 
-| | |
-|---|---|
-| Detection recall | **0.926** (25 of 27 planted bugs) |
-| Confirmed precision | **1.000** |
-| False alarms on the 8 clean cases | **0** |
-| Median corrected-score error | **0.008** |
-| Median wall-clock per case | 28 s |
+| | edml | Deepchecks 0.19.1 |
+|---|---|---|
+| Detection recall | **0.926** | 0.370 |
+| Confirmed precision | **1.000** | 0.313 |
+| False alarms on the 8 clean cases | **0 of 8** | 7 of 8 |
+| Gave a corrected score at all | **25 of 25** | 0 of 25 |
+| Median error vs. the known true score | **0.008** | 0.266 |
+| Cases that errored | 0 | 0 |
+| Median wall-clock per case | 28 s | 39 s |
 
-Per family: `FIT_BEFORE_SPLIT` 4/4, `RESAMPLE_BEFORE_SPLIT` 4/4,
+Read that fifth row precisely: when a system offers no corrected score, the
+scorer scores the **claimed** number instead (`benchmark/score.py`, the
+`estimate if estimate is not None else t.claimed_score` fallback). So 0.266
+is not Deepchecks' estimation error — it is how much inflation you are still
+carrying after it has run, because it never produces a corrected figure. The
+0.008 is a real estimation error, measured against a known true score.
+
+Per family, edml: `FIT_BEFORE_SPLIT` 4/4, `RESAMPLE_BEFORE_SPLIT` 4/4,
 `TIME_ORDER_VIOLATED` 4/4, `DUPLICATES_ACROSS_SPLIT` 3/3,
 `ENTITY_OVERLAP` 3/4, `POST_OUTCOME_COLUMN` 3/4. CI fails if any of these
 regress. `benchmark/baseline.json`, reproduced by `benchmark/run.py`.
 
-The comparison runs against **Deepchecks** and against **a frontier model
-alone** are built but **not yet final**, so no number for them is claimed
-here. (The Deepchecks harness mis-scores silently when its interpreter path
-is wrong — every case records as an error and the scorer counts an error as a
-miss, which produces a complete-looking score file in which it appears to
-have missed everything. `error_rate` is the field that tells the two apart.)
+**Read the Deepchecks column fairly.** It is a data-validation suite, not a
+pipeline auditor, so most of what this benchmark plants is outside what it
+set out to do: it inspects the dataset it is handed and cannot see that a
+scaler was fitted before the split, because that is a fact about the *code*,
+not the frame. The 7-of-8 false-alarm rate is the same story from the other
+side — it flags a strong feature on a clean case because, with no
+intervention to run, flagging is all it can do. That gap *is* the thesis of
+this project, which is why the comparison is here; it is not a claim that
+Deepchecks is badly built.
+
+The third system — **a frontier model alone**, given the notebook and asked
+to find the bug — is built but has no committed numbers yet. The week-6 gate
+turns on it, so it is deliberately not previewed here.
+
+One honest note about the harness: it mis-scores *silently* when the
+Deepchecks interpreter path is wrong. Every case records as an error, the
+scorer counts an error as a miss, and the result is a complete-looking score
+file in which Deepchecks appears to have missed everything. The first run of
+this table was exactly that, at a fake recall of 0.037. `error_rate` is the
+only field that tells the two apart — check it before reading anything else.
 
 ---
 
