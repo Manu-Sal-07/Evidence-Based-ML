@@ -14,5 +14,13 @@
     "false_alarm_rate": 0.875,
     "correction_error_median": 0.26580000000000004,
     "error_rate": 0.0
+  },
+  "frontier": {
+    "detection_recall": 0.9259,
+    "confirmed_recall": 0.9259,
+    "confirmed_precision": 0.8929,
+    "false_alarm_rate": 0.0,
+    "correction_error_median": 0.1392,
+    "error_rate": 0.0
   }
 }

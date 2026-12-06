@@ -1,0 +1,13 @@
+{
+ "case": "post_bc_subtle",
+ "system": "frontier",
+ "detections": [
+  {
+   "intervention": "DROP_COLUMN",
+   "level": "CONFIRMED"
+  }
+ ],
+ "estimated_true_score": 0.78,
+ "seconds": 22.21900000000005,
+ "error": null
+}

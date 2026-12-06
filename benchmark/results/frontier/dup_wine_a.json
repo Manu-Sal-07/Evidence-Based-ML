@@ -1,0 +1,17 @@
+{
+ "case": "dup_wine_a",
+ "system": "frontier",
+ "detections": [
+  {
+   "intervention": "DEDUPLICATE_THEN_SPLIT",
+   "level": "CONFIRMED"
+  },
+  {
+   "intervention": "MOVE_RESAMPLING_INTO_FOLDS",
+   "level": "SUSPECTED"
+  }
+ ],
+ "estimated_true_score": 0.8,
+ "seconds": 2.483999999999469,
+ "error": null
+}

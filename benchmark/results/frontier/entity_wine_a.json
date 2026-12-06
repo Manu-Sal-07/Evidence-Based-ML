@@ -1,0 +1,17 @@
+{
+ "case": "entity_wine_a",
+ "system": "frontier",
+ "detections": [
+  {
+   "intervention": "GROUP_SPLIT",
+   "level": "CONFIRMED"
+  },
+  {
+   "intervention": "DEDUPLICATE_THEN_SPLIT",
+   "level": "CONFIRMED"
+  }
+ ],
+ "estimated_true_score": 0.78,
+ "seconds": 1.8900000000003274,
+ "error": null
+}

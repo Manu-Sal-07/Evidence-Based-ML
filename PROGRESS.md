@@ -3038,3 +3038,46 @@ time ordering); metadata inference with a confirmation prompt.
   available key reaches. It is a strong open-weight model and **not** the strongest hosted model, so the
   write-up must name the model rather than claim "a frontier model", and the comparison is open to being
   re-run against a stronger one.
+
+### Week 5, the frontier baseline — and the result that reframes the pitch
+
+`openai/gpt-oss-120b` via Groq, strong prompt, notebook source plus the reported score, no execution.
+All 33 cases, `error_rate` 0.0.
+
+|                         |   edml | frontier | Deepchecks |
+| ----------------------- | -----: | -------: | ---------: |
+| confirmed_recall        |  0.926 |  **0.926** |      0.370 |
+| confirmed_precision     |  1.000 |    0.893 |      0.313 |
+| false_alarm_rate        |  0.000 |    0.000 |      0.875 |
+| correction_error_median |  0.008 |  **0.139** |      0.266 |
+| estimate_rate           |  1.000 |    1.000 |      0.000 |
+| median_seconds          |   28.2 |      1.8 |       38.9 |
+
+**The model matches us on detection, exactly: 0.926 against 0.926, with zero false alarms on the eight
+clean cases.** It reads code, so unlike Deepchecks it sees fit-before-split (4/4), resample-before-split
+(4/4) and shuffled time order (4/4). "Can't a frontier model just find these?" has an honest answer and
+it is **yes**. Pretending otherwise would not survive the first reviewer who tried it.
+
+Where it fails is the number, and it fails in one direction:
+
+- Median signed error **+0.139**, mean **+0.172**.
+- **25 of 25 estimates are too optimistic. Not one is too low.** 18 of 25 are off by more than 0.10.
+- The estimates are round two-decimal guesses — 0.88 appears four times — not measurements. On
+  `entity_bc_b` it says 0.88 against a true 0.611; on `smote_bc_b` 0.95 against 0.673.
+- `estimate_rate` 1.0: it never declines to answer. It produces a confident number every time, and that
+  number is reliably closer to the inflated claim than to the truth.
+
+edml's two failures are the opposite shape: on `post_bc_subtle` and `entity_digits_a` it detects nothing
+and **returns the claimed score unchanged** — it abstains rather than inventing a correction. Those two
+cases are the whole of its 0.008 median error being beaten.
+
+**So the pitch is not "we find leaks a model cannot."** It is: *a model will tell you something is wrong,
+and then tell you a reassuring number it has no way to know. Every single time, the number is too kind to
+the result.* That is the claim ADR-018's measured interventions exist to replace, and the benchmark now
+quantifies it rather than asserting it.
+
+Honest limits: this is one open-weight model at temperature 0, one prompt, one attempt per case, on our
+own synthetic fixtures where the planted bug is the only bug. A stronger hosted model may estimate
+better; the write-up names the model instead of saying "a frontier model". The three unplanted CONFIRMED
+flags are all ENTITY_OVERLAP cases called `DEDUPLICATE_THEN_SPLIT` — it saw repeated rows and reached for
+the wrong fix, which would not have corrected the leak.

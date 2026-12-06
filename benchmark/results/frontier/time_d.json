@@ -1,0 +1,13 @@
+{
+ "case": "time_d",
+ "system": "frontier",
+ "detections": [
+  {
+   "intervention": "TIME_SPLIT",
+   "level": "CONFIRMED"
+  }
+ ],
+ "estimated_true_score": 0.65,
+ "seconds": 2.030999999999949,
+ "error": null
+}

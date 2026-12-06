@@ -1,0 +1,13 @@
+{
+ "case": "fit_bc_b",
+ "system": "frontier",
+ "detections": [
+  {
+   "intervention": "MOVE_TRANSFORMERS_INTO_FOLDS",
+   "level": "CONFIRMED"
+  }
+ ],
+ "estimated_true_score": 0.77,
+ "seconds": 1.375,
+ "error": null
+}

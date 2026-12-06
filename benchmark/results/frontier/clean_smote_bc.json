@@ -1,0 +1,8 @@
+{
+ "case": "clean_smote_bc",
+ "system": "frontier",
+ "detections": [],
+ "estimated_true_score": null,
+ "seconds": 21.875,
+ "error": null
+}

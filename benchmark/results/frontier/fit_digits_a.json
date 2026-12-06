@@ -1,0 +1,13 @@
+{
+ "case": "fit_digits_a",
+ "system": "frontier",
+ "detections": [
+  {
+   "intervention": "MOVE_TRANSFORMERS_INTO_FOLDS",
+   "level": "CONFIRMED"
+  }
+ ],
+ "estimated_true_score": 0.68,
+ "seconds": 1.5469999999995707,
+ "error": null
+}
