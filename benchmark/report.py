@@ -22,6 +22,8 @@ ROWS = (
     ("Confirmed precision", "confirmed_precision"),
     ("False alarms on clean cases", "false_alarm_rate"),
     ("Median correction error", "correction_error_median"),
+    ("Median correction bias (+ = too optimistic)", "correction_bias_median"),
+    ("Estimates above the true score", "optimistic_rate"),
     ("Runs that produced an estimate", "estimate_rate"),
     ("Cases that errored", "error_rate"),
     ("Median seconds per case", "median_seconds"),

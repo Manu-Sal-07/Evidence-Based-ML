@@ -15,6 +15,15 @@ Definitions, fixed before any system was run:
 * false alarms: clean cases with at least one CONFIRMED flag / clean cases.
 * correction error: median |estimate - true score| over buggy cases. A system that gives no
   estimate is scored as if it had accepted the claimed score, which is what a user gets from it.
+* correction bias: median *signed* (estimate - true score), over buggy cases that actually
+  produced an estimate. Positive means the system is still flattering the result. Unlike
+  correction error it does not substitute the claimed score, because the fallback would measure
+  our own convention rather than the system's judgement.
+* optimistic rate: estimates strictly above the true score / estimates given. A system whose
+  errors are noise sits near 0.5; one that only ever errs in the reassuring direction sits at 1.0.
+* Neither is gated. Both are signed or two-sided quantities whose ideal value is in the middle,
+  not at an extreme, so `regressions`' single "better direction" cannot express them: a system
+  that became uniformly *pessimistic* would pass a lower-is-better gate while being just as wrong.
 * A case that errored counts as no detection and no estimate. Errors are counted, not hidden.
 """
 
@@ -70,6 +79,7 @@ def score(truth: list[Truth], predictions: list[Prediction]) -> dict[str, Any]:
     confirmed_flags = confirmed_correct = 0
     clean = false_alarms = errors = estimates = 0
     corrections: list[float] = []
+    signed: list[float] = []
     unplanted: list[dict[str, str]] = []
     times: list[float] = []
 
@@ -103,6 +113,8 @@ def score(truth: list[Truth], predictions: list[Prediction]) -> dict[str, Any]:
 
         estimate = p.estimated_true_score if usable and p is not None else None
         estimates += estimate is not None
+        if estimate is not None:
+            signed.append(estimate - t.true_score)
         corrections.append(
             abs((estimate if estimate is not None else t.claimed_score) - t.true_score)
         )
@@ -118,6 +130,8 @@ def score(truth: list[Truth], predictions: list[Prediction]) -> dict[str, Any]:
         "false_alarm_rate": _ratio(false_alarms, clean),
         "correction_error_median": statistics.median(corrections) if corrections else None,
         "estimate_rate": _ratio(estimates, buggy),
+        "correction_bias_median": statistics.median(signed) if signed else None,
+        "optimistic_rate": _ratio(sum(1 for s in signed if s > 0), len(signed)),
         "error_rate": _ratio(errors, len(truth)),
         "median_seconds": statistics.median(times) if times else None,
         "unplanted_confirmed": unplanted,
