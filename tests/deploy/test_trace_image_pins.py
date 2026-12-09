@@ -1,0 +1,111 @@
+"""The trace image's four install layers must stay equivalent to one.
+
+`deploy/trace.Dockerfile` installs its dependencies in four `pip install` layers so a
+build that dies mid-download resumes at the group that failed instead of restarting
+~150 MB (it failed twice that way). pip resolves each command independently, so the
+groups are only equivalent to a single install because every layer is constrained by
+`deploy/trace-requirements.txt`.
+
+That makes two new ways to be wrong, and neither shows up as a build failure -- the
+image just quietly carries a different version than the one the audit's numbers were
+measured against, which is precisely the reproducibility claim ADR-017 rests on:
+
+* a package pinned in a `RUN` line but absent from the constraint file, so nothing
+  stops a later layer resolving it differently;
+* a version in a `RUN` line that disagrees with the constraint file, which pip
+  reports as an unsatisfiable requirement -- but only for the layer that has it.
+
+These are text checks on purpose: they run in unit CI, with no Docker and no network.
+"""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+DOCKERFILE = ROOT / "deploy" / "trace.Dockerfile"
+REQUIREMENTS = ROOT / "deploy" / "trace-requirements.txt"
+
+#: A quoted exact pin as the Dockerfile writes it: "pandas==2.3.3".
+PINNED = re.compile(r'"([A-Za-z0-9._-]+)==([^"]+)"')
+
+
+def constraints() -> dict[str, str]:
+    pins: dict[str, str] = {}
+    for line in REQUIREMENTS.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        name, _, version = line.partition("==")
+        assert version, f"{line!r} is not an exact pin; the image must be reproducible"
+        pins[name.strip().lower()] = version.strip()
+    return pins
+
+
+def dockerfile_pins() -> dict[str, str]:
+    """Pins named in `pip install` lines, which may span continuations."""
+    text = DOCKERFILE.read_text(encoding="utf-8").replace("\\\n", " ")
+    found: dict[str, str] = {}
+    for line in text.splitlines():
+        if "pip install" not in line:
+            continue
+        for name, version in PINNED.findall(line):
+            found[name.lower()] = version
+    return found
+
+
+def test_every_installed_package_is_constrained() -> None:
+    pins = constraints()
+    extra = sorted(set(dockerfile_pins()) - set(pins))
+    assert not extra, (
+        f"installed but not in trace-requirements.txt: {extra}. Nothing then stops a "
+        "later layer resolving them to a different version."
+    )
+
+
+def test_installed_versions_match_the_constraint_file() -> None:
+    pins = constraints()
+    mismatched = {
+        name: (version, pins[name])
+        for name, version in dockerfile_pins().items()
+        if name in pins and pins[name] != version
+    }
+    assert not mismatched, f"Dockerfile vs constraint file disagree: {mismatched}"
+
+
+def test_every_constrained_package_is_actually_installed() -> None:
+    """A pin nobody installs is a lie about what the image contains."""
+    installed = dockerfile_pins()
+    unused = sorted(set(constraints()) - set(installed))
+    assert not unused, (
+        f"pinned in trace-requirements.txt but installed by no layer: {unused}. "
+        "Either install them or drop the pin; a constraint alone installs nothing."
+    )
+
+
+def test_every_install_layer_is_constrained() -> None:
+    """A layer that escapes PIP_CONSTRAINT is the drift this file exists to stop."""
+    text = DOCKERFILE.read_text(encoding="utf-8").replace("\\\n", " ")
+    assert "PIP_CONSTRAINT=/tmp/requirements.txt" in text, (
+        "the constraint file is what makes four install commands equivalent to one"
+    )
+    for line in text.splitlines():
+        if "pip install" not in line:
+            continue
+        assert "--no-deps" not in line, (
+            "--no-deps would skip transitive dependencies the constraint cannot add back"
+        )
+
+
+@pytest.mark.parametrize("package", ["matplotlib", "seaborn"])
+def test_the_libraries_real_notebooks_import_are_present(package: str) -> None:
+    """Week 6: eight public notebooks all returned UNVERIFIABLE on a missing matplotlib.
+
+    The image had set MPLBACKEND and MPLCONFIGDIR for a package it never installed, and
+    none of the six golden fixtures plot, so nothing exercised it. Assert the install,
+    not the env var.
+    """
+    assert package in dockerfile_pins()

@@ -12,18 +12,43 @@
 # reproducibility claim the audit rests on.
 FROM python:3.12-slim
 
-RUN pip install --no-cache-dir \
-      "pandas==2.3.3" \
-      "numpy==2.0.2" \
-      "scikit-learn==1.9.1" \
-      "imbalanced-learn==0.14.2" \
-      "pydantic==2.13.5" \
-      "nbclient==0.11.0" \
-      "nbformat==5.11.1" \
-      "ipykernel==7.4.0" \
-      "psutil==7.2.2" \
-      "matplotlib==3.10.7" \
-      "seaborn==0.13.2"
+# Dependencies, in four layers against one pin file.
+#
+# Why not one `pip install` of everything: this build has failed twice mid-transfer
+# on this link -- once with "Name or service not known", once with a ReadTimeoutError
+# from files.pythonhosted.org 135s in, pandas' 12 MB wheel still arriving. With
+# --no-cache-dir and a single layer, every retry restarted the whole ~150 MB from
+# zero, so the build had no memory of what had already succeeded. Now:
+#
+#   * four layers, so BuildKit keeps the groups that completed and a retry resumes
+#     at the one that failed;
+#   * a BuildKit cache mount on pip's HTTP cache, so even a failed layer keeps the
+#     wheels it did finish -- the mount is not part of the image, so the image stays
+#     the same size as before;
+#   * -c on every layer, so no later group can resolve a pin an earlier one already
+#     installed (pip resolves each command independently; the constraint file is what
+#     keeps four commands equivalent to one);
+#   * --retries/--timeout raised, because the defaults (5 retries, 15s read timeout)
+#     give up long before a slow mirror finishes a large wheel.
+#
+# Heaviest group first: it is the one that fails, and putting it first means the
+# cheap groups are not redone each time it does.
+COPY deploy/trace-requirements.txt /tmp/requirements.txt
+ENV PIP_CONSTRAINT=/tmp/requirements.txt \
+    PIP_RETRIES=10 \
+    PIP_TIMEOUT=120
+RUN --mount=type=cache,target=/root/.cache/pip \
+      pip install "numpy==2.0.2" "pandas==2.3.3"
+RUN --mount=type=cache,target=/root/.cache/pip \
+      pip install "scikit-learn==1.9.1" "imbalanced-learn==0.14.2"
+RUN --mount=type=cache,target=/root/.cache/pip \
+      pip install "matplotlib==3.10.7" "seaborn==0.13.2"
+RUN --mount=type=cache,target=/root/.cache/pip \
+      pip install "pydantic==2.13.5" "nbclient==0.11.0" "nbformat==5.11.1" \
+                  "ipykernel==7.4.0" "psutil==7.2.2"
+# PIP_CONSTRAINT points at a build-time path; unset it so it cannot confuse anything
+# that shells out to pip at run time (nothing should, but the file is not in the image).
+ENV PIP_CONSTRAINT=""
 
 # Only the trace package. The rest of `app/` (api, application, infrastructure,
 # agents, worker, security) is not copied, so it cannot be imported.

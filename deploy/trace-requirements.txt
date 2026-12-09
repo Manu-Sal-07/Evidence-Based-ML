@@ -1,0 +1,23 @@
+# Pins for the audit trace image (deploy/trace.Dockerfile).
+#
+# Single file, installed by that Dockerfile in several layers, each passing this
+# same file as a constraint (-c). Splitting the install is deliberate: the
+# download is ~150 MB and this build has failed twice mid-transfer, and BuildKit
+# keeps every layer that completed, so a retry resumes at the group that failed
+# instead of starting over. Constraining each layer with the whole file is what
+# makes that safe -- without it a later layer could resolve numpy to a version
+# the earlier one did not install.
+#
+# "Same notebook, same image, same numbers" is the reproducibility claim the
+# audit rests on, so every version here is exact.
+numpy==2.0.2
+pandas==2.3.3
+scikit-learn==1.9.1
+imbalanced-learn==0.14.2
+matplotlib==3.10.7
+seaborn==0.13.2
+pydantic==2.13.5
+nbclient==0.11.0
+nbformat==5.11.1
+ipykernel==7.4.0
+psutil==7.2.2
