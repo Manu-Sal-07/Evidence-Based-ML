@@ -59,9 +59,11 @@ def audit_one(case: NotebookCase, *, repeats: int) -> dict[str, Any]:
         record["seconds"] = round(time.monotonic() - started, 1)
         return record
     record["seconds"] = round(time.monotonic() - started, 1)
-    record["result"] = (
-        json.loads(result.model_dump_json()) if hasattr(result, "model_dump_json") else result
-    )
+    # AuditResult is a Pydantic model (audit/judge/verdict.py), so dump it whole. The record keeps
+    # verdict, claimed_score, corrected_score and every Finding with the per-repeat numbers and
+    # confidence interval behind it, because Week 6 requires a human to be able to disagree with a
+    # CONFIRMED finding rather than accept a verdict.
+    record["result"] = result.model_dump(mode="json")
     return record
 
 
