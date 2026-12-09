@@ -1,0 +1,79 @@
+# ADR-022 — Notebooks that download their own data: pin it, do not rewrite them
+
+**Status:** Proposed (not implemented). Raised 2026-12-09, MVP week 6.
+**Supersedes nothing.** Extends ADR-014 (never rewrite user code) and ADR-017 (the trace image).
+
+## The problem
+
+Of 127 notebooks discovered from five public repositories, 19 have a held-out evaluation and a
+supervised metric — the two things an audit needs. **Eleven of those nineteen are excluded for one
+reason only: they fetch their data at run time**, and the trace container runs `--network=none`
+(ADR-005). They are, by content, the best candidates in the sample: `handson-ml3`'s
+classification, ensembles, dimensionality-reduction and unsupervised chapters among them.
+
+This is not only a benchmark problem. The audit's whole claim is *same notebook, same image, same
+numbers*. A notebook whose first cell downloads a dataset cannot satisfy that claim for anyone —
+the file behind a URL is not a fixed input, and OpenML has renumbered datasets before. So
+"we cannot audit a notebook that downloads its data" is a real product limitation, and
+`--network=none` is the thing that makes it visible rather than the thing that causes it.
+
+## What is and is not recoverable
+
+The eleven split by *how* they fetch, and the split is sharp:
+
+| Mechanism | Count | Recoverable without touching user code? |
+| --- | --- | --- |
+| `fetch_openml(...)` | 4 | **Yes.** It consults a local cache first and only downloads on a miss. |
+| `read_csv("https://...")` | 4 | No. The URL is an argument in the user's own cell. |
+| `urlretrieve(...)` | 3 | No. Same. |
+
+`fetch_openml` is recoverable because scikit-learn already separates *where the data lives* from
+*what the notebook asks for*: `get_data_home()` reads `SCIKIT_LEARN_DATA`. Pre-populating that
+directory makes the notebook's own unmodified cell load a pinned local file.
+
+The other seven are not recoverable, and **ADR-014 settles it**: rewriting a `read_csv` URL into a
+local path is rewriting user code, which this project does not do — the fidelity replay exists
+precisely because we do not trust ourselves to edit someone's pipeline and still call the result
+theirs. They stay skipped, and `REPOS.md` records them as skipped rather than as audited.
+
+## Options
+
+1. **Give the container the network for the fetch, then take it away.** Rejected outright. The
+   trust boundary is that a stranger's code never reaches the network; a window during which it
+   does is not a smaller version of that, it is the absence of it.
+2. **Prefetch outside the container, mount it read-only, point `SCIKIT_LEARN_DATA` at it.**
+   The fetch happens in `realworld/fetch.py`, which already downloads and sha256-pins notebooks
+   over plain HTTPS with a size cap. The dataset is pinned the same way the notebook is.
+3. **Vendor the datasets into the repository.** Rejected: licence terms differ per dataset and
+   this repository already refuses to redistribute even the notebooks (provenance by reference,
+   hash-pinned). A dataset is no different.
+
+**Decision: option 2.**
+
+## The one non-obvious mechanic
+
+`SCIKIT_LEARN_DATA` cannot point into `/input`. That mount is read-only, and `get_data_home()`
+calls `makedirs(..., exist_ok=True)` **unconditionally** — before any notebook asks for data. So
+pointing it at a read-only path raises `OSError` for *every* notebook, including the eight that
+never touch OpenML. The failure would look like a broken image, which is the week-5 and week-6
+pattern this project keeps paying for: a harness limitation arriving disguised as a result.
+
+So: `SCIKIT_LEARN_DATA=/tmp/sklearn-data` (the writable tmpfs), and `container_entry` copies
+`/input/.sklearn-data` into it **when that directory exists**. A no-op when nothing was pinned,
+which is every audit today.
+
+## What must be true before this is implemented
+
+* The trace image is verified to carry matplotlib and seaborn (week 6's open item). Stacking a
+  second unverified change on an unverified one is how this week produced two misdiagnoses.
+* Each pinned dataset is recorded in `realworld/notebooks.json` with its own sha256 and source
+  URL, so a reviewer can re-fetch the exact bytes behind a measurement.
+* A test asserts the copy is a no-op when `/input/.sklearn-data` is absent, and that the mount
+  stays `readonly` — the recovery must not be able to quietly relax ADR-005.
+
+## Consequence for the gate
+
+ADR-021 clause 3 needs three notebooks with a verified inflation. Implemented, this takes the
+runnable sample from 5 to 9 **without selecting on whether a notebook looks flawed**, which is
+the only property of the sample that must not be traded away. Not implemented, clause 3 is being
+judged on five notebooks, all from books.
