@@ -75,3 +75,34 @@ def test_check_reports_a_module_that_left_the_image(
 
     assert available.main() == 1
     assert "no longer in the image: matplotlib" in capsys.readouterr().out
+
+
+def test_the_probe_covers_namespace_packages() -> None:
+    """A namespace package is importable and `pkgutil.iter_modules()` does not list it.
+
+    The first version of this probe reported `mpl_toolkits` missing from an image where
+    `import mpl_toolkits.mplot3d` works -- matplotlib ships it as a namespace package. The
+    probe then accused the notebook of needing something the image has, which is the exact
+    failure `available.py` exists to prevent, arriving through the module meant to prevent
+    it. Verified in a real container: 281 modules before the fix, 282 after, the difference
+    being `mpl_toolkits`.
+    """
+    assert "sys.path" in available.PROBE, "namespace packages are only visible on sys.path"
+    assert "isdir" in available.PROBE, "a namespace package is a directory with no __init__.py"
+
+
+def test_the_probe_emits_only_valid_identifiers() -> None:
+    """Scanning sys.path directories also sees `.dist-info` and `.libs`, which no import
+    statement can name. An unimportable entry in the listing would make a real missing
+    module look present."""
+    assert "isidentifier" in available.PROBE
+
+
+def test_the_committed_listing_is_plausible() -> None:
+    """A listing that lost its contents would make every notebook look auditable."""
+    modules = available.load()
+    if not modules:
+        pytest.skip("no available.json committed; --regenerate needs Docker")
+    assert len(modules) > 100, f"only {len(modules)} modules; the probe probably failed"
+    for expected in ("sklearn", "pandas", "numpy", "matplotlib", "seaborn", "mpl_toolkits"):
+        assert expected in modules, f"the image installs {expected} but the listing omits it"

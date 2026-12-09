@@ -66,7 +66,7 @@ RUN --mount=type=cache,target=/root/.cache/pip \
       install-pinned "matplotlib==3.10.7" "seaborn==0.13.2"
 RUN --mount=type=cache,target=/root/.cache/pip \
       install-pinned "pydantic==2.13.5" "nbclient==0.11.0" "nbformat==5.11.1" \
-                  "ipykernel==7.4.0" "psutil==7.2.2"
+                  "ipykernel==7.4.0" "psutil==7.2.2" "ipywidgets==8.1.8"
 # PIP_CONSTRAINT points at a build-time path; unset it so it cannot confuse anything
 # that shells out to pip at run time (nothing should, but the file is not in the image).
 ENV PIP_CONSTRAINT=""
@@ -86,6 +86,11 @@ COPY src/app/audit/inspect          /app/app/audit/inspect
 COPY src/app/ml/__init__.py         /app/app/ml/__init__.py
 COPY src/app/ml/association.py      /app/app/ml/association.py
 
+# ipywidgets is here for the same reason, found the same way: the image probe
+# (realworld/available.py) reported it as the only thing standing between a real notebook
+# and an audit. It is pure Python and adds no capability -- the container still runs
+# --network=none, so a widget has nothing to talk to and nothing renders.
+#
 # matplotlib and seaborn are here because real notebooks import them: the first run
 # against eight public notebooks returned UNVERIFIABLE on all eight with
 # ModuleNotFoundError: No module named 'matplotlib', so the audit never started.

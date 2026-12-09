@@ -26,13 +26,26 @@ from pathlib import Path
 HERE = Path(__file__).parent
 LISTING = HERE / "available.json"
 
-#: Run inside the image. `pkgutil.iter_modules()` over sys.path gives importable top-level names,
-#: which is what an `import x` statement actually needs -- not the distribution names pip reports
-#: (`scikit-learn` installs `sklearn`, `imbalanced-learn` installs `imblearn`).
+#: Run inside the image. It asks for importable *top-level module names*, which is what an
+#: `import x` statement needs -- not the distribution names pip reports (`scikit-learn` installs
+#: `sklearn`, `imbalanced-learn` installs `imblearn`).
+#:
+#: Three sources, and the third is not optional. `pkgutil.iter_modules()` does **not** list
+#: namespace packages (no `__init__.py`), so the first version of this probe reported
+#: `mpl_toolkits` as missing from an image where `import mpl_toolkits.mplot3d` works --
+#: it is shipped by matplotlib as exactly such a package. That made the probe accuse a
+#: notebook of needing something the image has, which is the failure this whole module
+#: exists to prevent, arriving through the module meant to prevent it. So directory entries
+#: on sys.path are scanned too, and anything that could satisfy an `import` is listed.
 PROBE = (
-    "import json, pkgutil, sys;"
-    "names = sorted({m.name for m in pkgutil.iter_modules()} | set(sys.stdlib_module_names));"
-    "print(json.dumps([n for n in names if not n.startswith('_')]))"
+    "import json, os, pkgutil, sys;"
+    "names = {m.name for m in pkgutil.iter_modules()} | set(sys.stdlib_module_names);"
+    # Namespace packages: a directory on sys.path with no __init__.py is still importable.
+    "dirs = [p for p in sys.path if p and os.path.isdir(p)];"
+    "names |= {e for d in dirs for e in os.listdir(d) if os.path.isdir(os.path.join(d, e))};"
+    "names |= {e[:-3] for d in dirs for e in os.listdir(d) if e.endswith('.py')};"
+    "print(json.dumps(sorted(n for n in names if n.isidentifier() "
+    "and not n.startswith('_') and not n.endswith('.dist-info'))))"
 )
 IMAGE = "evidence-driven-ml-trace:dev"
 
