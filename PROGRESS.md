@@ -3116,3 +3116,71 @@ reported. It had been run once. Three runs now (`benchmark/spread.py`, `run.py -
 - **The gate is not passed.** Clause 3 — three real notebooks with a verified inflation — is
   untouched and unmet, and no notebook has been audited. Every version of this criterion has
   failed, and the current one fails on the clause that was never amended.
+
+## Audit MVP — Week 6: the real-notebook pipeline, and the gap six golden fixtures could not show
+
+- **`realworld/`**: a provenance manifest (id, page url, raw url, author, licence, sha256), a
+  hash-pinned fetch that refuses to write bytes whose pinned hash no longer matches, a
+  **Docker-only** audit with no flag to disable it, candidate discovery against the GitHub API,
+  and a verification worksheet (`docs/benchmark/real-notebooks.md`). Notebooks are never
+  committed — someone else's work under someone else's licence — so `realworld/cases/` is
+  gitignored and the hash is what makes a rerun reproducible. 28 tests, all offline.
+- **The method is the deliverable.** Repositories are chosen *before* any notebook is read
+  (`realworld/REPOS.md`), every `.ipynb` is listed, a mechanical filter decides which can run
+  here, and every one that passes is audited. Nothing is dropped for looking clean or kept for
+  looking buggy: selecting on a suspicion of flaws would make a measured inflation rate
+  meaningless, which is the one thing this sample exists to produce.
+- Selection yielded **8 auditable notebooks of 127 candidates**, from 3 authors, below the plan's
+  20–30. Reported as 8 rather than loosened to reach a number: each loosening tried re-admitted
+  notebooks with no claimed score to inflate.
+
+### The finding: the trace image never installed matplotlib
+
+All eight notebooks returned **UNVERIFIABLE with `ModuleNotFoundError: No module named
+'matplotlib'`**. The audit never started on any of them.
+
+The image was already *configured* for matplotlib — `MPLBACKEND=Agg` and `MPLCONFIGDIR=/tmp/mpl`,
+under a comment reading "the kernel, matplotlib and Jupyter need somewhere writable" — while the
+package was never in the pip list. It stayed invisible because **the six golden fixtures are
+notebooks this repository generates, and none of them plot.** The trace runner was proven to work
+on inputs that never exercised the one library nearly every real notebook imports, so three weeks
+of green `audit-golden` could not have caught it. Phase 12.5's lesson exactly: both halves true,
+the seam between them untested.
+
+Fixed with matplotlib and seaborn plus a **build-time** check that imports them, selects Agg and
+draws a figure, so a future removal fails the build rather than producing a run of silent
+UNVERIFIABLEs. No new capability: still `--network=none`, read-only rootfs, non-root 65534,
+`--cap-drop=ALL`.
+
+### Five harness limitations that each arrived disguised as a result
+
+This is the week's real lesson, and it kept recurring:
+
+1. A relative interpreter path made **Deepchecks** appear to miss all 33 benchmark cases.
+2. Groq's 8000 TPM cap made the **frontier model** appear to find nothing — while *improving* its
+   precision metrics, because an errored case contributes no CONFIRMED flag.
+3. The trace image has no TensorFlow, so deep-learning notebooks would have "failed the audit".
+4. `--network=none` means a notebook that downloads its data cannot run — it is self-contained on
+   a laptop and not self-contained where it has to run.
+5. No matplotlib, above.
+
+Each would have understated a system's ability for a reason that was never about that system.
+`error_rate` as a *gated* metric is the only structural defence, and the reason it must be gated
+is that **an error is not neutral under this scorer — it is rewarded**: a crashed clean case
+removes a false alarm, so four of the six gated metrics move the good way when a system fails more.
+
+### Two misdiagnoses of my own, recorded
+
+Both committed before being caught, both corrected in the log (`ffa310b`, `804ad35`): a claim
+that the code-cells-only classifier fix had caught two notebooks admitted on a metric they never
+call (both call `classification_report`), and a claim that the Docker build failed on a pin
+conflict (it failed on a DNS error that the output stated five times). Same cause each time — a
+plausible structural explanation reached for instead of reading the error to the end. Also:
+`docker build -q … | tail -5` reports exit 0 when the build fails, because a pipeline's status is
+the last command's.
+
+### Not fixed, because it is not ours to fix
+
+`machine-learning-book-ch03` fails on `No module named 'python_environment_check'`, a repo-local
+sibling file. Auditing a lone `.ipynb` divorced from its repository cannot satisfy sibling
+imports. That is a real limit of the single-file model and belongs in the write-up.
