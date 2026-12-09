@@ -3,6 +3,11 @@
     uv run python -m benchmark.run edml                 # every case, resumable
     uv run python -m benchmark.run edml --cases a,b     # some cases
     uv run python -m benchmark.run edml --score-only    # re-score saved predictions
+    uv run python -m benchmark.run frontier --label frontier-r2   # a repeat, kept separately
+
+`--label` names the results folder without changing which system runs, so a nondeterministic
+baseline can be repeated into `frontier-r2`, `frontier-r3`, ... and the spread reported by
+`benchmark.spread`. ADR-020 requires that of any baseline that is not deterministic.
 
 Predictions are cached one file per case under `benchmark/results/<system>/`, so a crash or an
 interrupted run resumes instead of repeating an hour of cross-validation. Delete the folder to
@@ -37,11 +42,13 @@ def main() -> None:
     parser.add_argument("--cases", default="")
     parser.add_argument("--score-only", action="store_true")
     parser.add_argument("--fresh", action="store_true", help="discard saved predictions first")
+    parser.add_argument("--label", default="", help="results folder; defaults to the system name")
     args = parser.parse_args()
 
     truth = load_truth(HERE / "truth.json")
     wanted = {c for c in args.cases.split(",") if c}
-    folder = HERE / "results" / args.system
+    label = args.label or args.system
+    folder = HERE / "results" / label
     if args.fresh and folder.exists():
         for old in folder.glob("*.json"):
             old.unlink()
@@ -65,7 +72,7 @@ def main() -> None:
                 flush=True,
             )
 
-    scored = score(truth, load_predictions(args.system))
+    scored = score(truth, load_predictions(label))
     (folder / "_score.json").write_text(json.dumps(scored, indent=2), encoding="utf-8")
     for key, value in scored.items():
         if key not in ("per_family", "unplanted_confirmed"):

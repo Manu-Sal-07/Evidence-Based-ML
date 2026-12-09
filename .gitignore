@@ -43,3 +43,7 @@ data/generated/
 # nothing is running (each run's subdirectory is removed when it finishes).
 /sandbox-scratch/
 .venv-deepchecks/
+
+# Real-world notebooks are fetched, never redistributed (realworld/manifest.py)
+realworld/cases/
+realworld/results/
