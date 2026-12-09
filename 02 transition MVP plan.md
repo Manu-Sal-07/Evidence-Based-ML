@@ -154,46 +154,46 @@ A phase is done only when its gate passes; scope shrinks if a gate slips.
 
 ### Week 0 (3–4 days, ~10 h): freeze, decide, write the failing test
 
-- [ ] Freeze all infrastructure work; add a "Frozen" note to `01 roadmap.md`
-- [ ] ADR-013: the pivot from "train on an uploaded CSV" to "audit the user's pipeline"
-- [ ] ADR-014: capture and reconstruct, never rewrite user code
-- [ ] ADR-015: trust model per mode, and the rule that capture artifacts are unpickled only inside a sandbox
-- [ ] ADR-003 amendment: user code now runs, but only in the trace run; LLM output still never runs as code
-- [ ] Create `src/app/audit/` (core library, no database imports) and add an import-linter contract that enforces it
-- [ ] Write 6 golden fixture notebooks with known true scores: clean, scaler before split, SMOTE before split, same customer in train and test, time leak, post-outcome column
-- [ ] Write `tests/acceptance/test_audit_golden.py`. It stays red until week 3.
+- [x] Freeze all infrastructure work; add a "Frozen" note to `01 roadmap.md`
+- [x] ADR-013: the pivot from "train on an uploaded CSV" to "audit the user's pipeline"
+- [x] ADR-014: capture and reconstruct, never rewrite user code
+- [x] ADR-015: trust model per mode, and the rule that capture artifacts are unpickled only inside a sandbox
+- [x] ADR-003 amendment: user code now runs, but only in the trace run; LLM output still never runs as code
+- [x] Create `src/app/audit/` (core library, no database imports) and add an import-linter contract that enforces it
+- [x] Write 6 golden fixture notebooks with known true scores: clean, scaler before split, SMOTE before split, same customer in train and test, time leak, post-outcome column
+- [x] Write `tests/acceptance/test_audit_golden.py`. It stays red until week 3.
 
 **Exit:** ADRs merged, fixtures run by hand and give the expected leaky scores, acceptance test exists and fails.
 
 ### Week 1 (~22 h): trace runner
 
-- [ ] Bootstrap module that installs hooks before user code imports sklearn
-- [ ] Hooks for splitters, CV helpers, search CVs, estimator methods, `fit_resample`, metric functions
-- [ ] Event log: sequence number, call, class, object identity, rows, columns, data fingerprint (hash of a fixed row sample plus shape)
-- [ ] Notebook execution through `nbclient`, with `MPLBACKEND=Agg`, cell timeouts and a total time budget
-- [ ] `TraceRequest` in the sandbox protocol; local subprocess runner and Docker runner behind one `TraceRunner` port
-- [ ] Seed-stability rerun: execute 3 times with different seeds where the notebook allows it
+- [x] Bootstrap module that installs hooks before user code imports sklearn
+- [x] Hooks for splitters, CV helpers, search CVs, estimator methods, `fit_resample`, metric functions
+- [x] Event log: sequence number, call, class, object identity, rows, columns, data fingerprint (hash of a fixed row sample plus shape)
+- [x] Notebook execution through `nbclient`, with `MPLBACKEND=Agg`, cell timeouts and a total time budget
+- [x] `TraceRequest` in the sandbox protocol; local subprocess runner and Docker runner behind one `TraceRunner` port
+- [x] Seed-stability rerun: execute 3 times with different seeds where the notebook allows it
 
 **Exit:** all 6 fixtures produce a `PipelineTrace` in both runners, and the claimed score is identified automatically in at least 5 of 6.
 
 ### Week 2 (~22 h): reconstruct, fidelity check, inspect
 
-- [ ] Canonical pipeline builder from the trace, using `sklearn.clone` for unfitted copies
-- [ ] Fidelity replay with a 0.005 tolerance; coverage report saying what was and wasn't reconstructed
-- [ ] Structural checks: fit before split, resample before split, selection before split, search scored on test
-- [ ] Data checks on the captured raw frame: existing four detectors plus entity overlap, cross-split duplicates, test rows dated before train rows
-- [ ] Metadata inference (target, entity ID, time column) with a confirmation prompt in the CLI
+- [x] Canonical pipeline builder from the trace, using `sklearn.clone` for unfitted copies
+- [x] Fidelity replay with a 0.005 tolerance; coverage report saying what was and wasn't reconstructed
+- [x] Structural checks: fit before split, resample before split, selection before split, search scored on test
+- [x] Data checks on the captured raw frame: existing four detectors plus entity overlap, cross-split duplicates, test rows dated before train rows
+- [x] Metadata inference (target, entity ID, time column) with a confirmation prompt in the CLI
 
 **Exit:** all 6 fixtures reconstruct within tolerance and each planted bug produces the right hypothesis with no false hypothesis on the clean fixture.
 
 ### Week 3 (~22 h): intervention engine and verdict
 
-- [ ] `InterventionSpec` schema in the style of `plan_spec.py`, with `extra="forbid"` and an allow-list
-- [ ] Intervention executor: into-folds, group split, time split, drop column, dedupe, label permutation, adversarial validation, nested CV
-- [ ] Repeated 5 × 5 CV with paired seeds; confidence intervals through `significance.py`
-- [ ] Interventions run inside a sandbox that loads the capture artifact; only JSON comes out. Add a test that fails if the parent process ever unpickles.
-- [ ] Verdict policy: CONFIRMED needs a confidence interval excluding zero and a drop of at least 0.01; cumulative corrected estimate with fixes applied in a fixed order (preprocessing, resampling, split, columns)
-- [ ] Map results onto the evidence and claims model
+- [x] `InterventionSpec` schema in the style of `plan_spec.py`, with `extra="forbid"` and an allow-list
+- [x] Intervention executor: into-folds, group split, time split, drop column, dedupe, label permutation, adversarial validation, nested CV
+- [x] Repeated 5 × 5 CV with paired seeds; confidence intervals through `significance.py`
+- [x] Interventions run inside a sandbox that loads the capture artifact; only JSON comes out. Add a test that fails if the parent process ever unpickles.
+- [x] Verdict policy: CONFIRMED needs a confidence interval excluding zero and a drop of at least 0.01; cumulative corrected estimate with fixes applied in a fixed order (preprocessing, resampling, split, columns)
+- [x] Map results onto the evidence and claims model
 
 **Exit:** the golden acceptance test is green. Every planted bug is CONFIRMED, the clean fixture is TRUSTWORTHY, and corrected scores are within 0.02 of the true values.
 
@@ -203,27 +203,27 @@ A phase is done only when its gate passes; scope shrinks if a gate slips.
 - [x] HTML and Markdown report (Jinja templates) showing each finding's evidence chain
 - [x] Deterministic reference-pipeline generator for `edml_fixed_pipeline.py`
 - [x] LangGraph audit graph with the in-memory checkpointer; interventions fan out with `Send`; interrupt for metadata confirmation
-- [ ] LLM nodes, each optional: post-outcome column suspicion, cell labelling for the report, narration. Schema-validated output, notebook text passed as delimited data, per-audit token budget.
-- [ ] Jupyter magic: `%load_ext edml`, then `%audit`
+- [~] LLM nodes, each optional. **Partly done (2026-12-10):** narration (`audit/llm/explain.py`, schema-validated, facts-only input) and the per-audit token budget (`audit/llm/budget.py`) are built. **Post-outcome column suspicion and cell labelling are not**, and post-outcome is the one that matters: it is a row in the Checks table with no other detector behind it, so that check currently does not exist.
+- [x] Jupyter magic: `%load_ext edml`, then `%audit`
 - [x] Package as a wheel; install into a clean venv on Windows and on Linux and run the fixtures
 
 **Exit:** a fresh venv on both platforms runs `pip install` and then audits a fixture in under 5 minutes, with and without an LLM.
 
 ### Week 5 (~22 h): prove it
 
-- [ ] Benchmark of at least 30 labelled cases (see Benchmark)
-- [ ] Baseline 1: a frontier model given the notebook and a strong prompt. Baseline 2: Deepchecks' train-test validation suite on the captured splits.
-- [ ] Scoring script plus a CI job that fails on regression
-- [ ] MCP server exposing `audit_pipeline(path)` with the official Python SDK, so coding agents can call it
+- [x] Benchmark of at least 30 labelled cases (see Benchmark)
+- [x] Baseline 1: a frontier model given the notebook and a strong prompt. Baseline 2: Deepchecks' train-test validation suite on the captured splits.
+- [x] Scoring script plus a CI job that fails on regression
+- [x] MCP server exposing `audit_pipeline(path)` with the official Python SDK, so coding agents can call it
 
 **Exit:** benchmark report committed in the repo with all three systems scored.
 
 ### Week 6 (~22 h): real-world run and the gate
 
-- [ ] Run on 20–30 public Kaggle and GitHub notebooks; manually verify every CONFIRMED finding
-- [ ] Publish the write-up, then message the notebook authors with their results
-- [ ] Rewrite the README around the new flow, with a demo GIF
-- [ ] Decide at the gate (Summary) and write down the decision
+- [~] Run on 20–30 public notebooks; manually verify every CONFIRMED finding. **8 of 20 audited (2026-12-10), 0 CONFIRMED, so nothing to verify yet.** 127 notebooks were discovered from 5 repositories and 99 of them have no train/test split at all, so the shortfall is the sample, not the tool -- see `realworld/REPOS.md` for the 5 repositories added in response and ADR-022 for the 4 recoverable network cases.
+- [~] Publish the write-up, then message the notebook authors. `docs/benchmark/results.md` and `docs/benchmark/real-notebooks.md` are **written and committed but not published anywhere public**, and no author has been contacted -- with 0 CONFIRMED findings there is nothing to tell them.
+- [x] Rewrite the README around the new flow, with a demo GIF
+- [ ] Decide at the gate (Summary) and write down the decision. **Blocked on clause 3**, the only one of the three not met: clauses 1 (16.4x) and 2 (+0.0010 vs 1.0000) were measured and passed.
 
 **After the gate, if continuing:** wire the core into the server as a `run_audit` job, add the GitHub Action, then start the NLP plugin.
 
