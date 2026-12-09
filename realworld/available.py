@@ -1,0 +1,126 @@
+"""Which top-level modules the trace image can actually import.
+
+A notebook that imports something the image does not have cannot be audited, and running it
+anyway produces a `ModuleNotFoundError` recorded against the *notebook*. That is how eight real
+notebooks came back UNVERIFIABLE for a missing matplotlib, and how a `python_environment_check`
+helper or an `mglearn` import would read as the notebook defeating the tool.
+
+So the question is answered from the image, not from a hand-written list of frameworks:
+
+    uv run python -m realworld.available --regenerate      # needs Docker and the built image
+
+writes `realworld/available.json`. Discovery reads that file. Regenerate it whenever
+`deploy/trace.Dockerfile` changes; `--check` fails if the committed list disagrees with the
+image, which is the thing worth catching in CI.
+"""
+
+from __future__ import annotations
+
+import argparse
+import ast
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).parent
+LISTING = HERE / "available.json"
+
+#: Run inside the image. `pkgutil.iter_modules()` over sys.path gives importable top-level names,
+#: which is what an `import x` statement actually needs -- not the distribution names pip reports
+#: (`scikit-learn` installs `sklearn`, `imbalanced-learn` installs `imblearn`).
+PROBE = (
+    "import json, pkgutil, sys;"
+    "names = sorted({m.name for m in pkgutil.iter_modules()} | set(sys.stdlib_module_names));"
+    "print(json.dumps([n for n in names if not n.startswith('_')]))"
+)
+IMAGE = "evidence-driven-ml-trace:dev"
+
+
+def from_image(image: str = IMAGE) -> list[str]:
+    argv = ["docker", "run", "--rm", "--network=none", "--entrypoint", "python", image, "-c", PROBE]  # noqa: S607
+    done = subprocess.run(  # noqa: S603 - fixed argv; the probe is this module's own constant
+        argv,
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
+    if done.returncode != 0:
+        raise RuntimeError(f"probe failed: {(done.stderr or done.stdout)[-300:]}")
+    names: list[str] = json.loads(done.stdout.strip().splitlines()[-1])
+    return names
+
+
+def load() -> set[str]:
+    if not LISTING.exists():
+        return set()
+    return set(json.loads(LISTING.read_text(encoding="utf-8"))["modules"])
+
+
+def imported_modules(code: str) -> set[str]:
+    """Top-level module names an `import` statement in this code would need.
+
+    Parsed with `ast`, not matched with a regex, so `# import torch` in a comment and
+    `"import torch"` in a string are not imports. Cell magics and shell escapes are dropped
+    first, because they are IPython syntax and not Python, and would fail to parse.
+    """
+    lines = [
+        line
+        for line in code.splitlines()
+        if not line.lstrip().startswith(("%", "!", "?")) and not line.rstrip().endswith("?")
+    ]
+    try:
+        tree = ast.parse("\n".join(lines))
+    except SyntaxError:
+        return set()
+    found: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            found.update(alias.name.split(".")[0] for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+            found.add(node.module.split(".")[0])
+    return found
+
+
+def missing_from_image(code: str, available: set[str] | None = None) -> set[str]:
+    have = available if available is not None else load()
+    if not have:  # no listing: cannot judge, so do not accuse the notebook
+        return set()
+    return {name for name in imported_modules(code) if name not in have}
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--regenerate", action="store_true")
+    parser.add_argument("--check", action="store_true")
+    args = parser.parse_args()
+
+    if not (args.regenerate or args.check):
+        print(f"{len(load())} modules in {LISTING.name}; pass --regenerate or --check")
+        return 0
+
+    names = from_image()
+    if args.regenerate:
+        LISTING.write_text(
+            json.dumps({"image": IMAGE, "modules": names}, indent=1) + "\n", encoding="utf-8"
+        )
+        print(f"wrote {LISTING.name}: {len(names)} modules")
+        return 0
+
+    committed = load()
+    gone = sorted(committed - set(names))
+    added = sorted(set(names) - committed)
+    for name in gone:
+        print(f"no longer in the image: {name}")
+    for name in added:
+        print(f"new in the image: {name}")
+    if gone or added:
+        print("run --regenerate and commit the diff")
+        return 1
+    print(f"ok: {len(committed)} modules match the image")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

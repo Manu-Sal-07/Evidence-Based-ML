@@ -31,6 +31,8 @@ import urllib.error
 from pathlib import Path
 from typing import Any
 
+from realworld.available import load as available_modules
+from realworld.available import missing_from_image
 from realworld.fetch import download
 from realworld.manifest import MANIFEST
 
@@ -127,9 +129,18 @@ def classify(source: str) -> tuple[str, str]:
         return "needs_data", "no train/test split or cross-validation: no protocol to correct"
     if not SUPERVISED_METRIC.search(source):
         return "needs_data", "no supervised metric: no claimed score to inflate"
-    library = NEEDS_LIBRARY.search(source)
-    if library:
-        return "needs_library", f"imports {library.group(0).split()[-1]}"
+    # Ask the image what it can import, rather than keeping a list of frameworks by hand. This
+    # catches a repo-local helper (`python_environment_check`) and an unpinned third-party import
+    # (`mglearn`) as well as TensorFlow, and it cannot drift from the image the way a list does.
+    absent = sorted(missing_from_image(source))
+    if absent:
+        return "needs_library", f"imports {', '.join(absent[:3])}, absent from the trace image"
+    if not available_modules():
+        # No listing committed yet, so fall back to the hand-written floor rather than admitting
+        # everything: an unjudgeable notebook is better skipped than recorded as a failure.
+        library = NEEDS_LIBRARY.search(source)
+        if library:
+            return "needs_library", f"imports {library.group(0).split()[-1]}"
     network = NEEDS_NETWORK.search(source)
     if network:
         return "needs_network", f"fetches data at run time ({network.group(0)[:30]})"
