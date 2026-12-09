@@ -1,0 +1,1155 @@
+{
+  "cases": [
+    {
+      "id": "pythondatascienceh-01-06-errors-and-debugging",
+      "page_url": "https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/01.06-Errors-and-Debugging.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/jakevdp/PythonDataScienceHandbook/master/notebooks/01.06-Errors-and-Debugging.ipynb",
+      "author": "jakevdp",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "notebooks/01.06-Errors-and-Debugging.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "pythondatascienceh-01-07-timing-and-profiling",
+      "page_url": "https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/01.07-Timing-and-Profiling.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/jakevdp/PythonDataScienceHandbook/master/notebooks/01.07-Timing-and-Profiling.ipynb",
+      "author": "jakevdp",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "notebooks/01.07-Timing-and-Profiling.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "pythondatascienceh-02-00-introduction-to-numpy",
+      "page_url": "https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/02.00-Introduction-to-NumPy.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/jakevdp/PythonDataScienceHandbook/master/notebooks/02.00-Introduction-to-NumPy.ipynb",
+      "author": "jakevdp",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "notebooks/02.00-Introduction-to-NumPy.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "pythondatascienceh--01-understanding-data-types",
+      "page_url": "https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/02.01-Understanding-Data-Types.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/jakevdp/PythonDataScienceHandbook/master/notebooks/02.01-Understanding-Data-Types.ipynb",
+      "author": "jakevdp",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "notebooks/02.01-Understanding-Data-Types.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "pythondatascienceh-2-the-basics-of-numpy-arrays",
+      "page_url": "https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/02.02-The-Basics-Of-NumPy-Arrays.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/jakevdp/PythonDataScienceHandbook/master/notebooks/02.02-The-Basics-Of-NumPy-Arrays.ipynb",
+      "author": "jakevdp",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "notebooks/02.02-The-Basics-Of-NumPy-Arrays.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "pythondatascienceh-computation-on-arrays-ufuncs",
+      "page_url": "https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/02.03-Computation-on-arrays-ufuncs.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/jakevdp/PythonDataScienceHandbook/master/notebooks/02.03-Computation-on-arrays-ufuncs.ipynb",
+      "author": "jakevdp",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "notebooks/02.03-Computation-on-arrays-ufuncs.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "pythondatascienceh-utation-on-arrays-aggregates",
+      "page_url": "https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/02.04-Computation-on-arrays-aggregates.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/jakevdp/PythonDataScienceHandbook/master/notebooks/02.04-Computation-on-arrays-aggregates.ipynb",
+      "author": "jakevdp",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "notebooks/02.04-Computation-on-arrays-aggregates.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "pythondatascienceh-ation-on-arrays-broadcasting",
+      "page_url": "https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/02.05-Computation-on-arrays-broadcasting.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/jakevdp/PythonDataScienceHandbook/master/notebooks/02.05-Computation-on-arrays-broadcasting.ipynb",
+      "author": "jakevdp",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "notebooks/02.05-Computation-on-arrays-broadcasting.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "pythondatascienceh--06-boolean-arrays-and-masks",
+      "page_url": "https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/02.06-Boolean-Arrays-and-Masks.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/jakevdp/PythonDataScienceHandbook/master/notebooks/02.06-Boolean-Arrays-and-Masks.ipynb",
+      "author": "jakevdp",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "notebooks/02.06-Boolean-Arrays-and-Masks.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "pythondatascienceh-02-07-fancy-indexing",
+      "page_url": "https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/02.07-Fancy-Indexing.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/jakevdp/PythonDataScienceHandbook/master/notebooks/02.07-Fancy-Indexing.ipynb",
+      "author": "jakevdp",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "notebooks/02.07-Fancy-Indexing.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "pythondatascienceh-02-08-sorting",
+      "page_url": "https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/02.08-Sorting.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/jakevdp/PythonDataScienceHandbook/master/notebooks/02.08-Sorting.ipynb",
+      "author": "jakevdp",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "notebooks/02.08-Sorting.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "pythondatascienceh-02-09-structured-data-numpy",
+      "page_url": "https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/02.09-Structured-Data-NumPy.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/jakevdp/PythonDataScienceHandbook/master/notebooks/02.09-Structured-Data-NumPy.ipynb",
+      "author": "jakevdp",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "notebooks/02.09-Structured-Data-NumPy.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "pythondatascienceh-03-00-introduction-to-pandas",
+      "page_url": "https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/03.00-Introduction-to-Pandas.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/jakevdp/PythonDataScienceHandbook/master/notebooks/03.00-Introduction-to-Pandas.ipynb",
+      "author": "jakevdp",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "notebooks/03.00-Introduction-to-Pandas.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "pythondatascienceh-1-introducing-pandas-objects",
+      "page_url": "https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/03.01-Introducing-Pandas-Objects.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/jakevdp/PythonDataScienceHandbook/master/notebooks/03.01-Introducing-Pandas-Objects.ipynb",
+      "author": "jakevdp",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "notebooks/03.01-Introducing-Pandas-Objects.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "pythondatascienceh--data-indexing-and-selection",
+      "page_url": "https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/03.02-Data-Indexing-and-Selection.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/jakevdp/PythonDataScienceHandbook/master/notebooks/03.02-Data-Indexing-and-Selection.ipynb",
+      "author": "jakevdp",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "notebooks/03.02-Data-Indexing-and-Selection.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "pythondatascienceh-03-03-operations-in-pandas",
+      "page_url": "https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/03.03-Operations-in-Pandas.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/jakevdp/PythonDataScienceHandbook/master/notebooks/03.03-Operations-in-Pandas.ipynb",
+      "author": "jakevdp",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "notebooks/03.03-Operations-in-Pandas.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "pythondatascienceh-03-04-missing-values",
+      "page_url": "https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/03.04-Missing-Values.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/jakevdp/PythonDataScienceHandbook/master/notebooks/03.04-Missing-Values.ipynb",
+      "author": "jakevdp",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "notebooks/03.04-Missing-Values.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "pythondatascienceh-03-05-hierarchical-indexing",
+      "page_url": "https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/03.05-Hierarchical-Indexing.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/jakevdp/PythonDataScienceHandbook/master/notebooks/03.05-Hierarchical-Indexing.ipynb",
+      "author": "jakevdp",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "notebooks/03.05-Hierarchical-Indexing.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "pythondatascienceh-03-06-concat-and-append",
+      "page_url": "https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/03.06-Concat-And-Append.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/jakevdp/PythonDataScienceHandbook/master/notebooks/03.06-Concat-And-Append.ipynb",
+      "author": "jakevdp",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "notebooks/03.06-Concat-And-Append.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "pythondatascienceh-03-07-merge-and-join",
+      "page_url": "https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/03.07-Merge-and-Join.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/jakevdp/PythonDataScienceHandbook/master/notebooks/03.07-Merge-and-Join.ipynb",
+      "author": "jakevdp",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "notebooks/03.07-Merge-and-Join.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "pythondatascienceh--08-aggregation-and-grouping",
+      "page_url": "https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/03.08-Aggregation-and-Grouping.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/jakevdp/PythonDataScienceHandbook/master/notebooks/03.08-Aggregation-and-Grouping.ipynb",
+      "author": "jakevdp",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "notebooks/03.08-Aggregation-and-Grouping.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "pythondatascienceh-03-09-pivot-tables",
+      "page_url": "https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/03.09-Pivot-Tables.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/jakevdp/PythonDataScienceHandbook/master/notebooks/03.09-Pivot-Tables.ipynb",
+      "author": "jakevdp",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "notebooks/03.09-Pivot-Tables.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "pythondatascienceh-03-10-working-with-strings",
+      "page_url": "https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/03.10-Working-With-Strings.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/jakevdp/PythonDataScienceHandbook/master/notebooks/03.10-Working-With-Strings.ipynb",
+      "author": "jakevdp",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "notebooks/03.10-Working-With-Strings.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "pythondatascienceh--11-working-with-time-series",
+      "page_url": "https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/03.11-Working-with-Time-Series.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/jakevdp/PythonDataScienceHandbook/master/notebooks/03.11-Working-with-Time-Series.ipynb",
+      "author": "jakevdp",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "notebooks/03.11-Working-with-Time-Series.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "pythondatascienceh-2-performance-eval-and-query",
+      "page_url": "https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/03.12-Performance-Eval-and-Query.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/jakevdp/PythonDataScienceHandbook/master/notebooks/03.12-Performance-Eval-and-Query.ipynb",
+      "author": "jakevdp",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "notebooks/03.12-Performance-Eval-and-Query.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "pythondatascienceh-0-introduction-to-matplotlib",
+      "page_url": "https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/04.00-Introduction-To-Matplotlib.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/jakevdp/PythonDataScienceHandbook/master/notebooks/04.00-Introduction-To-Matplotlib.ipynb",
+      "author": "jakevdp",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "notebooks/04.00-Introduction-To-Matplotlib.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "pythondatascienceh-04-01-simple-line-plots",
+      "page_url": "https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/04.01-Simple-Line-Plots.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/jakevdp/PythonDataScienceHandbook/master/notebooks/04.01-Simple-Line-Plots.ipynb",
+      "author": "jakevdp",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "notebooks/04.01-Simple-Line-Plots.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "pythondatascienceh-04-02-simple-scatter-plots",
+      "page_url": "https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/04.02-Simple-Scatter-Plots.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/jakevdp/PythonDataScienceHandbook/master/notebooks/04.02-Simple-Scatter-Plots.ipynb",
+      "author": "jakevdp",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "notebooks/04.02-Simple-Scatter-Plots.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "pythondatascienceh-04-03-errorbars",
+      "page_url": "https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/04.03-Errorbars.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/jakevdp/PythonDataScienceHandbook/master/notebooks/04.03-Errorbars.ipynb",
+      "author": "jakevdp",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "notebooks/04.03-Errorbars.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "pythondatascienceh-04-density-and-contour-plots",
+      "page_url": "https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/04.04-Density-and-Contour-Plots.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/jakevdp/PythonDataScienceHandbook/master/notebooks/04.04-Density-and-Contour-Plots.ipynb",
+      "author": "jakevdp",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "notebooks/04.04-Density-and-Contour-Plots.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "pythondatascienceh-4-05-histograms-and-binnings",
+      "page_url": "https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/04.05-Histograms-and-Binnings.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/jakevdp/PythonDataScienceHandbook/master/notebooks/04.05-Histograms-and-Binnings.ipynb",
+      "author": "jakevdp",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "notebooks/04.05-Histograms-and-Binnings.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "pythondatascienceh-04-06-customizing-legends",
+      "page_url": "https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/04.06-Customizing-Legends.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/jakevdp/PythonDataScienceHandbook/master/notebooks/04.06-Customizing-Legends.ipynb",
+      "author": "jakevdp",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "notebooks/04.06-Customizing-Legends.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "pythondatascienceh-04-07-customizing-colorbars",
+      "page_url": "https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/04.07-Customizing-Colorbars.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/jakevdp/PythonDataScienceHandbook/master/notebooks/04.07-Customizing-Colorbars.ipynb",
+      "author": "jakevdp",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "notebooks/04.07-Customizing-Colorbars.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "pythondatascienceh-04-08-multiple-subplots",
+      "page_url": "https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/04.08-Multiple-Subplots.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/jakevdp/PythonDataScienceHandbook/master/notebooks/04.08-Multiple-Subplots.ipynb",
+      "author": "jakevdp",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "notebooks/04.08-Multiple-Subplots.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "pythondatascienceh-04-09-text-and-annotation",
+      "page_url": "https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/04.09-Text-and-Annotation.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/jakevdp/PythonDataScienceHandbook/master/notebooks/04.09-Text-and-Annotation.ipynb",
+      "author": "jakevdp",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "notebooks/04.09-Text-and-Annotation.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "pythondatascienceh-04-10-customizing-ticks",
+      "page_url": "https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/04.10-Customizing-Ticks.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/jakevdp/PythonDataScienceHandbook/master/notebooks/04.10-Customizing-Ticks.ipynb",
+      "author": "jakevdp",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "notebooks/04.10-Customizing-Ticks.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "pythondatascienceh--11-settings-and-stylesheets",
+      "page_url": "https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/04.11-Settings-and-Stylesheets.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/jakevdp/PythonDataScienceHandbook/master/notebooks/04.11-Settings-and-Stylesheets.ipynb",
+      "author": "jakevdp",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "notebooks/04.11-Settings-and-Stylesheets.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "pythondatascienceh-2-three-dimensional-plotting",
+      "page_url": "https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/04.12-Three-Dimensional-Plotting.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/jakevdp/PythonDataScienceHandbook/master/notebooks/04.12-Three-Dimensional-Plotting.ipynb",
+      "author": "jakevdp",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "notebooks/04.12-Three-Dimensional-Plotting.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "pythondatascienceh-4-visualization-with-seaborn",
+      "page_url": "https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/04.14-Visualization-With-Seaborn.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/jakevdp/PythonDataScienceHandbook/master/notebooks/04.14-Visualization-With-Seaborn.ipynb",
+      "author": "jakevdp",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "notebooks/04.14-Visualization-With-Seaborn.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "pythondatascienceh--02-introducing-scikit-learn",
+      "page_url": "https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/05.02-Introducing-Scikit-Learn.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/jakevdp/PythonDataScienceHandbook/master/notebooks/05.02-Introducing-Scikit-Learn.ipynb",
+      "author": "jakevdp",
+      "licence": "MIT",
+      "data": "self_contained",
+      "notes": "notebooks/05.02-Introducing-Scikit-Learn.ipynb -- loads its data from a library or a URL",
+      "sha256": "b2f66e5cc002bd163feb59f9b8600ad5b79dea6021bfc6a1db8e5b71b33a226b"
+    },
+    {
+      "id": "pythondatascienceh-ameters-and-model-validation",
+      "page_url": "https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/05.03-Hyperparameters-and-Model-Validation.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/jakevdp/PythonDataScienceHandbook/master/notebooks/05.03-Hyperparameters-and-Model-Validation.ipynb",
+      "author": "jakevdp",
+      "licence": "MIT",
+      "data": "self_contained",
+      "notes": "notebooks/05.03-Hyperparameters-and-Model-Validation.ipynb -- loads its data from a library or a URL",
+      "sha256": "57c10ede19bd471c910449cda1a2afc9e2bd1a2dc3838d1a6f24fdc3cf16291f"
+    },
+    {
+      "id": "pythondatascienceh-05-04-feature-engineering",
+      "page_url": "https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/05.04-Feature-Engineering.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/jakevdp/PythonDataScienceHandbook/master/notebooks/05.04-Feature-Engineering.ipynb",
+      "author": "jakevdp",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "notebooks/05.04-Feature-Engineering.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "pythondatascienceh-05-05-naive-bayes",
+      "page_url": "https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/05.05-Naive-Bayes.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/jakevdp/PythonDataScienceHandbook/master/notebooks/05.05-Naive-Bayes.ipynb",
+      "author": "jakevdp",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "notebooks/05.05-Naive-Bayes.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "pythondatascienceh-05-06-linear-regression",
+      "page_url": "https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/05.06-Linear-Regression.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/jakevdp/PythonDataScienceHandbook/master/notebooks/05.06-Linear-Regression.ipynb",
+      "author": "jakevdp",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "notebooks/05.06-Linear-Regression.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "pythondatascienceh-5-07-support-vector-machines",
+      "page_url": "https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/05.07-Support-Vector-Machines.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/jakevdp/PythonDataScienceHandbook/master/notebooks/05.07-Support-Vector-Machines.ipynb",
+      "author": "jakevdp",
+      "licence": "MIT",
+      "data": "self_contained",
+      "notes": "notebooks/05.07-Support-Vector-Machines.ipynb -- loads its data from a library or a URL",
+      "sha256": "8f01bffbe7f86c160fcbe89f4549b1650d262adc0e76b354719c41eec15af0a6"
+    },
+    {
+      "id": "pythondatascienceh-05-08-random-forests",
+      "page_url": "https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/05.08-Random-Forests.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/jakevdp/PythonDataScienceHandbook/master/notebooks/05.08-Random-Forests.ipynb",
+      "author": "jakevdp",
+      "licence": "MIT",
+      "data": "self_contained",
+      "notes": "notebooks/05.08-Random-Forests.ipynb -- loads its data from a library or a URL",
+      "sha256": "cc2c5c63686602c8af079e69d02fd37bc6da7202be94bb11a40a4133b88525f8"
+    },
+    {
+      "id": "pythondatascienceh-principal-component-analysis",
+      "page_url": "https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/05.09-Principal-Component-Analysis.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/jakevdp/PythonDataScienceHandbook/master/notebooks/05.09-Principal-Component-Analysis.ipynb",
+      "author": "jakevdp",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "notebooks/05.09-Principal-Component-Analysis.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "pythondatascienceh-05-10-manifold-learning",
+      "page_url": "https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/05.10-Manifold-Learning.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/jakevdp/PythonDataScienceHandbook/master/notebooks/05.10-Manifold-Learning.ipynb",
+      "author": "jakevdp",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "notebooks/05.10-Manifold-Learning.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "pythondatascienceh-05-11-k-means",
+      "page_url": "https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/05.11-K-Means.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/jakevdp/PythonDataScienceHandbook/master/notebooks/05.11-K-Means.ipynb",
+      "author": "jakevdp",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "notebooks/05.11-K-Means.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "pythondatascienceh-05-12-gaussian-mixtures",
+      "page_url": "https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/05.12-Gaussian-Mixtures.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/jakevdp/PythonDataScienceHandbook/master/notebooks/05.12-Gaussian-Mixtures.ipynb",
+      "author": "jakevdp",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "notebooks/05.12-Gaussian-Mixtures.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "pythondatascienceh-13-kernel-density-estimation",
+      "page_url": "https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/05.13-Kernel-Density-Estimation.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/jakevdp/PythonDataScienceHandbook/master/notebooks/05.13-Kernel-Density-Estimation.ipynb",
+      "author": "jakevdp",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "notebooks/05.13-Kernel-Density-Estimation.ipynb -- no supervised metric: no claimed score to inflate"
+    },
+    {
+      "id": "pythondatascienceh-05-14-image-features",
+      "page_url": "https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/05.14-Image-Features.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/jakevdp/PythonDataScienceHandbook/master/notebooks/05.14-Image-Features.ipynb",
+      "author": "jakevdp",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "notebooks/05.14-Image-Features.ipynb -- no supervised metric: no claimed score to inflate"
+    },
+    {
+      "id": "pythondatascienceh-06-00-figure-code",
+      "page_url": "https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/06.00-Figure-Code.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/jakevdp/PythonDataScienceHandbook/master/notebooks/06.00-Figure-Code.ipynb",
+      "author": "jakevdp",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "notebooks/06.00-Figure-Code.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "pythondatascienceh-geographic-data-with-basemap",
+      "page_url": "https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks_v1/04.13-Geographic-Data-With-Basemap.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/jakevdp/PythonDataScienceHandbook/master/notebooks_v1/04.13-Geographic-Data-With-Basemap.ipynb",
+      "author": "jakevdp",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "notebooks_v1/04.13-Geographic-Data-With-Basemap.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "handson-ml3-e-machine-learning-landscape",
+      "page_url": "https://github.com/ageron/handson-ml3/blob/main/01_the_machine_learning_landscape.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/ageron/handson-ml3/main/01_the_machine_learning_landscape.ipynb",
+      "author": "ageron",
+      "licence": "Apache-2.0",
+      "data": "needs_data",
+      "notes": "01_the_machine_learning_landscape.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "handson-ml3-end-machine-learning-project",
+      "page_url": "https://github.com/ageron/handson-ml3/blob/main/02_end_to_end_machine_learning_project.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/ageron/handson-ml3/main/02_end_to_end_machine_learning_project.ipynb",
+      "author": "ageron",
+      "licence": "Apache-2.0",
+      "data": "needs_network",
+      "notes": "02_end_to_end_machine_learning_project.ipynb -- fetches data at run time (urlretrieve)"
+    },
+    {
+      "id": "handson-ml3-03-classification",
+      "page_url": "https://github.com/ageron/handson-ml3/blob/main/03_classification.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/ageron/handson-ml3/main/03_classification.ipynb",
+      "author": "ageron",
+      "licence": "Apache-2.0",
+      "data": "needs_network",
+      "notes": "03_classification.ipynb -- fetches data at run time (fetch_openml)"
+    },
+    {
+      "id": "handson-ml3-04-training-linear-models",
+      "page_url": "https://github.com/ageron/handson-ml3/blob/main/04_training_linear_models.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/ageron/handson-ml3/main/04_training_linear_models.ipynb",
+      "author": "ageron",
+      "licence": "Apache-2.0",
+      "data": "self_contained",
+      "notes": "04_training_linear_models.ipynb -- loads its data from a library or a URL",
+      "sha256": "556649f48cf0048ebf238271ed1593773ec71d9c4d3f4c0d7a826d83895d1c51"
+    },
+    {
+      "id": "handson-ml3-05-support-vector-machines",
+      "page_url": "https://github.com/ageron/handson-ml3/blob/main/05_support_vector_machines.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/ageron/handson-ml3/main/05_support_vector_machines.ipynb",
+      "author": "ageron",
+      "licence": "Apache-2.0",
+      "data": "self_contained",
+      "notes": "05_support_vector_machines.ipynb -- loads its data from a library or a URL",
+      "sha256": "8846659918e51c7cb6760a140b01e5a158b1590fa3d077f9346e674b6957cd1d"
+    },
+    {
+      "id": "handson-ml3-06-decision-trees",
+      "page_url": "https://github.com/ageron/handson-ml3/blob/main/06_decision_trees.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/ageron/handson-ml3/main/06_decision_trees.ipynb",
+      "author": "ageron",
+      "licence": "Apache-2.0",
+      "data": "self_contained",
+      "notes": "06_decision_trees.ipynb -- loads its data from a library or a URL",
+      "sha256": "372942da91c17cee9892742ed4101c81b8088f8fb202d628eed631f3112ea7e9"
+    },
+    {
+      "id": "handson-ml3--learning-and-random-forests",
+      "page_url": "https://github.com/ageron/handson-ml3/blob/main/07_ensemble_learning_and_random_forests.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/ageron/handson-ml3/main/07_ensemble_learning_and_random_forests.ipynb",
+      "author": "ageron",
+      "licence": "Apache-2.0",
+      "data": "needs_network",
+      "notes": "07_ensemble_learning_and_random_forests.ipynb -- fetches data at run time (fetch_openml)"
+    },
+    {
+      "id": "handson-ml3-08-dimensionality-reduction",
+      "page_url": "https://github.com/ageron/handson-ml3/blob/main/08_dimensionality_reduction.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/ageron/handson-ml3/main/08_dimensionality_reduction.ipynb",
+      "author": "ageron",
+      "licence": "Apache-2.0",
+      "data": "needs_network",
+      "notes": "08_dimensionality_reduction.ipynb -- fetches data at run time (fetch_openml)"
+    },
+    {
+      "id": "handson-ml3-09-unsupervised-learning",
+      "page_url": "https://github.com/ageron/handson-ml3/blob/main/09_unsupervised_learning.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/ageron/handson-ml3/main/09_unsupervised_learning.ipynb",
+      "author": "ageron",
+      "licence": "Apache-2.0",
+      "data": "needs_network",
+      "notes": "09_unsupervised_learning.ipynb -- fetches data at run time (fetch_openml)"
+    },
+    {
+      "id": "handson-ml3-10-neural-nets-with-keras",
+      "page_url": "https://github.com/ageron/handson-ml3/blob/main/10_neural_nets_with_keras.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/ageron/handson-ml3/main/10_neural_nets_with_keras.ipynb",
+      "author": "ageron",
+      "licence": "Apache-2.0",
+      "data": "needs_library",
+      "notes": "10_neural_nets_with_keras.ipynb -- imports tensorflow"
+    },
+    {
+      "id": "handson-ml3-raining-deep-neural-networks",
+      "page_url": "https://github.com/ageron/handson-ml3/blob/main/11_training_deep_neural_networks.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/ageron/handson-ml3/main/11_training_deep_neural_networks.ipynb",
+      "author": "ageron",
+      "licence": "Apache-2.0",
+      "data": "needs_data",
+      "notes": "11_training_deep_neural_networks.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "handson-ml3-and-training-with-tensorflow",
+      "page_url": "https://github.com/ageron/handson-ml3/blob/main/12_custom_models_and_training_with_tensorflow.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/ageron/handson-ml3/main/12_custom_models_and_training_with_tensorflow.ipynb",
+      "author": "ageron",
+      "licence": "Apache-2.0",
+      "data": "needs_data",
+      "notes": "12_custom_models_and_training_with_tensorflow.ipynb -- no supervised metric: no claimed score to inflate"
+    },
+    {
+      "id": "handson-ml3-ading-and-preprocessing-data",
+      "page_url": "https://github.com/ageron/handson-ml3/blob/main/13_loading_and_preprocessing_data.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/ageron/handson-ml3/main/13_loading_and_preprocessing_data.ipynb",
+      "author": "ageron",
+      "licence": "Apache-2.0",
+      "data": "needs_data",
+      "notes": "13_loading_and_preprocessing_data.ipynb -- no supervised metric: no claimed score to inflate"
+    },
+    {
+      "id": "handson-ml3-ep-computer-vision-with-cnns",
+      "page_url": "https://github.com/ageron/handson-ml3/blob/main/14_deep_computer_vision_with_cnns.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/ageron/handson-ml3/main/14_deep_computer_vision_with_cnns.ipynb",
+      "author": "ageron",
+      "licence": "Apache-2.0",
+      "data": "needs_data",
+      "notes": "14_deep_computer_vision_with_cnns.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "handson-ml3-equences-using-rnns-and-cnns",
+      "page_url": "https://github.com/ageron/handson-ml3/blob/main/15_processing_sequences_using_rnns_and_cnns.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/ageron/handson-ml3/main/15_processing_sequences_using_rnns_and_cnns.ipynb",
+      "author": "ageron",
+      "licence": "Apache-2.0",
+      "data": "needs_data",
+      "notes": "15_processing_sequences_using_rnns_and_cnns.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "handson-ml3--nlp-with-rnns-and-attention",
+      "page_url": "https://github.com/ageron/handson-ml3/blob/main/16_nlp_with_rnns_and_attention.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/ageron/handson-ml3/main/16_nlp_with_rnns_and_attention.ipynb",
+      "author": "ageron",
+      "licence": "Apache-2.0",
+      "data": "needs_data",
+      "notes": "16_nlp_with_rnns_and_attention.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "handson-ml3-rs-gans-and-diffusion-models",
+      "page_url": "https://github.com/ageron/handson-ml3/blob/main/17_autoencoders_gans_and_diffusion_models.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/ageron/handson-ml3/main/17_autoencoders_gans_and_diffusion_models.ipynb",
+      "author": "ageron",
+      "licence": "Apache-2.0",
+      "data": "needs_data",
+      "notes": "17_autoencoders_gans_and_diffusion_models.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "handson-ml3-18-reinforcement-learning",
+      "page_url": "https://github.com/ageron/handson-ml3/blob/main/18_reinforcement_learning.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/ageron/handson-ml3/main/18_reinforcement_learning.ipynb",
+      "author": "ageron",
+      "licence": "Apache-2.0",
+      "data": "needs_data",
+      "notes": "18_reinforcement_learning.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "handson-ml3-ining-and-deploying-at-scale",
+      "page_url": "https://github.com/ageron/handson-ml3/blob/main/19_training_and_deploying_at_scale.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/ageron/handson-ml3/main/19_training_and_deploying_at_scale.ipynb",
+      "author": "ageron",
+      "licence": "Apache-2.0",
+      "data": "needs_data",
+      "notes": "19_training_and_deploying_at_scale.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "handson-ml3-extra-autodiff",
+      "page_url": "https://github.com/ageron/handson-ml3/blob/main/extra_autodiff.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/ageron/handson-ml3/main/extra_autodiff.ipynb",
+      "author": "ageron",
+      "licence": "Apache-2.0",
+      "data": "needs_data",
+      "notes": "extra_autodiff.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "handson-ml3--gradient-descent-comparison",
+      "page_url": "https://github.com/ageron/handson-ml3/blob/main/extra_gradient_descent_comparison.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/ageron/handson-ml3/main/extra_gradient_descent_comparison.ipynb",
+      "author": "ageron",
+      "licence": "Apache-2.0",
+      "data": "needs_data",
+      "notes": "extra_gradient_descent_comparison.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "handson-ml3-math-differential-calculus",
+      "page_url": "https://github.com/ageron/handson-ml3/blob/main/math_differential_calculus.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/ageron/handson-ml3/main/math_differential_calculus.ipynb",
+      "author": "ageron",
+      "licence": "Apache-2.0",
+      "data": "needs_data",
+      "notes": "math_differential_calculus.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "handson-ml3-math-linear-algebra",
+      "page_url": "https://github.com/ageron/handson-ml3/blob/main/math_linear_algebra.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/ageron/handson-ml3/main/math_linear_algebra.ipynb",
+      "author": "ageron",
+      "licence": "Apache-2.0",
+      "data": "needs_data",
+      "notes": "math_linear_algebra.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "handson-ml3-tools-matplotlib",
+      "page_url": "https://github.com/ageron/handson-ml3/blob/main/tools_matplotlib.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/ageron/handson-ml3/main/tools_matplotlib.ipynb",
+      "author": "ageron",
+      "licence": "Apache-2.0",
+      "data": "needs_data",
+      "notes": "tools_matplotlib.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "handson-ml3-tools-numpy",
+      "page_url": "https://github.com/ageron/handson-ml3/blob/main/tools_numpy.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/ageron/handson-ml3/main/tools_numpy.ipynb",
+      "author": "ageron",
+      "licence": "Apache-2.0",
+      "data": "needs_data",
+      "notes": "tools_numpy.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "handson-ml3-tools-pandas",
+      "page_url": "https://github.com/ageron/handson-ml3/blob/main/tools_pandas.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/ageron/handson-ml3/main/tools_pandas.ipynb",
+      "author": "ageron",
+      "licence": "Apache-2.0",
+      "data": "needs_data",
+      "notes": "tools_pandas.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "machine-learning-b-ch01",
+      "page_url": "https://github.com/rasbt/machine-learning-book/blob/main/ch01/ch01.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/rasbt/machine-learning-book/main/ch01/ch01.ipynb",
+      "author": "rasbt",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "ch01/ch01.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "machine-learning-b-ch02",
+      "page_url": "https://github.com/rasbt/machine-learning-book/blob/main/ch02/ch02.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/rasbt/machine-learning-book/main/ch02/ch02.ipynb",
+      "author": "rasbt",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "ch02/ch02.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "machine-learning-b-ch03",
+      "page_url": "https://github.com/rasbt/machine-learning-book/blob/main/ch03/ch03.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/rasbt/machine-learning-book/main/ch03/ch03.ipynb",
+      "author": "rasbt",
+      "licence": "MIT",
+      "data": "self_contained",
+      "notes": "ch03/ch03.ipynb -- loads its data from a library or a URL",
+      "sha256": "05f4509e898bec11ecfd2392650972293bdb88a89106eb225127490393435b78"
+    },
+    {
+      "id": "machine-learning-b-ch04",
+      "page_url": "https://github.com/rasbt/machine-learning-book/blob/main/ch04/ch04.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/rasbt/machine-learning-book/main/ch04/ch04.ipynb",
+      "author": "rasbt",
+      "licence": "MIT",
+      "data": "needs_network",
+      "notes": "ch04/ch04.ipynb -- fetches data at run time (read_csv('https://)"
+    },
+    {
+      "id": "machine-learning-b-ch05",
+      "page_url": "https://github.com/rasbt/machine-learning-book/blob/main/ch05/ch05.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/rasbt/machine-learning-book/main/ch05/ch05.ipynb",
+      "author": "rasbt",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "ch05/ch05.ipynb -- no supervised metric: no claimed score to inflate"
+    },
+    {
+      "id": "machine-learning-b-ch06",
+      "page_url": "https://github.com/rasbt/machine-learning-book/blob/main/ch06/ch06.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/rasbt/machine-learning-book/main/ch06/ch06.ipynb",
+      "author": "rasbt",
+      "licence": "MIT",
+      "data": "needs_network",
+      "notes": "ch06/ch06.ipynb -- fetches data at run time (read_csv('https://)"
+    },
+    {
+      "id": "machine-learning-b-ch07",
+      "page_url": "https://github.com/rasbt/machine-learning-book/blob/main/ch07/ch07.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/rasbt/machine-learning-book/main/ch07/ch07.ipynb",
+      "author": "rasbt",
+      "licence": "MIT",
+      "data": "needs_network",
+      "notes": "ch07/ch07.ipynb -- fetches data at run time (read_csv('https://)"
+    },
+    {
+      "id": "machine-learning-b-ch08",
+      "page_url": "https://github.com/rasbt/machine-learning-book/blob/main/ch08/ch08.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/rasbt/machine-learning-book/main/ch08/ch08.ipynb",
+      "author": "rasbt",
+      "licence": "MIT",
+      "data": "needs_network",
+      "notes": "ch08/ch08.ipynb -- fetches data at run time (urlretrieve)"
+    },
+    {
+      "id": "machine-learning-b-log-reg-iterative",
+      "page_url": "https://github.com/rasbt/machine-learning-book/blob/main/ch08/logistic-regression-bag-of-words/log-reg-iterative.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/rasbt/machine-learning-book/main/ch08/logistic-regression-bag-of-words/log-reg-iterative.ipynb",
+      "author": "rasbt",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "ch08/logistic-regression-bag-of-words/log-reg-iterative.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "machine-learning-b-log-reg",
+      "page_url": "https://github.com/rasbt/machine-learning-book/blob/main/ch08/logistic-regression-bag-of-words/log-reg.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/rasbt/machine-learning-book/main/ch08/logistic-regression-bag-of-words/log-reg.ipynb",
+      "author": "rasbt",
+      "licence": "MIT",
+      "data": "needs_network",
+      "notes": "ch08/logistic-regression-bag-of-words/log-reg.ipynb -- fetches data at run time (urlretrieve)"
+    },
+    {
+      "id": "machine-learning-b-ch09",
+      "page_url": "https://github.com/rasbt/machine-learning-book/blob/main/ch09/ch09.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/rasbt/machine-learning-book/main/ch09/ch09.ipynb",
+      "author": "rasbt",
+      "licence": "MIT",
+      "data": "needs_network",
+      "notes": "ch09/ch09.ipynb -- fetches data at run time (read_csv('http://)"
+    },
+    {
+      "id": "machine-learning-b-ch10",
+      "page_url": "https://github.com/rasbt/machine-learning-book/blob/main/ch10/ch10.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/rasbt/machine-learning-book/main/ch10/ch10.ipynb",
+      "author": "rasbt",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "ch10/ch10.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "machine-learning-b-ch11",
+      "page_url": "https://github.com/rasbt/machine-learning-book/blob/main/ch11/ch11.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/rasbt/machine-learning-book/main/ch11/ch11.ipynb",
+      "author": "rasbt",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "ch11/ch11.ipynb -- no supervised metric: no claimed score to inflate"
+    },
+    {
+      "id": "machine-learning-b-ch12-part1",
+      "page_url": "https://github.com/rasbt/machine-learning-book/blob/main/ch12/ch12_part1.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/rasbt/machine-learning-book/main/ch12/ch12_part1.ipynb",
+      "author": "rasbt",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "ch12/ch12_part1.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "machine-learning-b-ch12-part2",
+      "page_url": "https://github.com/rasbt/machine-learning-book/blob/main/ch12/ch12_part2.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/rasbt/machine-learning-book/main/ch12/ch12_part2.ipynb",
+      "author": "rasbt",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "ch12/ch12_part2.ipynb -- no supervised metric: no claimed score to inflate"
+    },
+    {
+      "id": "machine-learning-b-ch13-part1",
+      "page_url": "https://github.com/rasbt/machine-learning-book/blob/main/ch13/ch13_part1.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/rasbt/machine-learning-book/main/ch13/ch13_part1.ipynb",
+      "author": "rasbt",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "ch13/ch13_part1.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "machine-learning-b-ch13-part2",
+      "page_url": "https://github.com/rasbt/machine-learning-book/blob/main/ch13/ch13_part2.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/rasbt/machine-learning-book/main/ch13/ch13_part2.ipynb",
+      "author": "rasbt",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "ch13/ch13_part2.ipynb -- no supervised metric: no claimed score to inflate"
+    },
+    {
+      "id": "machine-learning-b-ch13-part3-lightning",
+      "page_url": "https://github.com/rasbt/machine-learning-book/blob/main/ch13/ch13_part3_lightning.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/rasbt/machine-learning-book/main/ch13/ch13_part3_lightning.ipynb",
+      "author": "rasbt",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "ch13/ch13_part3_lightning.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "machine-learning-b-ch13-part4-ignite",
+      "page_url": "https://github.com/rasbt/machine-learning-book/blob/main/ch13/ch13_part4_ignite.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/rasbt/machine-learning-book/main/ch13/ch13_part4_ignite.ipynb",
+      "author": "rasbt",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "ch13/ch13_part4_ignite.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "machine-learning-b-ch14-part1",
+      "page_url": "https://github.com/rasbt/machine-learning-book/blob/main/ch14/ch14_part1.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/rasbt/machine-learning-book/main/ch14/ch14_part1.ipynb",
+      "author": "rasbt",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "ch14/ch14_part1.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "machine-learning-b-ch14-part2",
+      "page_url": "https://github.com/rasbt/machine-learning-book/blob/main/ch14/ch14_part2.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/rasbt/machine-learning-book/main/ch14/ch14_part2.ipynb",
+      "author": "rasbt",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "ch14/ch14_part2.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "machine-learning-b-ch15-part1",
+      "page_url": "https://github.com/rasbt/machine-learning-book/blob/main/ch15/ch15_part1.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/rasbt/machine-learning-book/main/ch15/ch15_part1.ipynb",
+      "author": "rasbt",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "ch15/ch15_part1.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "machine-learning-b-ch15-part2",
+      "page_url": "https://github.com/rasbt/machine-learning-book/blob/main/ch15/ch15_part2.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/rasbt/machine-learning-book/main/ch15/ch15_part2.ipynb",
+      "author": "rasbt",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "ch15/ch15_part2.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "machine-learning-b-ch15-part3",
+      "page_url": "https://github.com/rasbt/machine-learning-book/blob/main/ch15/ch15_part3.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/rasbt/machine-learning-book/main/ch15/ch15_part3.ipynb",
+      "author": "rasbt",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "ch15/ch15_part3.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "machine-learning-b-distilbert-finetuning-full",
+      "page_url": "https://github.com/rasbt/machine-learning-book/blob/main/ch16/bonus-distilbert-lightning-trainer/distilbert_finetuning-full.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/rasbt/machine-learning-book/main/ch16/bonus-distilbert-lightning-trainer/distilbert_finetuning-full.ipynb",
+      "author": "rasbt",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "ch16/bonus-distilbert-lightning-trainer/distilbert_finetuning-full.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "machine-learning-b-ch16-part1-self-attention",
+      "page_url": "https://github.com/rasbt/machine-learning-book/blob/main/ch16/ch16-part1-self-attention.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/rasbt/machine-learning-book/main/ch16/ch16-part1-self-attention.ipynb",
+      "author": "rasbt",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "ch16/ch16-part1-self-attention.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "machine-learning-b-ch16-part2-gpt2",
+      "page_url": "https://github.com/rasbt/machine-learning-book/blob/main/ch16/ch16-part2-gpt2.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/rasbt/machine-learning-book/main/ch16/ch16-part2-gpt2.ipynb",
+      "author": "rasbt",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "ch16/ch16-part2-gpt2.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "machine-learning-b-ch16-part3-bert",
+      "page_url": "https://github.com/rasbt/machine-learning-book/blob/main/ch16/ch16-part3-bert.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/rasbt/machine-learning-book/main/ch16/ch16-part3-bert.ipynb",
+      "author": "rasbt",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "ch16/ch16-part3-bert.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "machine-learning-b-ch17-part1",
+      "page_url": "https://github.com/rasbt/machine-learning-book/blob/main/ch17/ch17_part1.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/rasbt/machine-learning-book/main/ch17/ch17_part1.ipynb",
+      "author": "rasbt",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "ch17/ch17_part1.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "machine-learning-b-ch17-part2",
+      "page_url": "https://github.com/rasbt/machine-learning-book/blob/main/ch17/ch17_part2.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/rasbt/machine-learning-book/main/ch17/ch17_part2.ipynb",
+      "author": "rasbt",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "ch17/ch17_part2.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "machine-learning-b-ch18-part2",
+      "page_url": "https://github.com/rasbt/machine-learning-book/blob/main/ch18/ch18_part2.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/rasbt/machine-learning-book/main/ch18/ch18_part2.ipynb",
+      "author": "rasbt",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "ch18/ch18_part2.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "machine-learning-b-ch19",
+      "page_url": "https://github.com/rasbt/machine-learning-book/blob/main/ch19/ch19.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/rasbt/machine-learning-book/main/ch19/ch19.ipynb",
+      "author": "rasbt",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "ch19/ch19.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "ml-for-beginners-lesson-1-r",
+      "page_url": "https://github.com/microsoft/ML-For-Beginners/blob/main/2-Regression/1-Tools/solution/R/lesson_1-R.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/microsoft/ML-For-Beginners/main/2-Regression/1-Tools/solution/R/lesson_1-R.ipynb",
+      "author": "microsoft",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "2-Regression/1-Tools/solution/R/lesson_1-R.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "ml-for-beginners-lesson-2-r",
+      "page_url": "https://github.com/microsoft/ML-For-Beginners/blob/main/2-Regression/2-Data/solution/R/lesson_2-R.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/microsoft/ML-For-Beginners/main/2-Regression/2-Data/solution/R/lesson_2-R.ipynb",
+      "author": "microsoft",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "2-Regression/2-Data/solution/R/lesson_2-R.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "ml-for-beginners-lesson-3-r",
+      "page_url": "https://github.com/microsoft/ML-For-Beginners/blob/main/2-Regression/3-Linear/solution/R/lesson_3-R.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/microsoft/ML-For-Beginners/main/2-Regression/3-Linear/solution/R/lesson_3-R.ipynb",
+      "author": "microsoft",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "2-Regression/3-Linear/solution/R/lesson_3-R.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "ml-for-beginners-lesson-4-r",
+      "page_url": "https://github.com/microsoft/ML-For-Beginners/blob/main/2-Regression/4-Logistic/solution/R/lesson_4-R.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/microsoft/ML-For-Beginners/main/2-Regression/4-Logistic/solution/R/lesson_4-R.ipynb",
+      "author": "microsoft",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "2-Regression/4-Logistic/solution/R/lesson_4-R.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "ml-for-beginners-lesson-10-r",
+      "page_url": "https://github.com/microsoft/ML-For-Beginners/blob/main/4-Classification/1-Introduction/solution/R/lesson_10-R.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/microsoft/ML-For-Beginners/main/4-Classification/1-Introduction/solution/R/lesson_10-R.ipynb",
+      "author": "microsoft",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "4-Classification/1-Introduction/solution/R/lesson_10-R.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "ml-for-beginners-lesson-11-r",
+      "page_url": "https://github.com/microsoft/ML-For-Beginners/blob/main/4-Classification/2-Classifiers-1/solution/R/lesson_11-R.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/microsoft/ML-For-Beginners/main/4-Classification/2-Classifiers-1/solution/R/lesson_11-R.ipynb",
+      "author": "microsoft",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "4-Classification/2-Classifiers-1/solution/R/lesson_11-R.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "ml-for-beginners-lesson-12-r",
+      "page_url": "https://github.com/microsoft/ML-For-Beginners/blob/main/4-Classification/3-Classifiers-2/solution/R/lesson_12-R.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/microsoft/ML-For-Beginners/main/4-Classification/3-Classifiers-2/solution/R/lesson_12-R.ipynb",
+      "author": "microsoft",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "4-Classification/3-Classifiers-2/solution/R/lesson_12-R.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "ml-for-beginners-lesson-14-r",
+      "page_url": "https://github.com/microsoft/ML-For-Beginners/blob/main/5-Clustering/1-Visualize/solution/R/lesson_14-R.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/microsoft/ML-For-Beginners/main/5-Clustering/1-Visualize/solution/R/lesson_14-R.ipynb",
+      "author": "microsoft",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "5-Clustering/1-Visualize/solution/R/lesson_14-R.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "ml-for-beginners-lesson-15-r",
+      "page_url": "https://github.com/microsoft/ML-For-Beginners/blob/main/5-Clustering/2-K-Means/solution/R/lesson_15-R.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/microsoft/ML-For-Beginners/main/5-Clustering/2-K-Means/solution/R/lesson_15-R.ipynb",
+      "author": "microsoft",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "5-Clustering/2-K-Means/solution/R/lesson_15-R.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "ml-for-beginners-tester",
+      "page_url": "https://github.com/microsoft/ML-For-Beginners/blob/main/5-Clustering/2-K-Means/solution/tester.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/microsoft/ML-For-Beginners/main/5-Clustering/2-K-Means/solution/tester.ipynb",
+      "author": "microsoft",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "5-Clustering/2-K-Means/solution/tester.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "ml-for-beginners-1-notebook",
+      "page_url": "https://github.com/microsoft/ML-For-Beginners/blob/main/6-NLP/5-Hotel-Reviews-2/solution/1-notebook.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/microsoft/ML-For-Beginners/main/6-NLP/5-Hotel-Reviews-2/solution/1-notebook.ipynb",
+      "author": "microsoft",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "6-NLP/5-Hotel-Reviews-2/solution/1-notebook.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "ml-for-beginners-2-notebook",
+      "page_url": "https://github.com/microsoft/ML-For-Beginners/blob/main/6-NLP/5-Hotel-Reviews-2/solution/2-notebook.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/microsoft/ML-For-Beginners/main/6-NLP/5-Hotel-Reviews-2/solution/2-notebook.ipynb",
+      "author": "microsoft",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "6-NLP/5-Hotel-Reviews-2/solution/2-notebook.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "ml-for-beginners-3-notebook",
+      "page_url": "https://github.com/microsoft/ML-For-Beginners/blob/main/6-NLP/5-Hotel-Reviews-2/solution/3-notebook.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/microsoft/ML-For-Beginners/main/6-NLP/5-Hotel-Reviews-2/solution/3-notebook.ipynb",
+      "author": "microsoft",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "6-NLP/5-Hotel-Reviews-2/solution/3-notebook.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "ml-for-beginners-assignment-solution",
+      "page_url": "https://github.com/microsoft/ML-For-Beginners/blob/main/8-Reinforcement/1-QLearning/solution/assignment-solution.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/microsoft/ML-For-Beginners/main/8-Reinforcement/1-QLearning/solution/assignment-solution.ipynb",
+      "author": "microsoft",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "8-Reinforcement/1-QLearning/solution/assignment-solution.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "ml-for-beginners-pytorch-fundamentals",
+      "page_url": "https://github.com/microsoft/ML-For-Beginners/blob/main/PyTorch_Fundamentals.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/microsoft/ML-For-Beginners/main/PyTorch_Fundamentals.ipynb",
+      "author": "microsoft",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "PyTorch_Fundamentals.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    }
+  ]
+}
