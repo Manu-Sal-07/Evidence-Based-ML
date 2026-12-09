@@ -34,17 +34,38 @@ FROM python:3.12-slim
 # Heaviest group first: it is the one that fails, and putting it first means the
 # cheap groups are not redone each time it does.
 COPY deploy/trace-requirements.txt /tmp/requirements.txt
+# Wheels vendored on the host, and an EMPTY directory is a supported state: `install-pinned`
+# below uses them only when they are there, so an empty /wheels builds exactly as it did
+# before this line existed. No build flag and no second Dockerfile, because a conditional
+# COPY is not expressible and two Dockerfiles drift.
+#
+# This exists because, measured 2026-12-09, container networking on this machine cannot
+# download a large wheel at all: the host pulls from PyPI at 2.6 MB/s while a container on
+# the default bridge timed out on numpy's 19.2 MB wheel after 71s, and at MTU 1400 was
+# still crawling after four minutes. Small metadata requests over the same path succeed,
+# which is why three builds failed at a different package each time and read as three
+# different problems. See deploy/wheels/README.md for how to populate it.
+COPY deploy/wheels /wheels
 ENV PIP_CONSTRAINT=/tmp/requirements.txt \
     PIP_RETRIES=10 \
     PIP_TIMEOUT=120
+# PIP_FIND_LINKS alone is not enough, and the first attempt proved it: with /wheels fully
+# populated, pip read pandas' *metadata* from the local wheel and then downloaded the wheel
+# anyway, 12.4 MB at 20.6 kB/s. A find-links entry and an index entry are both candidates
+# and pip is free to prefer either, so vendoring that is merely *available* is vendoring
+# that silently does nothing. `install` below therefore switches to --no-index when, and
+# only when, /wheels holds a wheel: present means authoritative, absent means the index,
+# and there is no state in between where a slow network can hide.
+# --chmod, because a Windows checkout does not carry the execute bit.
+COPY --chmod=0755 deploy/install-pinned /usr/local/bin/install-pinned
 RUN --mount=type=cache,target=/root/.cache/pip \
-      pip install "numpy==2.0.2" "pandas==2.3.3"
+      install-pinned "numpy==2.0.2" "pandas==2.3.3"
 RUN --mount=type=cache,target=/root/.cache/pip \
-      pip install "scikit-learn==1.9.1" "imbalanced-learn==0.14.2"
+      install-pinned "scikit-learn==1.9.1" "imbalanced-learn==0.14.2"
 RUN --mount=type=cache,target=/root/.cache/pip \
-      pip install "matplotlib==3.10.7" "seaborn==0.13.2"
+      install-pinned "matplotlib==3.10.7" "seaborn==0.13.2"
 RUN --mount=type=cache,target=/root/.cache/pip \
-      pip install "pydantic==2.13.5" "nbclient==0.11.0" "nbformat==5.11.1" \
+      install-pinned "pydantic==2.13.5" "nbclient==0.11.0" "nbformat==5.11.1" \
                   "ipykernel==7.4.0" "psutil==7.2.2"
 # PIP_CONSTRAINT points at a build-time path; unset it so it cannot confuse anything
 # that shells out to pip at run time (nothing should, but the file is not in the image).

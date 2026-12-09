@@ -47,3 +47,7 @@ data/generated/
 # Real-world notebooks are fetched, never redistributed (realworld/manifest.py)
 realworld/cases/
 realworld/results/
+
+# Vendored wheels for the trace image: a local cache of deploy/trace-requirements.txt,
+# never redistributed. See deploy/wheels/README.md.
+deploy/wheels/*.whl

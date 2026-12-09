@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -27,6 +28,38 @@ RESULT_NAME = "result.json"
 TRACE_NAME = "trace.jsonl"
 #: A notebook that prints without limit must not fill the parent's memory.
 MAX_STDOUT_CHARS = 1_000_000
+
+
+#: Directories the image points libraries at, under the tmpfs. The image cannot create them:
+#: the sandbox mounts a *fresh* tmpfs over /tmp, so anything baked in at build time is gone
+#: by the time this process starts.
+CACHE_DIR_VARS = ("MPLCONFIGDIR", "JUPYTER_RUNTIME_DIR", "JUPYTER_DATA_DIR", "IPYTHONDIR")
+
+
+def _make_cache_dirs() -> None:
+    """Create the cache directories the image's env vars name, before anything imports.
+
+    Without this, matplotlib finds MPLCONFIGDIR missing and prints
+
+        /tmp/mpl is not a writable directory
+        Matplotlib created a temporary cache directory at /tmp/matplotlib-xxxx ...
+
+    on **stdout**, and that stdout is what `identify_claimed_score` parses for the
+    notebook's reported score. A library's warning in the channel we read a measurement
+    from is a correctness problem, not cosmetics -- and the cost is paid again every run,
+    because a throwaway cache dir rebuilds the font cache each time.
+
+    Failure is ignored deliberately: a missing cache dir degrades to matplotlib's own
+    fallback, while raising here would turn a warning into an unrunnable notebook.
+    """
+    for var in CACHE_DIR_VARS:
+        path = os.environ.get(var)
+        if not path:
+            continue
+        try:
+            Path(path).mkdir(parents=True, exist_ok=True)
+        except OSError:
+            continue
 
 
 def _safe_name(raw: str) -> str:
@@ -52,6 +85,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--seed-offset", type=int, default=0)
     args = parser.parse_args(argv)
 
+    _make_cache_dirs()
     target = INPUT_DIR / _safe_name(args.target)
     trace = OUTPUT_DIR / TRACE_NAME
     if target.suffix == ".ipynb":

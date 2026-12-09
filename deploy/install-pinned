@@ -1,0 +1,18 @@
+#!/bin/sh
+# Install the named pins, preferring wheels vendored at /wheels.
+#
+# The one rule: vendored wheels are either authoritative or absent. If /wheels holds a wheel
+# we pass --no-index, so a package missing from the vendor set FAILS THE BUILD instead of
+# quietly coming off the network. That is deliberate. With plain --find-links (the first
+# attempt), pip read pandas' metadata from the local wheel and downloaded the 12.4 MB wheel
+# anyway, at 20.6 kB/s, and the build looked like it was using the vendor set the whole time.
+# A vendoring step that appears to work and does nothing is worse than none, because it
+# removes the symptom that would have told you.
+#
+# An empty /wheels is still supported and still builds from the index: that is the path CI
+# and anyone with working container networking takes.
+set -eu
+if [ -n "$(find /wheels -maxdepth 1 -name '*.whl' -print -quit 2>/dev/null)" ]; then
+    exec pip install --no-index --find-links /wheels "$@"
+fi
+exec pip install "$@"

@@ -31,6 +31,10 @@ REQUIREMENTS = ROOT / "deploy" / "trace-requirements.txt"
 
 #: A quoted exact pin as the Dockerfile writes it: "pandas==2.3.3".
 PINNED = re.compile(r'"([A-Za-z0-9._-]+)==([^"]+)"')
+#: An install line. `install-pinned` is the wrapper that makes vendored wheels
+#: authoritative (deploy/install-pinned); a bare `pip install` would skip that and is
+#: therefore also matched, so adding one cannot escape these checks.
+INSTALL = re.compile(r"\b(install-pinned|pip install)\b")
 
 
 def constraints() -> dict[str, str]:
@@ -50,7 +54,7 @@ def dockerfile_pins() -> dict[str, str]:
     text = DOCKERFILE.read_text(encoding="utf-8").replace("\\\n", " ")
     found: dict[str, str] = {}
     for line in text.splitlines():
-        if "pip install" not in line:
+        if not INSTALL.search(line):
             continue
         for name, version in PINNED.findall(line):
             found[name.lower()] = version
@@ -93,7 +97,7 @@ def test_every_install_layer_is_constrained() -> None:
         "the constraint file is what makes four install commands equivalent to one"
     )
     for line in text.splitlines():
-        if "pip install" not in line:
+        if not INSTALL.search(line):
             continue
         assert "--no-deps" not in line, (
             "--no-deps would skip transitive dependencies the constraint cannot add back"
@@ -109,3 +113,32 @@ def test_the_libraries_real_notebooks_import_are_present(package: str) -> None:
     not the env var.
     """
     assert package in dockerfile_pins()
+
+
+def test_dependency_layers_go_through_the_vendoring_wrapper() -> None:
+    """A bare `pip install` would silently prefer the index over a vendored wheel.
+
+    Measured: with /wheels fully populated and only PIP_FIND_LINKS set, pip read pandas'
+    metadata from the local wheel and then downloaded the 12.4 MB wheel anyway, at
+    20.6 kB/s, while the log read as though the vendor set was in use throughout.
+    `deploy/install-pinned` switches to --no-index when a wheel is present, so a package
+    missing from the vendor set fails the build instead of coming off the network.
+    """
+    text = DOCKERFILE.read_text(encoding="utf-8").replace("\\\n", " ")
+    layers = [line for line in text.splitlines() if INSTALL.search(line) and "RUN" in line]
+    assert layers, "no dependency install layers found; this test has lost its subject"
+    for line in layers:
+        assert "install-pinned" in line, (
+            f"{line.strip()[:80]!r} installs with bare pip, so a vendored wheel is only a "
+            "suggestion. Use install-pinned."
+        )
+
+
+def test_the_vendoring_wrapper_fails_closed() -> None:
+    """Vendored wheels are authoritative or absent -- never merely available."""
+    script = (ROOT / "deploy" / "install-pinned").read_text(encoding="utf-8")
+    assert "--no-index" in script, (
+        "without --no-index a wheel in /wheels is one candidate among the index's, and "
+        "pip may take either"
+    )
+    assert "set -eu" in script, "a failed install must fail the layer"
