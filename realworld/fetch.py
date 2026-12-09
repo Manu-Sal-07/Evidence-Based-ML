@@ -75,10 +75,15 @@ def main() -> int:
         print(f"{MANIFEST} has no cases yet")
         return 1
 
+    # Only the self-contained ones. A `needs_data` or `needs_library` case can never be audited,
+    # so downloading it would put a stranger's file on disk for no reason.
+    candidates = [c for c in manifest.cases if c.data == "self_contained"]
+    print(f"{len(candidates)} of {len(manifest.cases)} cases are self-contained")
+
     CASES.mkdir(parents=True, exist_ok=True)
     pinned: dict[str, str] = {}
     failures = 0
-    for case in manifest.cases:
+    for case in candidates:
         try:
             status, got = fetch_one(case, force=args.force)
         except (OSError, ValueError) as exc:

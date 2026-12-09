@@ -15,6 +15,9 @@ anywhere but their author's machine:
   calls about substituting data, and the only ones Week 6 counts.
 * `needs_data` -- expects a local CSV. Recorded so the sample is honest about what was skipped,
   never silently dropped.
+* `needs_network` -- downloads its data at run time. The trace container runs `--network=none`
+  (ADR-005, ADR-017), so these cannot run here *by design*. A notebook that fetches a URL is
+  self-contained on a laptop and not self-contained in the sandbox; the sandbox is what matters.
 * `needs_library` -- needs TensorFlow, Keras or PyTorch, which the trace image does not install.
   A separate category because the distinction matters for honesty: such a notebook would fail in
   the container, and *an error caused by our image is a fact about our harness, not about the
@@ -50,7 +53,7 @@ class NotebookCase(BaseModel):
     raw_url: str
     author: str
     licence: str
-    data: Literal["self_contained", "needs_data", "needs_library"]
+    data: Literal["self_contained", "needs_data", "needs_library", "needs_network"]
     #: sha256 of the raw bytes, lowercase hex, or `UNPINNED`.
     sha256: str = Field(pattern=r"^(unpinned|[0-9a-f]{64})$", default=UNPINNED)
     #: Why this notebook is in the sample, and anything a reviewer should know.
@@ -76,6 +79,7 @@ class Manifest(BaseModel):
         reasons = {
             "needs_data": "needs data that is not public",
             "needs_library": "needs a deep-learning library the trace image does not install",
+            "needs_network": "downloads its data; the trace container runs --network=none",
         }
         for case in self.cases:
             if case.data != "self_contained":

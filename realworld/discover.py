@@ -44,7 +44,11 @@ SELF_CONTAINED = (
     re.compile(r"(load|fetch|make)_[a-z_]+\s*\("),
     re.compile(r"seaborn\.load_dataset|sns\.load_dataset"),
     re.compile(r"statsmodels\.api\.datasets|sm\.datasets"),
-    re.compile(r"read_csv\s*\(\s*['\"]https?://"),
+)
+#: Fetches data at run time. Not self-contained *here*: the trace container has no network.
+NEEDS_NETWORK = re.compile(
+    r"read_(csv|excel|parquet|json)\s*\(\s*['\"]https?://|urlretrieve|requests\.get"
+    r"|urlopen|fetch_openml|wget|curl\s+http"
 )
 #: Libraries the trace image does not install. Skipped rather than run and recorded as an error:
 #: a container missing TensorFlow says nothing about the notebook.
@@ -92,6 +96,26 @@ def deduplicate(cases: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return cases
 
 
+def notebook_code(raw: str) -> str:
+    """Just the code cells.
+
+    Classifying the whole .ipynb JSON counted markdown prose and, worse, *stored cell outputs*:
+    a printed accuracy in a saved output looked like evidence the notebook computes one. Two
+    notebooks were admitted on a metric they never call.
+    """
+    try:
+        cells = json.loads(raw).get("cells", [])
+    except (json.JSONDecodeError, AttributeError):
+        return ""
+    if not isinstance(cells, list):
+        return ""
+    return "\n".join(
+        "".join(cell.get("source") or [])
+        for cell in cells
+        if isinstance(cell, dict) and cell.get("cell_type") == "code"
+    )
+
+
 def classify(source: str) -> tuple[str, str]:
     """(data, reason), from the notebook's text alone.
 
@@ -106,6 +130,9 @@ def classify(source: str) -> tuple[str, str]:
     library = NEEDS_LIBRARY.search(source)
     if library:
         return "needs_library", f"imports {library.group(0).split()[-1]}"
+    network = NEEDS_NETWORK.search(source)
+    if network:
+        return "needs_network", f"fetches data at run time ({network.group(0)[:30]})"
     local = NEEDS_LOCAL.search(source)
     contained = sum(bool(p.search(source)) for p in SELF_CONTAINED)
     if local and contained < 2:
@@ -154,7 +181,10 @@ def repo_candidates(spec: str) -> tuple[list[dict[str, Any]], list[str]]:
             notes.append(f"{spec}/{path}: same notebook as {seen_names[name]}; skipped")
             continue
         seen_names[name] = path
-        source = body.decode("utf-8", errors="replace")
+        source = notebook_code(body.decode("utf-8", errors="replace"))
+        if not source.strip():
+            notes.append(f"{spec}/{path}: no code cells or unreadable JSON; skipped")
+            continue
         data, reason = classify(source)
         out.append(
             {

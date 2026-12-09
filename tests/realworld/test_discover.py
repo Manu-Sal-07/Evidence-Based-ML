@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import json
 import re
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from realworld.discover import classify, deduplicate, slug  # noqa: E402
+from realworld.discover import classify, deduplicate, notebook_code, slug  # noqa: E402
 from realworld.manifest import NotebookCase  # noqa: E402
 
 SPLIT_AND_SCORE = "train_test_split(X, y)\naccuracy_score(y_test, pred)\n"
@@ -23,14 +24,25 @@ def test_a_library_loader_with_an_evaluation_is_self_contained() -> None:
     assert "library or a URL" in reason
 
 
-def test_a_url_loader_counts_as_self_contained() -> None:
+def test_a_url_loader_is_not_self_contained_in_a_sandbox_with_no_network() -> None:
+    """The trace container runs --network=none (ADR-005, ADR-017). A notebook that fetches its
+    data is self-contained on a laptop and not self-contained where it has to run."""
     source = (
         "import pandas as pd\n"
         "df = pd.read_csv('https://example.test/wine.data')\n"
         "sm.datasets.get_rdataset('x')\n" + SPLIT_AND_SCORE
     )
 
-    assert classify(source)[0] == "self_contained"
+    data, reason = classify(source)
+
+    assert data == "needs_network"
+    assert "fetches data at run time" in reason
+
+
+def test_urlretrieve_and_fetch_openml_count_as_network() -> None:
+    loader = "from sklearn.datasets import load_wine\nd = load_wine()\n"
+    for call in ("urlretrieve(url, path)", "fetch_openml('mnist_784')", "requests.get(url)"):
+        assert classify(loader + call + "\n" + SPLIT_AND_SCORE)[0] == "needs_network", call
 
 
 def test_a_local_csv_needs_data() -> None:
@@ -159,3 +171,32 @@ def test_torch_counts_too() -> None:
     )
 
     assert classify(source)[0] == "needs_library"
+
+
+def test_only_code_cells_are_classified_not_markdown_or_stored_output() -> None:
+    """A metric name printed in a saved cell output, or written in prose, is not the notebook
+    computing it. Classifying the raw .ipynb admitted two notebooks on a metric they never call.
+    """
+    raw = json.dumps(
+        {
+            "cells": [
+                {"cell_type": "markdown", "source": ["We report accuracy_score below.\n"]},
+                {
+                    "cell_type": "code",
+                    "source": ["from sklearn.datasets import load_wine\n", "d = load_wine()\n"],
+                    "outputs": [{"text": ["accuracy_score: 0.97\n", "train_test_split done\n"]}],
+                },
+            ]
+        }
+    )
+
+    code = notebook_code(raw)
+
+    assert "load_wine" in code
+    assert "accuracy_score" not in code  # neither the prose nor the output leaks in
+    assert classify(code)[0] == "needs_data"  # no split in code: nothing to audit
+
+
+def test_unreadable_notebook_json_yields_no_code_rather_than_raising() -> None:
+    assert notebook_code("not json at all") == ""
+    assert notebook_code('{"cells": "not a list"}') == ""
