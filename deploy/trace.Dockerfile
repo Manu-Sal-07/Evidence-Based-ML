@@ -21,7 +21,9 @@ RUN pip install --no-cache-dir \
       "nbclient==0.11.0" \
       "nbformat==5.11.1" \
       "ipykernel==7.4.0" \
-      "psutil==7.2.2"
+      "psutil==7.2.2" \
+      "matplotlib==3.10.7" \
+      "seaborn==0.13.2"
 
 # Only the trace package. The rest of `app/` (api, application, infrastructure,
 # agents, worker, security) is not copied, so it cannot be imported.
@@ -38,6 +40,15 @@ COPY src/app/audit/inspect          /app/app/audit/inspect
 COPY src/app/ml/__init__.py         /app/app/ml/__init__.py
 COPY src/app/ml/association.py      /app/app/ml/association.py
 
+# matplotlib and seaborn are here because real notebooks import them: the first run
+# against eight public notebooks returned UNVERIFIABLE on all eight with
+# ModuleNotFoundError: No module named 'matplotlib', so the audit never started.
+# MPLBACKEND and MPLCONFIGDIR below were already set for matplotlib while the package
+# itself was never installed -- the six golden fixtures are notebooks we wrote, and none
+# of them plot, so nothing ever exercised it. They add no capability: the container
+# still runs --network=none, read-only, non-root and --cap-drop=ALL, and Agg means no
+# display is ever opened.
+#
 # The rootfs is read-only at run time; the kernel, matplotlib and Jupyter need
 # somewhere writable, and /tmp is a tmpfs.
 ENV PYTHONPATH=/app \
@@ -55,6 +66,9 @@ ENV PYTHONPATH=/app \
 
 # Fail the build, not the audit, if the entry point cannot import.
 RUN python -c "import app.audit.trace.container_entry, app.audit.trace.hooks, app.audit.analysis.worker, app.audit.analysis.data_checks, app.audit.analysis.interventions, app.audit.analysis.describe"
+# Fail the build if the libraries real notebooks import go missing again, and prove the
+# headless backend works here rather than discovering it inside an audit.
+RUN python -c "import matplotlib; matplotlib.use('Agg'); import matplotlib.pyplot as plt; import seaborn; plt.figure(); print('plotting ok')"
 
 USER 65534:65534
 WORKDIR /input
