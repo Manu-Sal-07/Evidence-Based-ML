@@ -3184,3 +3184,118 @@ the last command's.
 `machine-learning-book-ch03` fails on `No module named 'python_environment_check'`, a repo-local
 sibling file. Auditing a lone `.ipynb` divorced from its repository cannot satisfy sibling
 imports. That is a real limit of the single-file model and belongs in the write-up.
+
+---
+
+## Week 6, second session — the image got built, and the real notebooks finally ran
+
+### The image
+
+The matplotlib fix of `bd413ff` is **verified**: `plotting ok` from inside the image, and
+matplotlib/seaborn/sklearn/pandas/numpy/packaging/ipywidgets all import under the real sandbox
+flags (`--network=none --read-only --user 65534 --cap-drop=ALL`, fresh tmpfs). Three builds
+failed first, and only measurement settled why:
+
+| Measured | Result |
+| --- | --- |
+| Host → PyPI | **2.6 MB/s** |
+| Container → PyPI, numpy 19.2 MB, default bridge | **failed**, `ReadTimeoutError` at 71 s |
+| Container → PyPI, same file, bridge at MTU 1400 | **836 s** |
+| Host → 61 wheels, all of them | **44 s** |
+
+Small metadata requests over the same path succeed, which is exactly why three builds each died
+at a *different* package and read as three different problems. Container networking was never the
+hypothesis until the host was timed against it.
+
+So the wheels are fetched on the host into `deploy/wheels` (gitignored — third-party binaries
+under their own licences, and this repo does not redistribute, the same rule `realworld/`
+follows). Full build now **36 s** from cold, 4 s warm. Two traps worth keeping:
+
+* **`PIP_FIND_LINKS` alone does nothing useful.** With `/wheels` fully populated, pip read
+  pandas' *metadata* from the local wheel and then downloaded the 12.4 MB wheel anyway at
+  20.6 kB/s — and the log read as though vendoring were in use throughout. A find-links candidate
+  and an index candidate are equals. `deploy/install-pinned` switches to `--no-index` when a wheel
+  is present: **authoritative or absent, never merely available.** A vendoring step that appears
+  to work and does nothing is worse than none, because it removes the symptom.
+* **`pip download --platform` does not change environment-marker evaluation.** A Windows host
+  silently omits `pexpect`/`ptyprocess` (`sys_platform != "win32"`), so the vendor set was quietly
+  incomplete and fell back to the network — the failure it was meant to remove. Verified instead
+  by resolving the whole set offline in a container with `--network=none`.
+
+### Three defects found by running strangers' code, all of them ours
+
+1. **`/input` is read-only and nbclient runs a notebook in its own directory**, so
+   `plt.savefig("images/fig.png")` — the most ordinary line in a real notebook — died with
+   `OSError: [Errno 30] Read-only file system: 'images'`. Three of eight were recorded
+   UNVERIFIABLE for a property of our mount. `container_entry` now stages `/input` into the tmpfs
+   and runs there; *copied*, not just `chdir`-ed, because a notebook may read a sibling by
+   relative path **and** write one, and moving the cwd alone fixes the write while breaking the
+   read. `handson-ml3-04` went from 2.8 s to 113 s and ran to completion.
+2. **`MPLCONFIGDIR=/tmp/mpl` could never exist**, because the sandbox mounts a fresh tmpfs over
+   `/tmp` after the image is built. matplotlib printed `not a writable directory` on **stdout** on
+   every audit — the same stdout `identify_claimed_score` parses the claimed score out of — and
+   rebuilt its font cache each run. A library writing into the channel a measurement is read from
+   is a correctness problem, not cosmetics.
+3. **`fetch_*` is not self-contained.** `discover.py` matched `(load|fetch|make)_[a-z_]+\(` as
+   needing no network while `NEEDS_NETWORK` named only `fetch_openml`, so
+   `fetch_california_housing` and `fetch_lfw_people` were admitted and then failed with
+   `URLError: Temporary failure in name resolution` — UNVERIFIABLE **against the notebook**, for a
+   download our own classifier had promised was absent. scikit-learn's convention says it plainly:
+   load is bundled, fetch is remote. seaborn's `load_dataset` goes with them despite the name.
+
+Plus one in the module written to prevent exactly this: **`pkgutil.iter_modules()` does not list
+namespace packages**, so `realworld/available.py` reported `mpl_toolkits` missing from an image
+where `import mpl_toolkits.mplot3d` works. The guard against harness errors being recorded against
+notebooks was producing one.
+
+### One judgement call, stated plainly
+
+`app/audit/trace/compat.py` aliases the bundled seaborn style names matplotlib renamed in 3.6 and
+removed in 3.8. Three notebooks died on `plt.style.use("seaborn-whitegrid")` before reaching a
+model, one after reporting a 0.96 this tool could have checked.
+
+This is **not** ADR-014 rewriting: the notebook is untouched, and the names are matplotlib's own,
+withdrawn after our pin was chosen. The safety argument is that a style picks colours, fonts and
+grid lines, so no aliased name can move a split, a fit or a metric — and the alias list is closed
+to that one rename, so it cannot introduce a name matplotlib never had. A notebook needing a
+removed *function* still fails, and should, because that could move a number.
+
+### The result on eight real notebooks
+
+**Two ran to completion. One produced the first real finding on a stranger's code.**
+
+| Notebook | Verdict | Claimed | Why |
+| --- | --- | --- | --- |
+| handson-ml3 04 training linear models | UNVERIFIABLE | 0.8314 | no estimator fitted between the split and the metric |
+| PythonDataScienceHandbook 05.03 | UNVERIFIABLE | 0.8973 | **NESTED_CV**: the claimed score is `GridSearchCV.best_score_` |
+| handson-ml3 05 SVM | UNVERIFIABLE | 0.9778 | `fetch_california_housing` — network |
+| PythonDataScienceHandbook 05.02, 05.07 | UNVERIFIABLE | — | network |
+| handson-ml3 06 decision trees | UNVERIFIABLE | — | `graphviz` needs the `dot` binary |
+| machine-learning-book ch03, PDSH 05.08 | UNVERIFIABLE | — | repo-local sibling imports |
+
+The 05.03 result is worth the week on its own: the notebook's headline number **is** a search's
+own `best_score_`, a textbook selection-on-the-validation-fold inflation, and the tool said so and
+then honestly declined to put a corrected number next to it. UNVERIFIABLE with a named finding is
+the behaviour this project exists to argue for — but it is **not** a CONFIRMED inflation, and
+ADR-021 clause 3 asks for three of those.
+
+### Gate clause 3: not met, and now precisely characterised
+
+`docs/benchmark/real-notebooks.md`: **8 audited, 0 CONFIRMED, 0 human-verified.**
+
+The binding constraint is the sample, and it is not the image. Of 127 notebooks discovered from
+five repositories, **99 have no train/test split or cross-validation at all** — no protocol to
+correct, nothing to measure — and 8 more claim no supervised score. Four books and a beginner
+curriculum spend most of their notebooks on NumPy, pandas and plotting. Nineteen candidates
+survived, and eleven of those download their data.
+
+Two responses, both at the repository level so the method survives (`realworld/REPOS.md`):
+five more repositories chosen for split-and-metric density and a practitioner register, written
+down **before** any of their notebooks was read; and **ADR-022**, which pins the data for the four
+`fetch_openml` cases without touching user code — scikit-learn already separates where data lives
+(`SCIKIT_LEARN_DATA`) from what the notebook asks for. The seven `read_csv("https://…")` and
+`urlretrieve` cases are **not** recoverable and ADR-014 settles them: editing a URL out of
+someone's cell is rewriting their pipeline.
+
+Selecting individual notebooks to raise the number would destroy the one property this sample
+exists to produce. The count stays 0 until the wider pool is discovered and audited.
