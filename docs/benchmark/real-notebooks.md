@@ -16,129 +16,158 @@ Selection method and its bias: `realworld/REPOS.md`. In short, these are reposit
 
 ## Not audited
 
-Reported rather than dropped: what a sample excluded is part of its result.
+Reported rather than dropped: what a sample excluded is part of its result. Counted by reason first, because the shape of the exclusions is the finding -- a long list of near-identical rows hides it. Each reason is the one discovery recorded for that notebook, not its coarse bucket.
+
+| Reason | Notebooks |
+| --- | --- |
+| no train/test split or cross-validation: no protocol to correct | 99 |
+| no supervised metric: no claimed score to inflate | 8 |
+| fetches data at run time (fetch_openml) | 4 |
+| fetches data at run time (read_csv('https://) | 3 |
+| fetches data at run time (urlretrieve) | 3 |
+| fetches data at run time (read_csv('http://) | 1 |
+| imports tensorflow | 1 |
+
+<details><summary>Every excluded notebook, by name</summary>
 
 | Notebook | Reason |
 | --- | --- |
-| [pythondatascienceh-01-06-errors-and-debugging](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/01.06-Errors-and-Debugging.ipynb) | needs data that is not public |
-| [pythondatascienceh-01-07-timing-and-profiling](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/01.07-Timing-and-Profiling.ipynb) | needs data that is not public |
-| [pythondatascienceh-02-00-introduction-to-numpy](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/02.00-Introduction-to-NumPy.ipynb) | needs data that is not public |
-| [pythondatascienceh--01-understanding-data-types](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/02.01-Understanding-Data-Types.ipynb) | needs data that is not public |
-| [pythondatascienceh-2-the-basics-of-numpy-arrays](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/02.02-The-Basics-Of-NumPy-Arrays.ipynb) | needs data that is not public |
-| [pythondatascienceh-computation-on-arrays-ufuncs](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/02.03-Computation-on-arrays-ufuncs.ipynb) | needs data that is not public |
-| [pythondatascienceh-utation-on-arrays-aggregates](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/02.04-Computation-on-arrays-aggregates.ipynb) | needs data that is not public |
-| [pythondatascienceh-ation-on-arrays-broadcasting](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/02.05-Computation-on-arrays-broadcasting.ipynb) | needs data that is not public |
-| [pythondatascienceh--06-boolean-arrays-and-masks](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/02.06-Boolean-Arrays-and-Masks.ipynb) | needs data that is not public |
-| [pythondatascienceh-02-07-fancy-indexing](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/02.07-Fancy-Indexing.ipynb) | needs data that is not public |
-| [pythondatascienceh-02-08-sorting](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/02.08-Sorting.ipynb) | needs data that is not public |
-| [pythondatascienceh-02-09-structured-data-numpy](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/02.09-Structured-Data-NumPy.ipynb) | needs data that is not public |
-| [pythondatascienceh-03-00-introduction-to-pandas](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/03.00-Introduction-to-Pandas.ipynb) | needs data that is not public |
-| [pythondatascienceh-1-introducing-pandas-objects](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/03.01-Introducing-Pandas-Objects.ipynb) | needs data that is not public |
-| [pythondatascienceh--data-indexing-and-selection](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/03.02-Data-Indexing-and-Selection.ipynb) | needs data that is not public |
-| [pythondatascienceh-03-03-operations-in-pandas](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/03.03-Operations-in-Pandas.ipynb) | needs data that is not public |
-| [pythondatascienceh-03-04-missing-values](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/03.04-Missing-Values.ipynb) | needs data that is not public |
-| [pythondatascienceh-03-05-hierarchical-indexing](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/03.05-Hierarchical-Indexing.ipynb) | needs data that is not public |
-| [pythondatascienceh-03-06-concat-and-append](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/03.06-Concat-And-Append.ipynb) | needs data that is not public |
-| [pythondatascienceh-03-07-merge-and-join](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/03.07-Merge-and-Join.ipynb) | needs data that is not public |
-| [pythondatascienceh--08-aggregation-and-grouping](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/03.08-Aggregation-and-Grouping.ipynb) | needs data that is not public |
-| [pythondatascienceh-03-09-pivot-tables](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/03.09-Pivot-Tables.ipynb) | needs data that is not public |
-| [pythondatascienceh-03-10-working-with-strings](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/03.10-Working-With-Strings.ipynb) | needs data that is not public |
-| [pythondatascienceh--11-working-with-time-series](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/03.11-Working-with-Time-Series.ipynb) | needs data that is not public |
-| [pythondatascienceh-2-performance-eval-and-query](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/03.12-Performance-Eval-and-Query.ipynb) | needs data that is not public |
-| [pythondatascienceh-0-introduction-to-matplotlib](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/04.00-Introduction-To-Matplotlib.ipynb) | needs data that is not public |
-| [pythondatascienceh-04-01-simple-line-plots](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/04.01-Simple-Line-Plots.ipynb) | needs data that is not public |
-| [pythondatascienceh-04-02-simple-scatter-plots](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/04.02-Simple-Scatter-Plots.ipynb) | needs data that is not public |
-| [pythondatascienceh-04-03-errorbars](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/04.03-Errorbars.ipynb) | needs data that is not public |
-| [pythondatascienceh-04-density-and-contour-plots](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/04.04-Density-and-Contour-Plots.ipynb) | needs data that is not public |
-| [pythondatascienceh-4-05-histograms-and-binnings](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/04.05-Histograms-and-Binnings.ipynb) | needs data that is not public |
-| [pythondatascienceh-04-06-customizing-legends](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/04.06-Customizing-Legends.ipynb) | needs data that is not public |
-| [pythondatascienceh-04-07-customizing-colorbars](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/04.07-Customizing-Colorbars.ipynb) | needs data that is not public |
-| [pythondatascienceh-04-08-multiple-subplots](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/04.08-Multiple-Subplots.ipynb) | needs data that is not public |
-| [pythondatascienceh-04-09-text-and-annotation](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/04.09-Text-and-Annotation.ipynb) | needs data that is not public |
-| [pythondatascienceh-04-10-customizing-ticks](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/04.10-Customizing-Ticks.ipynb) | needs data that is not public |
-| [pythondatascienceh--11-settings-and-stylesheets](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/04.11-Settings-and-Stylesheets.ipynb) | needs data that is not public |
-| [pythondatascienceh-2-three-dimensional-plotting](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/04.12-Three-Dimensional-Plotting.ipynb) | needs data that is not public |
-| [pythondatascienceh-4-visualization-with-seaborn](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/04.14-Visualization-With-Seaborn.ipynb) | needs data that is not public |
-| [pythondatascienceh-05-04-feature-engineering](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/05.04-Feature-Engineering.ipynb) | needs data that is not public |
-| [pythondatascienceh-05-05-naive-bayes](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/05.05-Naive-Bayes.ipynb) | needs data that is not public |
-| [pythondatascienceh-05-06-linear-regression](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/05.06-Linear-Regression.ipynb) | needs data that is not public |
-| [pythondatascienceh-principal-component-analysis](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/05.09-Principal-Component-Analysis.ipynb) | needs data that is not public |
-| [pythondatascienceh-05-10-manifold-learning](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/05.10-Manifold-Learning.ipynb) | needs data that is not public |
-| [pythondatascienceh-05-11-k-means](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/05.11-K-Means.ipynb) | needs data that is not public |
-| [pythondatascienceh-05-12-gaussian-mixtures](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/05.12-Gaussian-Mixtures.ipynb) | needs data that is not public |
-| [pythondatascienceh-13-kernel-density-estimation](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/05.13-Kernel-Density-Estimation.ipynb) | needs data that is not public |
-| [pythondatascienceh-05-14-image-features](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/05.14-Image-Features.ipynb) | needs data that is not public |
-| [pythondatascienceh-06-00-figure-code](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/06.00-Figure-Code.ipynb) | needs data that is not public |
-| [pythondatascienceh-geographic-data-with-basemap](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks_v1/04.13-Geographic-Data-With-Basemap.ipynb) | needs data that is not public |
-| [handson-ml3-e-machine-learning-landscape](https://github.com/ageron/handson-ml3/blob/main/01_the_machine_learning_landscape.ipynb) | needs data that is not public |
-| [handson-ml3-end-machine-learning-project](https://github.com/ageron/handson-ml3/blob/main/02_end_to_end_machine_learning_project.ipynb) | downloads its data; the trace container runs --network=none |
-| [handson-ml3-03-classification](https://github.com/ageron/handson-ml3/blob/main/03_classification.ipynb) | downloads its data; the trace container runs --network=none |
-| [handson-ml3--learning-and-random-forests](https://github.com/ageron/handson-ml3/blob/main/07_ensemble_learning_and_random_forests.ipynb) | downloads its data; the trace container runs --network=none |
-| [handson-ml3-08-dimensionality-reduction](https://github.com/ageron/handson-ml3/blob/main/08_dimensionality_reduction.ipynb) | downloads its data; the trace container runs --network=none |
-| [handson-ml3-09-unsupervised-learning](https://github.com/ageron/handson-ml3/blob/main/09_unsupervised_learning.ipynb) | downloads its data; the trace container runs --network=none |
-| [handson-ml3-10-neural-nets-with-keras](https://github.com/ageron/handson-ml3/blob/main/10_neural_nets_with_keras.ipynb) | needs a deep-learning library the trace image does not install |
-| [handson-ml3-raining-deep-neural-networks](https://github.com/ageron/handson-ml3/blob/main/11_training_deep_neural_networks.ipynb) | needs data that is not public |
-| [handson-ml3-and-training-with-tensorflow](https://github.com/ageron/handson-ml3/blob/main/12_custom_models_and_training_with_tensorflow.ipynb) | needs data that is not public |
-| [handson-ml3-ading-and-preprocessing-data](https://github.com/ageron/handson-ml3/blob/main/13_loading_and_preprocessing_data.ipynb) | needs data that is not public |
-| [handson-ml3-ep-computer-vision-with-cnns](https://github.com/ageron/handson-ml3/blob/main/14_deep_computer_vision_with_cnns.ipynb) | needs data that is not public |
-| [handson-ml3-equences-using-rnns-and-cnns](https://github.com/ageron/handson-ml3/blob/main/15_processing_sequences_using_rnns_and_cnns.ipynb) | needs data that is not public |
-| [handson-ml3--nlp-with-rnns-and-attention](https://github.com/ageron/handson-ml3/blob/main/16_nlp_with_rnns_and_attention.ipynb) | needs data that is not public |
-| [handson-ml3-rs-gans-and-diffusion-models](https://github.com/ageron/handson-ml3/blob/main/17_autoencoders_gans_and_diffusion_models.ipynb) | needs data that is not public |
-| [handson-ml3-18-reinforcement-learning](https://github.com/ageron/handson-ml3/blob/main/18_reinforcement_learning.ipynb) | needs data that is not public |
-| [handson-ml3-ining-and-deploying-at-scale](https://github.com/ageron/handson-ml3/blob/main/19_training_and_deploying_at_scale.ipynb) | needs data that is not public |
-| [handson-ml3-extra-autodiff](https://github.com/ageron/handson-ml3/blob/main/extra_autodiff.ipynb) | needs data that is not public |
-| [handson-ml3--gradient-descent-comparison](https://github.com/ageron/handson-ml3/blob/main/extra_gradient_descent_comparison.ipynb) | needs data that is not public |
-| [handson-ml3-math-differential-calculus](https://github.com/ageron/handson-ml3/blob/main/math_differential_calculus.ipynb) | needs data that is not public |
-| [handson-ml3-math-linear-algebra](https://github.com/ageron/handson-ml3/blob/main/math_linear_algebra.ipynb) | needs data that is not public |
-| [handson-ml3-tools-matplotlib](https://github.com/ageron/handson-ml3/blob/main/tools_matplotlib.ipynb) | needs data that is not public |
-| [handson-ml3-tools-numpy](https://github.com/ageron/handson-ml3/blob/main/tools_numpy.ipynb) | needs data that is not public |
-| [handson-ml3-tools-pandas](https://github.com/ageron/handson-ml3/blob/main/tools_pandas.ipynb) | needs data that is not public |
-| [machine-learning-b-ch01](https://github.com/rasbt/machine-learning-book/blob/main/ch01/ch01.ipynb) | needs data that is not public |
-| [machine-learning-b-ch02](https://github.com/rasbt/machine-learning-book/blob/main/ch02/ch02.ipynb) | needs data that is not public |
-| [machine-learning-b-ch04](https://github.com/rasbt/machine-learning-book/blob/main/ch04/ch04.ipynb) | downloads its data; the trace container runs --network=none |
-| [machine-learning-b-ch05](https://github.com/rasbt/machine-learning-book/blob/main/ch05/ch05.ipynb) | needs data that is not public |
-| [machine-learning-b-ch06](https://github.com/rasbt/machine-learning-book/blob/main/ch06/ch06.ipynb) | downloads its data; the trace container runs --network=none |
-| [machine-learning-b-ch07](https://github.com/rasbt/machine-learning-book/blob/main/ch07/ch07.ipynb) | downloads its data; the trace container runs --network=none |
-| [machine-learning-b-ch08](https://github.com/rasbt/machine-learning-book/blob/main/ch08/ch08.ipynb) | downloads its data; the trace container runs --network=none |
-| [machine-learning-b-log-reg-iterative](https://github.com/rasbt/machine-learning-book/blob/main/ch08/logistic-regression-bag-of-words/log-reg-iterative.ipynb) | needs data that is not public |
-| [machine-learning-b-log-reg](https://github.com/rasbt/machine-learning-book/blob/main/ch08/logistic-regression-bag-of-words/log-reg.ipynb) | downloads its data; the trace container runs --network=none |
-| [machine-learning-b-ch09](https://github.com/rasbt/machine-learning-book/blob/main/ch09/ch09.ipynb) | downloads its data; the trace container runs --network=none |
-| [machine-learning-b-ch10](https://github.com/rasbt/machine-learning-book/blob/main/ch10/ch10.ipynb) | needs data that is not public |
-| [machine-learning-b-ch11](https://github.com/rasbt/machine-learning-book/blob/main/ch11/ch11.ipynb) | needs data that is not public |
-| [machine-learning-b-ch12-part1](https://github.com/rasbt/machine-learning-book/blob/main/ch12/ch12_part1.ipynb) | needs data that is not public |
-| [machine-learning-b-ch12-part2](https://github.com/rasbt/machine-learning-book/blob/main/ch12/ch12_part2.ipynb) | needs data that is not public |
-| [machine-learning-b-ch13-part1](https://github.com/rasbt/machine-learning-book/blob/main/ch13/ch13_part1.ipynb) | needs data that is not public |
-| [machine-learning-b-ch13-part2](https://github.com/rasbt/machine-learning-book/blob/main/ch13/ch13_part2.ipynb) | needs data that is not public |
-| [machine-learning-b-ch13-part3-lightning](https://github.com/rasbt/machine-learning-book/blob/main/ch13/ch13_part3_lightning.ipynb) | needs data that is not public |
-| [machine-learning-b-ch13-part4-ignite](https://github.com/rasbt/machine-learning-book/blob/main/ch13/ch13_part4_ignite.ipynb) | needs data that is not public |
-| [machine-learning-b-ch14-part1](https://github.com/rasbt/machine-learning-book/blob/main/ch14/ch14_part1.ipynb) | needs data that is not public |
-| [machine-learning-b-ch14-part2](https://github.com/rasbt/machine-learning-book/blob/main/ch14/ch14_part2.ipynb) | needs data that is not public |
-| [machine-learning-b-ch15-part1](https://github.com/rasbt/machine-learning-book/blob/main/ch15/ch15_part1.ipynb) | needs data that is not public |
-| [machine-learning-b-ch15-part2](https://github.com/rasbt/machine-learning-book/blob/main/ch15/ch15_part2.ipynb) | needs data that is not public |
-| [machine-learning-b-ch15-part3](https://github.com/rasbt/machine-learning-book/blob/main/ch15/ch15_part3.ipynb) | needs data that is not public |
-| [machine-learning-b-distilbert-finetuning-full](https://github.com/rasbt/machine-learning-book/blob/main/ch16/bonus-distilbert-lightning-trainer/distilbert_finetuning-full.ipynb) | needs data that is not public |
-| [machine-learning-b-ch16-part1-self-attention](https://github.com/rasbt/machine-learning-book/blob/main/ch16/ch16-part1-self-attention.ipynb) | needs data that is not public |
-| [machine-learning-b-ch16-part2-gpt2](https://github.com/rasbt/machine-learning-book/blob/main/ch16/ch16-part2-gpt2.ipynb) | needs data that is not public |
-| [machine-learning-b-ch16-part3-bert](https://github.com/rasbt/machine-learning-book/blob/main/ch16/ch16-part3-bert.ipynb) | needs data that is not public |
-| [machine-learning-b-ch17-part1](https://github.com/rasbt/machine-learning-book/blob/main/ch17/ch17_part1.ipynb) | needs data that is not public |
-| [machine-learning-b-ch17-part2](https://github.com/rasbt/machine-learning-book/blob/main/ch17/ch17_part2.ipynb) | needs data that is not public |
-| [machine-learning-b-ch18-part2](https://github.com/rasbt/machine-learning-book/blob/main/ch18/ch18_part2.ipynb) | needs data that is not public |
-| [machine-learning-b-ch19](https://github.com/rasbt/machine-learning-book/blob/main/ch19/ch19.ipynb) | needs data that is not public |
-| [ml-for-beginners-lesson-1-r](https://github.com/microsoft/ML-For-Beginners/blob/main/2-Regression/1-Tools/solution/R/lesson_1-R.ipynb) | needs data that is not public |
-| [ml-for-beginners-lesson-2-r](https://github.com/microsoft/ML-For-Beginners/blob/main/2-Regression/2-Data/solution/R/lesson_2-R.ipynb) | needs data that is not public |
-| [ml-for-beginners-lesson-3-r](https://github.com/microsoft/ML-For-Beginners/blob/main/2-Regression/3-Linear/solution/R/lesson_3-R.ipynb) | needs data that is not public |
-| [ml-for-beginners-lesson-4-r](https://github.com/microsoft/ML-For-Beginners/blob/main/2-Regression/4-Logistic/solution/R/lesson_4-R.ipynb) | needs data that is not public |
-| [ml-for-beginners-lesson-10-r](https://github.com/microsoft/ML-For-Beginners/blob/main/4-Classification/1-Introduction/solution/R/lesson_10-R.ipynb) | needs data that is not public |
-| [ml-for-beginners-lesson-11-r](https://github.com/microsoft/ML-For-Beginners/blob/main/4-Classification/2-Classifiers-1/solution/R/lesson_11-R.ipynb) | needs data that is not public |
-| [ml-for-beginners-lesson-12-r](https://github.com/microsoft/ML-For-Beginners/blob/main/4-Classification/3-Classifiers-2/solution/R/lesson_12-R.ipynb) | needs data that is not public |
-| [ml-for-beginners-lesson-14-r](https://github.com/microsoft/ML-For-Beginners/blob/main/5-Clustering/1-Visualize/solution/R/lesson_14-R.ipynb) | needs data that is not public |
-| [ml-for-beginners-lesson-15-r](https://github.com/microsoft/ML-For-Beginners/blob/main/5-Clustering/2-K-Means/solution/R/lesson_15-R.ipynb) | needs data that is not public |
-| [ml-for-beginners-tester](https://github.com/microsoft/ML-For-Beginners/blob/main/5-Clustering/2-K-Means/solution/tester.ipynb) | needs data that is not public |
-| [ml-for-beginners-1-notebook](https://github.com/microsoft/ML-For-Beginners/blob/main/6-NLP/5-Hotel-Reviews-2/solution/1-notebook.ipynb) | needs data that is not public |
-| [ml-for-beginners-2-notebook](https://github.com/microsoft/ML-For-Beginners/blob/main/6-NLP/5-Hotel-Reviews-2/solution/2-notebook.ipynb) | needs data that is not public |
-| [ml-for-beginners-3-notebook](https://github.com/microsoft/ML-For-Beginners/blob/main/6-NLP/5-Hotel-Reviews-2/solution/3-notebook.ipynb) | needs data that is not public |
-| [ml-for-beginners-assignment-solution](https://github.com/microsoft/ML-For-Beginners/blob/main/8-Reinforcement/1-QLearning/solution/assignment-solution.ipynb) | needs data that is not public |
-| [ml-for-beginners-pytorch-fundamentals](https://github.com/microsoft/ML-For-Beginners/blob/main/PyTorch_Fundamentals.ipynb) | needs data that is not public |
+| [pythondatascienceh-01-06-errors-and-debugging](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/01.06-Errors-and-Debugging.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [pythondatascienceh-01-07-timing-and-profiling](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/01.07-Timing-and-Profiling.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [pythondatascienceh-02-00-introduction-to-numpy](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/02.00-Introduction-to-NumPy.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [pythondatascienceh--01-understanding-data-types](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/02.01-Understanding-Data-Types.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [pythondatascienceh-2-the-basics-of-numpy-arrays](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/02.02-The-Basics-Of-NumPy-Arrays.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [pythondatascienceh-computation-on-arrays-ufuncs](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/02.03-Computation-on-arrays-ufuncs.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [pythondatascienceh-utation-on-arrays-aggregates](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/02.04-Computation-on-arrays-aggregates.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [pythondatascienceh-ation-on-arrays-broadcasting](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/02.05-Computation-on-arrays-broadcasting.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [pythondatascienceh--06-boolean-arrays-and-masks](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/02.06-Boolean-Arrays-and-Masks.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [pythondatascienceh-02-07-fancy-indexing](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/02.07-Fancy-Indexing.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [pythondatascienceh-02-08-sorting](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/02.08-Sorting.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [pythondatascienceh-02-09-structured-data-numpy](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/02.09-Structured-Data-NumPy.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [pythondatascienceh-03-00-introduction-to-pandas](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/03.00-Introduction-to-Pandas.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [pythondatascienceh-1-introducing-pandas-objects](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/03.01-Introducing-Pandas-Objects.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [pythondatascienceh--data-indexing-and-selection](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/03.02-Data-Indexing-and-Selection.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [pythondatascienceh-03-03-operations-in-pandas](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/03.03-Operations-in-Pandas.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [pythondatascienceh-03-04-missing-values](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/03.04-Missing-Values.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [pythondatascienceh-03-05-hierarchical-indexing](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/03.05-Hierarchical-Indexing.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [pythondatascienceh-03-06-concat-and-append](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/03.06-Concat-And-Append.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [pythondatascienceh-03-07-merge-and-join](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/03.07-Merge-and-Join.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [pythondatascienceh--08-aggregation-and-grouping](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/03.08-Aggregation-and-Grouping.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [pythondatascienceh-03-09-pivot-tables](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/03.09-Pivot-Tables.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [pythondatascienceh-03-10-working-with-strings](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/03.10-Working-With-Strings.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [pythondatascienceh--11-working-with-time-series](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/03.11-Working-with-Time-Series.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [pythondatascienceh-2-performance-eval-and-query](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/03.12-Performance-Eval-and-Query.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [pythondatascienceh-0-introduction-to-matplotlib](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/04.00-Introduction-To-Matplotlib.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [pythondatascienceh-04-01-simple-line-plots](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/04.01-Simple-Line-Plots.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [pythondatascienceh-04-02-simple-scatter-plots](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/04.02-Simple-Scatter-Plots.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [pythondatascienceh-04-03-errorbars](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/04.03-Errorbars.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [pythondatascienceh-04-density-and-contour-plots](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/04.04-Density-and-Contour-Plots.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [pythondatascienceh-4-05-histograms-and-binnings](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/04.05-Histograms-and-Binnings.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [pythondatascienceh-04-06-customizing-legends](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/04.06-Customizing-Legends.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [pythondatascienceh-04-07-customizing-colorbars](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/04.07-Customizing-Colorbars.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [pythondatascienceh-04-08-multiple-subplots](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/04.08-Multiple-Subplots.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [pythondatascienceh-04-09-text-and-annotation](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/04.09-Text-and-Annotation.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [pythondatascienceh-04-10-customizing-ticks](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/04.10-Customizing-Ticks.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [pythondatascienceh--11-settings-and-stylesheets](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/04.11-Settings-and-Stylesheets.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [pythondatascienceh-2-three-dimensional-plotting](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/04.12-Three-Dimensional-Plotting.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [pythondatascienceh-4-visualization-with-seaborn](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/04.14-Visualization-With-Seaborn.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [pythondatascienceh-05-04-feature-engineering](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/05.04-Feature-Engineering.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [pythondatascienceh-05-05-naive-bayes](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/05.05-Naive-Bayes.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [pythondatascienceh-05-06-linear-regression](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/05.06-Linear-Regression.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [pythondatascienceh-principal-component-analysis](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/05.09-Principal-Component-Analysis.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [pythondatascienceh-05-10-manifold-learning](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/05.10-Manifold-Learning.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [pythondatascienceh-05-11-k-means](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/05.11-K-Means.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [pythondatascienceh-05-12-gaussian-mixtures](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/05.12-Gaussian-Mixtures.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [pythondatascienceh-13-kernel-density-estimation](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/05.13-Kernel-Density-Estimation.ipynb) | no supervised metric: no claimed score to inflate |
+| [pythondatascienceh-05-14-image-features](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/05.14-Image-Features.ipynb) | no supervised metric: no claimed score to inflate |
+| [pythondatascienceh-06-00-figure-code](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/06.00-Figure-Code.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [pythondatascienceh-geographic-data-with-basemap](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks_v1/04.13-Geographic-Data-With-Basemap.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [handson-ml3-e-machine-learning-landscape](https://github.com/ageron/handson-ml3/blob/main/01_the_machine_learning_landscape.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [handson-ml3-end-machine-learning-project](https://github.com/ageron/handson-ml3/blob/main/02_end_to_end_machine_learning_project.ipynb) | fetches data at run time (urlretrieve) |
+| [handson-ml3-03-classification](https://github.com/ageron/handson-ml3/blob/main/03_classification.ipynb) | fetches data at run time (fetch_openml) |
+| [handson-ml3--learning-and-random-forests](https://github.com/ageron/handson-ml3/blob/main/07_ensemble_learning_and_random_forests.ipynb) | fetches data at run time (fetch_openml) |
+| [handson-ml3-08-dimensionality-reduction](https://github.com/ageron/handson-ml3/blob/main/08_dimensionality_reduction.ipynb) | fetches data at run time (fetch_openml) |
+| [handson-ml3-09-unsupervised-learning](https://github.com/ageron/handson-ml3/blob/main/09_unsupervised_learning.ipynb) | fetches data at run time (fetch_openml) |
+| [handson-ml3-10-neural-nets-with-keras](https://github.com/ageron/handson-ml3/blob/main/10_neural_nets_with_keras.ipynb) | imports tensorflow |
+| [handson-ml3-raining-deep-neural-networks](https://github.com/ageron/handson-ml3/blob/main/11_training_deep_neural_networks.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [handson-ml3-and-training-with-tensorflow](https://github.com/ageron/handson-ml3/blob/main/12_custom_models_and_training_with_tensorflow.ipynb) | no supervised metric: no claimed score to inflate |
+| [handson-ml3-ading-and-preprocessing-data](https://github.com/ageron/handson-ml3/blob/main/13_loading_and_preprocessing_data.ipynb) | no supervised metric: no claimed score to inflate |
+| [handson-ml3-ep-computer-vision-with-cnns](https://github.com/ageron/handson-ml3/blob/main/14_deep_computer_vision_with_cnns.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [handson-ml3-equences-using-rnns-and-cnns](https://github.com/ageron/handson-ml3/blob/main/15_processing_sequences_using_rnns_and_cnns.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [handson-ml3--nlp-with-rnns-and-attention](https://github.com/ageron/handson-ml3/blob/main/16_nlp_with_rnns_and_attention.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [handson-ml3-rs-gans-and-diffusion-models](https://github.com/ageron/handson-ml3/blob/main/17_autoencoders_gans_and_diffusion_models.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [handson-ml3-18-reinforcement-learning](https://github.com/ageron/handson-ml3/blob/main/18_reinforcement_learning.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [handson-ml3-ining-and-deploying-at-scale](https://github.com/ageron/handson-ml3/blob/main/19_training_and_deploying_at_scale.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [handson-ml3-extra-autodiff](https://github.com/ageron/handson-ml3/blob/main/extra_autodiff.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [handson-ml3--gradient-descent-comparison](https://github.com/ageron/handson-ml3/blob/main/extra_gradient_descent_comparison.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [handson-ml3-math-differential-calculus](https://github.com/ageron/handson-ml3/blob/main/math_differential_calculus.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [handson-ml3-math-linear-algebra](https://github.com/ageron/handson-ml3/blob/main/math_linear_algebra.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [handson-ml3-tools-matplotlib](https://github.com/ageron/handson-ml3/blob/main/tools_matplotlib.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [handson-ml3-tools-numpy](https://github.com/ageron/handson-ml3/blob/main/tools_numpy.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [handson-ml3-tools-pandas](https://github.com/ageron/handson-ml3/blob/main/tools_pandas.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [machine-learning-b-ch01](https://github.com/rasbt/machine-learning-book/blob/main/ch01/ch01.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [machine-learning-b-ch02](https://github.com/rasbt/machine-learning-book/blob/main/ch02/ch02.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [machine-learning-b-ch04](https://github.com/rasbt/machine-learning-book/blob/main/ch04/ch04.ipynb) | fetches data at run time (read_csv('https://) |
+| [machine-learning-b-ch05](https://github.com/rasbt/machine-learning-book/blob/main/ch05/ch05.ipynb) | no supervised metric: no claimed score to inflate |
+| [machine-learning-b-ch06](https://github.com/rasbt/machine-learning-book/blob/main/ch06/ch06.ipynb) | fetches data at run time (read_csv('https://) |
+| [machine-learning-b-ch07](https://github.com/rasbt/machine-learning-book/blob/main/ch07/ch07.ipynb) | fetches data at run time (read_csv('https://) |
+| [machine-learning-b-ch08](https://github.com/rasbt/machine-learning-book/blob/main/ch08/ch08.ipynb) | fetches data at run time (urlretrieve) |
+| [machine-learning-b-log-reg-iterative](https://github.com/rasbt/machine-learning-book/blob/main/ch08/logistic-regression-bag-of-words/log-reg-iterative.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [machine-learning-b-log-reg](https://github.com/rasbt/machine-learning-book/blob/main/ch08/logistic-regression-bag-of-words/log-reg.ipynb) | fetches data at run time (urlretrieve) |
+| [machine-learning-b-ch09](https://github.com/rasbt/machine-learning-book/blob/main/ch09/ch09.ipynb) | fetches data at run time (read_csv('http://) |
+| [machine-learning-b-ch10](https://github.com/rasbt/machine-learning-book/blob/main/ch10/ch10.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [machine-learning-b-ch11](https://github.com/rasbt/machine-learning-book/blob/main/ch11/ch11.ipynb) | no supervised metric: no claimed score to inflate |
+| [machine-learning-b-ch12-part1](https://github.com/rasbt/machine-learning-book/blob/main/ch12/ch12_part1.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [machine-learning-b-ch12-part2](https://github.com/rasbt/machine-learning-book/blob/main/ch12/ch12_part2.ipynb) | no supervised metric: no claimed score to inflate |
+| [machine-learning-b-ch13-part1](https://github.com/rasbt/machine-learning-book/blob/main/ch13/ch13_part1.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [machine-learning-b-ch13-part2](https://github.com/rasbt/machine-learning-book/blob/main/ch13/ch13_part2.ipynb) | no supervised metric: no claimed score to inflate |
+| [machine-learning-b-ch13-part3-lightning](https://github.com/rasbt/machine-learning-book/blob/main/ch13/ch13_part3_lightning.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [machine-learning-b-ch13-part4-ignite](https://github.com/rasbt/machine-learning-book/blob/main/ch13/ch13_part4_ignite.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [machine-learning-b-ch14-part1](https://github.com/rasbt/machine-learning-book/blob/main/ch14/ch14_part1.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [machine-learning-b-ch14-part2](https://github.com/rasbt/machine-learning-book/blob/main/ch14/ch14_part2.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [machine-learning-b-ch15-part1](https://github.com/rasbt/machine-learning-book/blob/main/ch15/ch15_part1.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [machine-learning-b-ch15-part2](https://github.com/rasbt/machine-learning-book/blob/main/ch15/ch15_part2.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [machine-learning-b-ch15-part3](https://github.com/rasbt/machine-learning-book/blob/main/ch15/ch15_part3.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [machine-learning-b-distilbert-finetuning-full](https://github.com/rasbt/machine-learning-book/blob/main/ch16/bonus-distilbert-lightning-trainer/distilbert_finetuning-full.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [machine-learning-b-ch16-part1-self-attention](https://github.com/rasbt/machine-learning-book/blob/main/ch16/ch16-part1-self-attention.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [machine-learning-b-ch16-part2-gpt2](https://github.com/rasbt/machine-learning-book/blob/main/ch16/ch16-part2-gpt2.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [machine-learning-b-ch16-part3-bert](https://github.com/rasbt/machine-learning-book/blob/main/ch16/ch16-part3-bert.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [machine-learning-b-ch17-part1](https://github.com/rasbt/machine-learning-book/blob/main/ch17/ch17_part1.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [machine-learning-b-ch17-part2](https://github.com/rasbt/machine-learning-book/blob/main/ch17/ch17_part2.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [machine-learning-b-ch18-part2](https://github.com/rasbt/machine-learning-book/blob/main/ch18/ch18_part2.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [machine-learning-b-ch19](https://github.com/rasbt/machine-learning-book/blob/main/ch19/ch19.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [ml-for-beginners-lesson-1-r](https://github.com/microsoft/ML-For-Beginners/blob/main/2-Regression/1-Tools/solution/R/lesson_1-R.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [ml-for-beginners-lesson-2-r](https://github.com/microsoft/ML-For-Beginners/blob/main/2-Regression/2-Data/solution/R/lesson_2-R.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [ml-for-beginners-lesson-3-r](https://github.com/microsoft/ML-For-Beginners/blob/main/2-Regression/3-Linear/solution/R/lesson_3-R.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [ml-for-beginners-lesson-4-r](https://github.com/microsoft/ML-For-Beginners/blob/main/2-Regression/4-Logistic/solution/R/lesson_4-R.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [ml-for-beginners-lesson-10-r](https://github.com/microsoft/ML-For-Beginners/blob/main/4-Classification/1-Introduction/solution/R/lesson_10-R.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [ml-for-beginners-lesson-11-r](https://github.com/microsoft/ML-For-Beginners/blob/main/4-Classification/2-Classifiers-1/solution/R/lesson_11-R.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [ml-for-beginners-lesson-12-r](https://github.com/microsoft/ML-For-Beginners/blob/main/4-Classification/3-Classifiers-2/solution/R/lesson_12-R.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [ml-for-beginners-lesson-14-r](https://github.com/microsoft/ML-For-Beginners/blob/main/5-Clustering/1-Visualize/solution/R/lesson_14-R.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [ml-for-beginners-lesson-15-r](https://github.com/microsoft/ML-For-Beginners/blob/main/5-Clustering/2-K-Means/solution/R/lesson_15-R.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [ml-for-beginners-tester](https://github.com/microsoft/ML-For-Beginners/blob/main/5-Clustering/2-K-Means/solution/tester.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [ml-for-beginners-1-notebook](https://github.com/microsoft/ML-For-Beginners/blob/main/6-NLP/5-Hotel-Reviews-2/solution/1-notebook.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [ml-for-beginners-2-notebook](https://github.com/microsoft/ML-For-Beginners/blob/main/6-NLP/5-Hotel-Reviews-2/solution/2-notebook.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [ml-for-beginners-3-notebook](https://github.com/microsoft/ML-For-Beginners/blob/main/6-NLP/5-Hotel-Reviews-2/solution/3-notebook.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [ml-for-beginners-assignment-solution](https://github.com/microsoft/ML-For-Beginners/blob/main/8-Reinforcement/1-QLearning/solution/assignment-solution.ipynb) | no train/test split or cross-validation: no protocol to correct |
+| [ml-for-beginners-pytorch-fundamentals](https://github.com/microsoft/ML-For-Beginners/blob/main/PyTorch_Fundamentals.ipynb) | no train/test split or cross-validation: no protocol to correct |
+
+</details>
+
+## Every audited notebook, and what happened to it
+
+The whole table, not only the findings. A tool that reports what it found and not what it could not reach is choosing its own denominator, and `UNVERIFIABLE` is a result: it says the audit ran and declined to claim a number, which is the behaviour this project exists to argue for. The reason column separates **the notebook's own limits** (a search whose score cannot be replayed) from **ours** (a library the image does not carry).
+
+| Notebook | Verdict | Claimed | Corrected | Findings | Why |
+| --- | --- | --- | --- | --- | --- |
+| [handson-ml3-04-training-linear-models](https://github.com/ageron/handson-ml3/blob/main/04_training_linear_models.ipynb) | UNVERIFIABLE | 0.8314 | 0.8314 | 0 | no estimator was fitted between the split and the claimed metric |
+| [handson-ml3-05-support-vector-machines](https://github.com/ageron/handson-ml3/blob/main/05_support_vector_machines.ipynb) | UNVERIFIABLE | 0.9778 | n/a | 0 | the notebook did not run to completion: URLError: <urlopen error [Errno -3] Temporary failure in name resolution> |
+| [handson-ml3-06-decision-trees](https://github.com/ageron/handson-ml3/blob/main/06_decision_trees.ipynb) | UNVERIFIABLE | n/a | n/a | 0 | the notebook did not run to completion: ModuleNotFoundError: No module named 'graphviz' |
+| [machine-learning-b-ch03](https://github.com/rasbt/machine-learning-book/blob/main/ch03/ch03.ipynb) | UNVERIFIABLE | n/a | n/a | 0 | the notebook did not run to completion: ModuleNotFoundError: No module named 'python_environment_check' |
+| [pythondatascienceh--02-introducing-scikit-learn](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/05.02-Introducing-Scikit-Learn.ipynb) | UNVERIFIABLE | n/a | n/a | 0 | the notebook did not run to completion: URLError: <urlopen error [Errno -3] Temporary failure in name resolution> |
+| [pythondatascienceh-05-08-random-forests](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/05.08-Random-Forests.ipynb) | UNVERIFIABLE | n/a | n/a | 0 | the notebook did not run to completion: ModuleNotFoundError: No module named 'helpers_05_08' |
+| [pythondatascienceh-5-07-support-vector-machines](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/05.07-Support-Vector-Machines.ipynb) | UNVERIFIABLE | n/a | n/a | 0 | the notebook did not run to completion: URLError: <urlopen error [Errno -3] Temporary failure in name resolution> |
+| [pythondatascienceh-ameters-and-model-validation](https://github.com/jakevdp/PythonDataScienceHandbook/blob/master/notebooks/05.03-Hyperparameters-and-Model-Validation.ipynb) | UNVERIFIABLE | 0.8973 | 0.8973 | 1 | the claimed score is a search's own best_score_; replaying searches is not supported |
 
 ## Every CONFIRMED finding, with the measurement behind it
 

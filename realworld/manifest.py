@@ -60,6 +60,18 @@ class NotebookCase(BaseModel):
     notes: str = ""
 
     @property
+    def skip_reason(self) -> str:
+        """The reason discovery recorded, taken out of `notes`.
+
+        `notes` is written as "<path> -- <reason>" by `discover.py`. The path is useful to a
+        reviewer and useless in a reason column, so only the part after the separator is a
+        reason. Empty when there is no separator: a caller must then say so rather than
+        present a file path as an explanation.
+        """
+        _, sep, reason = self.notes.partition(" -- ")
+        return reason.strip() if sep else ""
+
+    @property
     def path(self) -> Path:
         """Its own directory: downloaded files are untrusted and never share a folder."""
         return CASES / self.id / "notebook.ipynb"
@@ -74,16 +86,28 @@ class Manifest(BaseModel):
         """Pinned and self-contained. Everything else is reported as skipped, with its reason."""
         return [c for c in self.cases if c.sha256 != UNPINNED and c.data == "self_contained"]
 
+    #: Fallback wording, by bucket. `data` is a coarse label and `notes` carries the actual
+    #: finding, so these are only used when discovery recorded no reason.
+    _FALLBACK_REASONS = {  # noqa: RUF012 - a constant map, not per-instance state
+        "needs_data": "reads a local file, or has no held-out evaluation to correct",
+        "needs_library": "needs a library the trace image does not install",
+        "needs_network": "downloads its data; the trace container runs --network=none",
+    }
+
     def skipped(self) -> list[tuple[NotebookCase, str]]:
+        """Every excluded case with the reason **discovery actually recorded**.
+
+        The reason is part of the result, so it has to be the true one. Returning the
+        bucket's wording instead described 99 notebooks excluded for having no train/test
+        split as "needs data that is not public", which is simply false -- `needs_data` is
+        where `classify()` puts everything it will not audit, and the distinction lives in
+        `notes`. A report that misstates why a case was dropped is worse than one that
+        drops it silently, because it invites the wrong fix.
+        """
         out: list[tuple[NotebookCase, str]] = []
-        reasons = {
-            "needs_data": "needs data that is not public",
-            "needs_library": "needs a deep-learning library the trace image does not install",
-            "needs_network": "downloads its data; the trace container runs --network=none",
-        }
         for case in self.cases:
             if case.data != "self_contained":
-                out.append((case, reasons[case.data]))
+                out.append((case, case.skip_reason or self._FALLBACK_REASONS[case.data]))
             elif case.sha256 == UNPINNED:
                 out.append((case, "not pinned: fetch it and record its hash"))
         return out

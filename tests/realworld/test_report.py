@@ -141,7 +141,8 @@ def test_skipped_notebooks_are_reported_with_their_reason(
     text = paths["out"].read_text(encoding="utf-8")
 
     assert "## Not audited" in text
-    assert "needs data that is not public" in text
+    # The recorded reason, not the bucket's wording: see Manifest.skipped.
+    assert "no held-out evaluation" in text or "no train/test split" in text
 
 
 def test_no_findings_still_produces_a_readable_table(paths: dict[str, Path]) -> None:

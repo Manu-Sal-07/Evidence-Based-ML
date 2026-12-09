@@ -93,13 +93,56 @@ def main() -> int:
             "",
             "## Not audited",
             "",
-            "Reported rather than dropped: what a sample excluded is part of its result.",
+            "Reported rather than dropped: what a sample excluded is part of its result. "
+            "Counted by reason first, because the shape of the exclusions is the finding -- "
+            "a long list of near-identical rows hides it. Each reason is the one discovery "
+            "recorded for that notebook, not its coarse bucket.",
+            "",
+            "| Reason | Notebooks |",
+            "| --- | --- |",
+        ]
+        by_reason: dict[str, list[str]] = {}
+        for case, reason in skipped:
+            by_reason.setdefault(reason, []).append(case.id)
+        for reason, ids in sorted(by_reason.items(), key=lambda kv: (-len(kv[1]), kv[0])):
+            lines.append(f"| {reason} | {len(ids)} |")
+        lines += [
+            "",
+            "<details><summary>Every excluded notebook, by name</summary>",
             "",
             "| Notebook | Reason |",
             "| --- | --- |",
         ]
         for case, reason in skipped:
             lines.append(f"| [{case.id}]({case.page_url}) | {reason} |")
+        lines += ["", "</details>"]
+
+    lines += [
+        "",
+        "## Every audited notebook, and what happened to it",
+        "",
+        "The whole table, not only the findings. A tool that reports what it found and not "
+        "what it could not reach is choosing its own denominator, and `UNVERIFIABLE` is a "
+        "result: it says the audit ran and declined to claim a number, which is the "
+        "behaviour this project exists to argue for. The reason column separates **the "
+        "notebook's own limits** (a search whose score cannot be replayed) from **ours** (a "
+        "library the image does not carry).",
+        "",
+        "| Notebook | Verdict | Claimed | Corrected | Findings | Why |",
+        "| --- | --- | --- | --- | --- | --- |",
+    ]
+    for record in records:
+        result = record.get("result") or {}
+        if not result:
+            why = str(record.get("error") or "the harness failed")[:120]
+            lines.append(f"| [{record['id']}]({record['page_url']}) | **ERROR** | | | | {why} |")
+            continue
+        why = "; ".join(result.get("notes") or []) or "ran to completion"
+        lines.append(
+            f"| [{record['id']}]({record['page_url']}) | {result.get('verdict')} "
+            f"| {_num(result.get('claimed_score'))} | {_num(result.get('corrected_score'))} "
+            f"| {len(result.get('findings') or [])} | {why[:160]} |"
+        )
 
     lines += [
         "",
