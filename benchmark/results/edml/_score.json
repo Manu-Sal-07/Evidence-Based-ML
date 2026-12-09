@@ -8,6 +8,8 @@
   "false_alarm_rate": 0.0,
   "correction_error_median": 0.008487610775811949,
   "estimate_rate": 1.0,
+  "correction_bias_median": 0.0009798235992793947,
+  "optimistic_rate": 0.64,
   "error_rate": 0.0,
   "median_seconds": 28.15599999999995,
   "unplanted_confirmed": [],

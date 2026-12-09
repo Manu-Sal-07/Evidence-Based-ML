@@ -1,0 +1,13 @@
+{
+ "case": "entity_digits_a",
+ "system": "frontier",
+ "detections": [
+  {
+   "intervention": "GROUP_SPLIT",
+   "level": "CONFIRMED"
+  }
+ ],
+ "estimated_true_score": 0.78,
+ "seconds": 3.125,
+ "error": null
+}

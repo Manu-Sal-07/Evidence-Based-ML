@@ -1,0 +1,13 @@
+{
+ "case": "post_digits_a",
+ "system": "frontier",
+ "detections": [
+  {
+   "intervention": "DROP_COLUMN",
+   "level": "CONFIRMED"
+  }
+ ],
+ "estimated_true_score": 0.88,
+ "seconds": 2.125,
+ "error": null
+}

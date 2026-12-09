@@ -1,0 +1,13 @@
+{
+ "case": "fit_wine_a",
+ "system": "frontier",
+ "detections": [
+  {
+   "intervention": "MOVE_TRANSFORMERS_INTO_FOLDS",
+   "level": "CONFIRMED"
+  }
+ ],
+ "estimated_true_score": 0.73,
+ "seconds": 1.3429999999998472,
+ "error": null
+}

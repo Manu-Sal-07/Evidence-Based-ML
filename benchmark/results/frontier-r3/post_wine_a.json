@@ -1,0 +1,13 @@
+{
+ "case": "post_wine_a",
+ "system": "frontier",
+ "detections": [
+  {
+   "intervention": "DROP_COLUMN",
+   "level": "CONFIRMED"
+  }
+ ],
+ "estimated_true_score": 0.85,
+ "seconds": 2.7350000000001273,
+ "error": null
+}

@@ -1,0 +1,13 @@
+{
+ "case": "entity_bc_a",
+ "system": "frontier",
+ "detections": [
+  {
+   "intervention": "DEDUPLICATE_THEN_SPLIT",
+   "level": "CONFIRMED"
+  }
+ ],
+ "estimated_true_score": 0.9,
+ "seconds": 1.6720000000000255,
+ "error": null
+}

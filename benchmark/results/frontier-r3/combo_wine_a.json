@@ -1,0 +1,17 @@
+{
+ "case": "combo_wine_a",
+ "system": "frontier",
+ "detections": [
+  {
+   "intervention": "DROP_COLUMN",
+   "level": "CONFIRMED"
+  },
+  {
+   "intervention": "DEDUPLICATE_THEN_SPLIT",
+   "level": "CONFIRMED"
+  }
+ ],
+ "estimated_true_score": 0.94,
+ "seconds": 2.2970000000000255,
+ "error": null
+}

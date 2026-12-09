@@ -1,0 +1,13 @@
+{
+ "case": "entity_bc_b",
+ "system": "frontier",
+ "detections": [
+  {
+   "intervention": "GROUP_SPLIT",
+   "level": "CONFIRMED"
+  }
+ ],
+ "estimated_true_score": 0.78,
+ "seconds": 2.7029999999999745,
+ "error": null
+}

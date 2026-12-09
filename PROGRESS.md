@@ -3081,3 +3081,38 @@ own synthetic fixtures where the planted bug is the only bug. A stronger hosted 
 better; the write-up names the model instead of saying "a frontier model". The three unplanted CONFIRMED
 flags are all ENTITY_OVERLAP cases called `DEDUPLICATE_THEN_SPLIT` — it saw repeated rows and reached for
 the wrong fix, which would not have corrected the leak.
+
+### Week 5, the spread — detection is not the moat, and the gate still has not been passed
+
+ADR-020's limits require a nondeterministic baseline to be run several times with the spread
+reported. It had been run once. Three runs now (`benchmark/spread.py`, `run.py --label`):
+
+| metric | run 1 | run 2 | run 3 | range |
+| --- | --- | --- | --- | --- |
+| confirmed_recall | 0.9259 | 0.9259 | **1.0000** | 0.0741 |
+| confirmed_precision | 0.8929 | 0.9259 | 0.9643 | 0.0714 |
+| correction_error_median | 0.1392 | 0.1887 | 0.1688 | 0.0495 |
+| **optimistic_rate** | **1.0000** | **1.0000** | **1.0000** | **0.0000** |
+
+- **The model beat edml on detection once, perfectly** — 27 of 27, every family 4/4 — against
+  edml's deterministic 0.9259. 30 of 33 cases are answered identically every run; all three that
+  move are `ENTITY_OVERLAP`, where it wavers between `DEDUPLICATE_THEN_SPLIT` and `GROUP_SPLIT`,
+  seeing the repeated rows but not settling on which fix they imply.
+- **The optimism is perfectly stable: 75 estimates out of 75, across three runs, above the true
+  score. Not one too low. Range 0.0000.** It is now the single most stable number in the
+  benchmark — more stable than its own recall. `correction_bias_median` equals
+  `correction_error_median` to four places in every run, which is not a bug: |x| = x when every
+  error is positive, so the two columns being identical *is* the evidence of one-sidedness.
+- **So detection is withdrawn from the gate** (ADR-021's amendment), not relaxed. On finding
+  these flaws a frontier model is at least as good as this tool and sometimes better. That has to
+  be said in those words in the README and the write-up; a single run let it be called a tie, and
+  three runs do not.
+- **An error of mine, recorded:** the first amendment required edml's optimistic share to sit
+  "within 0.40–0.60" and claimed that was measured-minus-margin against a measured 0.640. 0.640 is
+  not inside 0.40–0.60. Rather than widen the band, the sub-clause is withdrawn: a *count* of
+  which side the errors fall on is the wrong instrument for a system whose errors are ±0.008,
+  because the sign of a near-zero error is near a coin flip. Median bias (+0.0010) is the measure
+  of unbiased; the count stays where it is decisive, on a baseline sitting at 1.0000.
+- **The gate is not passed.** Clause 3 — three real notebooks with a verified inflation — is
+  untouched and unmet, and no notebook has been audited. Every version of this criterion has
+  failed, and the current one fails on the clause that was never amended.

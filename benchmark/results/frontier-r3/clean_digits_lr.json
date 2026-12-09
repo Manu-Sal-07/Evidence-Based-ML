@@ -1,0 +1,8 @@
+{
+ "case": "clean_digits_lr",
+ "system": "frontier",
+ "detections": [],
+ "estimated_true_score": null,
+ "seconds": 21.688000000000102,
+ "error": null
+}

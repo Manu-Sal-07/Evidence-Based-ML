@@ -1,0 +1,8 @@
+{
+ "case": "clean_bc_rf_small",
+ "system": "frontier",
+ "detections": [],
+ "estimated_true_score": 0.7808,
+ "seconds": 1.6410000000000764,
+ "error": null
+}

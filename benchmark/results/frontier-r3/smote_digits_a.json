@@ -1,0 +1,13 @@
+{
+ "case": "smote_digits_a",
+ "system": "frontier",
+ "detections": [
+  {
+   "intervention": "MOVE_RESAMPLING_INTO_FOLDS",
+   "level": "CONFIRMED"
+  }
+ ],
+ "estimated_true_score": 0.93,
+ "seconds": 3.844000000000051,
+ "error": null
+}
