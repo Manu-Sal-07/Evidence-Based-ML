@@ -16,6 +16,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -23,6 +24,16 @@ from pathlib import Path
 from app.audit.trace.notebook_runner import run_notebook
 
 INPUT_DIR = Path("/input")
+#: Where the notebook actually runs. /input is a read-only bind mount, and nbclient runs a
+#: notebook with its own directory as the working directory, so a notebook that does the most
+#: ordinary thing in the world -- `plt.savefig("images/fig.png")` -- died with
+#: `OSError: [Errno 30] Read-only file system: 'images'`. Three of the first five real
+#: notebooks failed that way and were recorded as UNVERIFIABLE, blaming the notebook for a
+#: property of our mount. The tmpfs is writable and discarded with the container, so the
+#: input is staged into it and the run happens there.
+WORK_DIR = Path("/tmp/work")  # noqa: S108 - the sandbox's own tmpfs, see deploy/trace.Dockerfile
+#: A bound on staging, so a large input directory cannot fill the tmpfs before the run starts.
+MAX_STAGE_BYTES = 64 * 1024 * 1024
 OUTPUT_DIR = Path("/output")
 RESULT_NAME = "result.json"
 TRACE_NAME = "trace.jsonl"
@@ -62,6 +73,42 @@ def _make_cache_dirs() -> None:
             continue
 
 
+def _stage_input(target: Path) -> Path:
+    """Copy the input directory into the writable tmpfs and return the staged target.
+
+    Copied rather than just `chdir`-ed, because a notebook may read a sibling file by a
+    relative path *and* write one; moving only the working directory would fix the write and
+    break the read. Returns the original target unchanged if staging fails for any reason --
+    a read-only run is still better than no run, and the notebook then fails on its own
+    terms, which is the only kind of failure worth recording.
+
+    Symlinks are skipped, not followed. /input is untrusted content and a link there could
+    name anything; nothing is gained by resolving it.
+    """
+    try:
+        WORK_DIR.mkdir(parents=True, exist_ok=True)
+        budget = MAX_STAGE_BYTES
+        for src in sorted(INPUT_DIR.rglob("*")):
+            if src.is_symlink():
+                continue
+            rel = src.relative_to(INPUT_DIR)
+            if src.is_dir():
+                (WORK_DIR / rel).mkdir(parents=True, exist_ok=True)
+                continue
+            if not src.is_file():
+                continue
+            size = src.stat().st_size
+            if size > budget:
+                break
+            budget -= size
+            (WORK_DIR / rel).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src, WORK_DIR / rel)
+        staged = WORK_DIR / target.relative_to(INPUT_DIR)
+        return staged if staged.is_file() else target
+    except OSError:
+        return target
+
+
 def _safe_name(raw: str) -> str:
     if raw != Path(raw).name or raw in ("", ".", ".."):
         raise SystemExit(f"target must be a bare filename, got {raw!r}")
@@ -86,7 +133,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     _make_cache_dirs()
-    target = INPUT_DIR / _safe_name(args.target)
+    target = _stage_input(INPUT_DIR / _safe_name(args.target))
     trace = OUTPUT_DIR / TRACE_NAME
     if target.suffix == ".ipynb":
         outcome = run_notebook(

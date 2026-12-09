@@ -7,9 +7,17 @@ import re
 import sys
 from pathlib import Path
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from realworld.discover import classify, deduplicate, notebook_code, slug  # noqa: E402
+from realworld import discover  # noqa: E402
+from realworld.discover import (  # noqa: E402
+    classify,
+    deduplicate,
+    notebook_code,
+    slug,
+)
 from realworld.manifest import NotebookCase  # noqa: E402
 
 SPLIT_AND_SCORE = "train_test_split(X, y)\naccuracy_score(y_test, pred)\n"
@@ -200,3 +208,51 @@ def test_only_code_cells_are_classified_not_markdown_or_stored_output() -> None:
 def test_unreadable_notebook_json_yields_no_code_rather_than_raising() -> None:
     assert notebook_code("not json at all") == ""
     assert notebook_code('{"cells": "not a list"}') == ""
+
+
+class TestFetchIsNotSelfContained:
+    """scikit-learn's naming convention is load=bundled, fetch=remote, and the classifier
+    must honour it.
+
+    The first version matched `(load|fetch|make)_[a-z_]+\\(` as self-contained while
+    NEEDS_NETWORK named only `fetch_openml`. So `fetch_california_housing` and
+    `fetch_lfw_people` were admitted as needing no network, and then failed inside the
+    container with `URLError: Temporary failure in name resolution` -- recorded as
+    UNVERIFIABLE against the notebook, for a download our own classifier had promised was
+    not there. Three of eight real notebooks were lost to it.
+    """
+
+    @pytest.mark.parametrize(
+        "code",
+        [
+            "X, y = fetch_california_housing(return_X_y=True)",
+            "faces = fetch_lfw_people(min_faces_per_person=60)",
+            'mnist = fetch_openml("mnist_784", version=1)',
+            'tips = sns.load_dataset("tips")',
+            'tips = seaborn.load_dataset("tips")',
+        ],
+    )
+    def test_a_remote_loader_is_network(self, code: str) -> None:
+        assert discover.NEEDS_NETWORK.search(code), f"{code!r} downloads and was not caught"
+
+    @pytest.mark.parametrize(
+        "code",
+        [
+            "X, y = load_iris(return_X_y=True)",
+            "digits = load_digits()",
+            "X, y = make_classification(n_samples=500, n_features=10)",
+            "X, y = make_regression(n_samples=200)",
+        ],
+    )
+    def test_a_bundled_or_generated_loader_stays_self_contained(self, code: str) -> None:
+        assert not discover.NEEDS_NETWORK.search(code), f"{code!r} is offline and was excluded"
+        assert any(p.search(code) for p in discover.SELF_CONTAINED), (
+            f"{code!r} needs no network and should be auditable"
+        )
+
+    def test_no_self_contained_pattern_matches_a_fetch(self) -> None:
+        """Belt and braces: the two sets must not overlap on the word that caused the bug."""
+        for pattern in discover.SELF_CONTAINED:
+            assert not pattern.search("fetch_california_housing()"), (
+                f"{pattern.pattern!r} still calls a remote fetch self-contained"
+            )

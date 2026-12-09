@@ -40,17 +40,30 @@ API = "https://api.github.com"
 #: Licences permitting the audit and the write-up to quote findings. Anything else is reported.
 PERMISSIVE = {"mit", "apache-2.0", "bsd-2-clause", "bsd-3-clause", "cc0-1.0", "unlicense", "isc"}
 
-#: A data source that needs nothing but the network or an installed library.
+#: A data source that ships with an installed library and touches no network. `load_*` returns
+#: a dataset bundled in the wheel and `make_*` generates one, so both are genuinely offline.
+#:
+#: `fetch_*` is NOT here, and the distinction is not pedantry: it was the bug. The first
+#: version of this tuple matched `(load|fetch|make)_[a-z_]+\(`, so `fetch_california_housing`
+#: and `fetch_lfw_people` were labelled self-contained while NEEDS_NETWORK named only
+#: `fetch_openml`. Three notebooks were admitted on that label and then failed in the
+#: container with `URLError: Temporary failure in name resolution` -- recorded as UNVERIFIABLE,
+#: against the notebook, for a download our own classifier had promised was not there.
+#: scikit-learn's naming convention says this outright: load bundled, fetch remote.
+#:
+#: `sns.load_dataset` is out for the same reason -- despite the name it downloads from GitHub.
 SELF_CONTAINED = (
     re.compile(r"sklearn\.datasets|from\s+sklearn\s+import\s+datasets"),
-    re.compile(r"(load|fetch|make)_[a-z_]+\s*\("),
-    re.compile(r"seaborn\.load_dataset|sns\.load_dataset"),
+    re.compile(r"\b(load|make)_[a-z_]+\s*\("),
     re.compile(r"statsmodels\.api\.datasets|sm\.datasets"),
 )
 #: Fetches data at run time. Not self-contained *here*: the trace container has no network.
+#: `fetch_[a-z_]+` covers every scikit-learn remote loader by convention rather than by a list
+#: that goes stale, and seaborn's misleadingly-named `load_dataset` is listed explicitly.
 NEEDS_NETWORK = re.compile(
     r"read_(csv|excel|parquet|json)\s*\(\s*['\"]https?://|urlretrieve|requests\.get"
-    r"|urlopen|fetch_openml|wget|curl\s+http"
+    r"|urlopen|\bfetch_[a-z_]+\s*\(|wget|curl\s+http"
+    r"|seaborn\.load_dataset|sns\.load_dataset"
 )
 #: Libraries the trace image does not install. Skipped rather than run and recorded as an error:
 #: a container missing TensorFlow says nothing about the notebook.

@@ -53,6 +53,13 @@ def _setup_cell_source(trace_out: Path, seed_offset: int = 0) -> str:
     return (
         "import os\n"
         'os.environ.setdefault("MPLBACKEND", "Agg")\n'
+        # Restore the seaborn style names matplotlib renamed in 3.6 and removed in 3.8.
+        # A style cannot move a metric, and without this a notebook older than our pin
+        # dies on `plt.style.use("seaborn-whitegrid")` before it reaches its model.
+        # See app/audit/trace/compat.py for why this is not rewriting user code.
+        "from app.audit.trace import compat as _edml_compat\n"
+        "_edml_compat.install_matplotlib_style_aliases()\n"
+        "del _edml_compat\n"
         "from app.audit.trace import hooks as _edml_hooks\n"
         f"_edml_hooks.install({str(trace_out)!r}, seed_offset={int(seed_offset)})\n"
         "del _edml_hooks\n"
