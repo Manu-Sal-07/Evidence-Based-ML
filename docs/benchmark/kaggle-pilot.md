@@ -78,6 +78,13 @@ A notebook is a **candidate** if it passes 1-4.
 **Decision, by the pre-registered rule: <= 2 candidates, so Kaggle is not worth pursuing with
 the current tool.** The one candidate is `ravi20076/playgrounds4e01-eda-baseline`.
 
+> **Correction 2026-12-10: the true count was 0, not 1.** That one candidate was a false positive
+> from a bug in `realworld/available.imported_modules`: one unparseable line anywhere in a
+> notebook (here, a `! pip install ... \` continued onto a second line) made it return no imports
+> at all, which `missing_from_image` read as "nothing missing". The notebook imports CatBoost.
+> Fixed with regression tests; the decision is unchanged, since 0 is also <= 2. The two addenda
+> below are corrected the same way: 4 -> 3 and 6 -> 5.
+
 **Why:** almost entirely check 2. LightGBM and XGBoost are each missing in 24 of 30 notebooks,
 CatBoost in 19, Optuna in 17, then a long tail (`category_encoders` 9, `tqdm` 7, `shap` 6,
 `tensorflow` 6). 24 notebooks fail *only* on libraries; none fails only on a hand-written fold
@@ -151,3 +158,13 @@ Same 30 notebooks, same four checks: **6 candidates** -- the 4 above plus
 `moazeldsokyx/pgs4e2-highest-score-lgbm-hyperparameter-tuning` and `vishnupriyagarige/obesity-risk`.
 Four of the six have no hand-written fold loop. CatBoost (19 notebooks) is now the only large
 blocker; the rest is a long tail (`category_encoders` 9, `shap` 6, `tensorflow` 6).
+
+### Correction 2026-12-10 to both addenda
+
+With the import-checker bug fixed (see the correction under the decision), `ravi20076/playgrounds4e01-eda-baseline`
+is not a candidate in any state: it imports CatBoost. **After LightGBM/XGBoost: 3 candidates, not 4. After
+Optuna: 5, not 6** -- `aspillai/bank-churn-dataset-classification-lightgbm`,
+`hardikgarg03/bank-churn-random-forest-xgboost-and-lightbgm`,
+`hardikgarg03/obesity-risk-random-forest-xgboost-96-2-accuracy`,
+`moazeldsokyx/pgs4e2-highest-score-lgbm-hyperparameter-tuning`, `vishnupriyagarige/obesity-risk`.
+CatBoost is now counted in 20 of the 30.

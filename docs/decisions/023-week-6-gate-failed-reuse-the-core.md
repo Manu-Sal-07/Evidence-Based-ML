@@ -95,3 +95,18 @@ Someone picks a destination for the reusable core, or decides to resume the audi
 with a materially different approach to clause 3 (for example: a benchmark design that does not
 depend on finding real notebooks with a genuine, confirmable inflation — a harder bar than it
 looked at ADR-013's time of writing, now that 12 real attempts have shown why).
+
+## Correction 2026-12-10: most of the 12 should never have been admitted
+
+Re-running today's classifier over the 12 downloaded notebooks reclassifies 7 of them
+(`realworld/notebooks.json`): only `handson-ml3-04-training-linear-models` and
+`pythondatascienceh-ameters-and-model-validation` are self-contained by current checks. The
+first classification predated the image-import listing (`realworld/available.json`) and the
+network-pattern fixes, and was never re-run; `handson-ml3-03-classification` was additionally
+hidden by an import-checker bug (one unparseable line returned no imports), fixed the same day.
+The reasons the current classifier gives -- `graphviz`, `helpers_05_08`,
+`python_environment_check`, `sns.load_dataset`, `fetch_lfw_people`, `fetch_california_housing`
+-- are the same failures the table above records at run time. **The decision stands, on a
+stronger footing:** the run-time failures were predictable before running, so they say even
+less about the tool than they appeared to, and the real sample of auditable GitHub tutorial
+notebooks was 2, not 12.

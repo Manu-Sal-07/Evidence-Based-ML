@@ -106,3 +106,30 @@ def test_the_committed_listing_is_plausible() -> None:
     assert len(modules) > 100, f"only {len(modules)} modules; the probe probably failed"
     for expected in ("sklearn", "pandas", "numpy", "matplotlib", "seaborn", "mpl_toolkits"):
         assert expected in modules, f"the image installs {expected} but the listing omits it"
+
+
+def test_a_backslash_continued_shell_escape_is_dropped_whole() -> None:
+    """The real cell (ravi20076's Kaggle notebook): only the first line starts with `!`."""
+    code = (
+        "! python -m pip install --no-index \\\n"
+        "--find-links=/kaggle/input/packageinstallation \\\n"
+        "-r /kaggle/input/packageinstallation/requirements.txt -q;\n"
+        "import xgboost as xgb, lightgbm as lgb, catboost as cb\n"
+    )
+
+    assert available.imported_modules(code) == {"xgboost", "lightgbm", "catboost"}
+
+
+def test_one_unparseable_line_does_not_hide_every_import() -> None:
+    """The bug: any SyntaxError returned set(), which `missing_from_image` read as "nothing
+    missing", so a CatBoost notebook passed the availability check unexamined."""
+    code = "import catboost\nfrom optuna.samplers import TPESampler\nx = = 1\nimport numpy as np\n"
+
+    assert available.imported_modules(code) == {"catboost", "optuna", "numpy"}
+    assert available.missing_from_image(code, HAVE) == {"catboost", "optuna"}
+
+
+def test_the_fallback_reads_a_parenthesised_from_import_by_its_module() -> None:
+    code = "from sklearn.metrics import (\n    accuracy_score,\n)\nx = = 1\n"
+
+    assert available.imported_modules(code) == {"sklearn"}

@@ -19,6 +19,7 @@ from __future__ import annotations
 import argparse
 import ast
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -78,21 +79,54 @@ def imported_modules(code: str) -> set[str]:
     `"import torch"` in a string are not imports. Cell magics and shell escapes are dropped
     first, because they are IPython syntax and not Python, and would fail to parse.
     """
-    lines = [
-        line
-        for line in code.splitlines()
-        if not line.lstrip().startswith(("%", "!", "?")) and not line.rstrip().endswith("?")
-    ]
+    lines: list[str] = []
+    continued = False
+    for line in code.splitlines():
+        # A shell escape continued with a backslash (`! pip install \` then `--find-links=...`)
+        # owns its following lines too; keeping them made a real Kaggle notebook unparseable.
+        magic = line.lstrip().startswith(("%", "!", "?")) or line.rstrip().endswith("?")
+        dropped = continued or magic
+        continued = dropped and line.rstrip().endswith("\\")
+        if not dropped:
+            lines.append(line)
     try:
         tree = ast.parse("\n".join(lines))
     except SyntaxError:
-        return set()
+        # Returning nothing here was a bug, not caution: `missing_from_image` read "no imports"
+        # as "nothing missing", so ONE unparseable line anywhere admitted a notebook whose
+        # imports were never checked -- a CatBoost notebook passed the Kaggle pilot that way.
+        # Fall back to the import lines one by one. That errs towards finding an import, which
+        # errs towards skipping a notebook, the direction this module exists to err in.
+        return _imports_line_by_line(lines)
+    return _imports_in(tree)
+
+
+def _imports_in(tree: ast.AST) -> set[str]:
     found: set[str] = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             found.update(alias.name.split(".")[0] for alias in node.names)
         elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
             found.add(node.module.split(".")[0])
+    return found
+
+
+_FROM_LINE = re.compile(r"^\s*from\s+([A-Za-z_][\w.]*)\s+import\b")
+_IMPORT_LINE = re.compile(r"^\s*import\s+\S")
+
+
+def _imports_line_by_line(lines: list[str]) -> set[str]:
+    found: set[str] = set()
+    for line in lines:
+        if match := _FROM_LINE.match(line):
+            # Module name only: a parenthesised `from x import (` cannot parse on its own line.
+            found.add(match.group(1).split(".")[0])
+        elif _IMPORT_LINE.match(line):
+            statement = line.strip().split(";")[0]
+            try:
+                found |= _imports_in(ast.parse(statement))
+            except SyntaxError:
+                continue
     return found
 
 

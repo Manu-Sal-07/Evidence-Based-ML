@@ -357,8 +357,8 @@
       "raw_url": "https://raw.githubusercontent.com/jakevdp/PythonDataScienceHandbook/master/notebooks/05.02-Introducing-Scikit-Learn.ipynb",
       "author": "jakevdp",
       "licence": "MIT",
-      "data": "self_contained",
-      "notes": "notebooks/05.02-Introducing-Scikit-Learn.ipynb -- loads its data from a library or a URL",
+      "data": "needs_network",
+      "notes": "notebooks/05.02-Introducing-Scikit-Learn.ipynb -- loads its data from a library or a URL [Reclassified 2026-12-10 by the current classifier, was self_contained: fetches data at run time (sns.load_dataset). The first classification predated the image-import listing and the network-pattern fixes and was never re-run.]",
       "sha256": "b2f66e5cc002bd163feb59f9b8600ad5b79dea6021bfc6a1db8e5b71b33a226b"
     },
     {
@@ -404,8 +404,8 @@
       "raw_url": "https://raw.githubusercontent.com/jakevdp/PythonDataScienceHandbook/master/notebooks/05.07-Support-Vector-Machines.ipynb",
       "author": "jakevdp",
       "licence": "MIT",
-      "data": "self_contained",
-      "notes": "notebooks/05.07-Support-Vector-Machines.ipynb -- loads its data from a library or a URL",
+      "data": "needs_network",
+      "notes": "notebooks/05.07-Support-Vector-Machines.ipynb -- loads its data from a library or a URL [Reclassified 2026-12-10 by the current classifier, was self_contained: fetches data at run time (fetch_lfw_people(). The first classification predated the image-import listing and the network-pattern fixes and was never re-run.]",
       "sha256": "8f01bffbe7f86c160fcbe89f4549b1650d262adc0e76b354719c41eec15af0a6"
     },
     {
@@ -414,8 +414,8 @@
       "raw_url": "https://raw.githubusercontent.com/jakevdp/PythonDataScienceHandbook/master/notebooks/05.08-Random-Forests.ipynb",
       "author": "jakevdp",
       "licence": "MIT",
-      "data": "self_contained",
-      "notes": "notebooks/05.08-Random-Forests.ipynb -- loads its data from a library or a URL",
+      "data": "needs_library",
+      "notes": "notebooks/05.08-Random-Forests.ipynb -- loads its data from a library or a URL [Reclassified 2026-12-10 by the current classifier, was self_contained: imports helpers_05_08, absent from the trace image. The first classification predated the image-import listing and the network-pattern fixes and was never re-run.]",
       "sha256": "cc2c5c63686602c8af079e69d02fd37bc6da7202be94bb11a40a4133b88525f8"
     },
     {
@@ -514,8 +514,8 @@
       "raw_url": "https://raw.githubusercontent.com/ageron/handson-ml3/main/03_classification.ipynb",
       "author": "ageron",
       "licence": "Apache-2.0",
-      "data": "needs_network",
-      "notes": "fetch_openml(mnist) is pinned per ADR-022 and no longer fails, but the notebook also calls load_titanic_data() (urlretrieve) and fetch_spam_data() (urlretrieve) later -- unrelated network dependencies ADR-022 does not address. Confirmed Dec 2026: with the timeout raised to 3600s the run still never completes (the kernel died at 1272.8s, before reaching those cells) -- reverted to needs_network.",
+      "data": "needs_library",
+      "notes": "fetch_openml(mnist) is pinned per ADR-022 and no longer fails, but the notebook also calls load_titanic_data() (urlretrieve) and fetch_spam_data() (urlretrieve) later -- unrelated network dependencies ADR-022 does not address. Confirmed Dec 2026: with the timeout raised to 3600s the run still never completes (the kernel died at 1272.8s, before reaching those cells) -- reverted to needs_network. [Reclassified 2026-12-10 by the current classifier, was needs_network: imports nltk, urlextract, absent from the trace image. The first classification predated the image-import listing and the network-pattern fixes and was never re-run.]",
       "sha256": "5bd3f71482cce5af6dbd0b390923494dc6ef9e2abc3b63b6a51b8092e3cae110"
     },
     {
@@ -534,8 +534,8 @@
       "raw_url": "https://raw.githubusercontent.com/ageron/handson-ml3/main/05_support_vector_machines.ipynb",
       "author": "ageron",
       "licence": "Apache-2.0",
-      "data": "self_contained",
-      "notes": "05_support_vector_machines.ipynb -- loads its data from a library or a URL",
+      "data": "needs_network",
+      "notes": "05_support_vector_machines.ipynb -- loads its data from a library or a URL [Reclassified 2026-12-10 by the current classifier, was self_contained: fetches data at run time (fetch_california_housing(). The first classification predated the image-import listing and the network-pattern fixes and was never re-run.]",
       "sha256": "8846659918e51c7cb6760a140b01e5a158b1590fa3d077f9346e674b6957cd1d"
     },
     {
@@ -544,8 +544,8 @@
       "raw_url": "https://raw.githubusercontent.com/ageron/handson-ml3/main/06_decision_trees.ipynb",
       "author": "ageron",
       "licence": "Apache-2.0",
-      "data": "self_contained",
-      "notes": "06_decision_trees.ipynb -- loads its data from a library or a URL",
+      "data": "needs_library",
+      "notes": "06_decision_trees.ipynb -- loads its data from a library or a URL [Reclassified 2026-12-10 by the current classifier, was self_contained: imports graphviz, absent from the trace image. The first classification predated the image-import listing and the network-pattern fixes and was never re-run.]",
       "sha256": "372942da91c17cee9892742ed4101c81b8088f8fb202d628eed631f3112ea7e9"
     },
     {
@@ -755,8 +755,8 @@
       "raw_url": "https://raw.githubusercontent.com/rasbt/machine-learning-book/main/ch03/ch03.ipynb",
       "author": "rasbt",
       "licence": "MIT",
-      "data": "self_contained",
-      "notes": "ch03/ch03.ipynb -- loads its data from a library or a URL",
+      "data": "needs_library",
+      "notes": "ch03/ch03.ipynb -- loads its data from a library or a URL [Reclassified 2026-12-10 by the current classifier, was self_contained: imports distutils, python_environment_check, absent from the trace image. The first classification predated the image-import listing and the network-pattern fixes and was never re-run.]",
       "sha256": "05f4509e898bec11ecfd2392650972293bdb88a89106eb225127490393435b78"
     },
     {
