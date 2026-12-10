@@ -12,7 +12,18 @@
 # reproducibility claim the audit rests on.
 FROM python:3.12-slim
 
-# Dependencies, in four layers against one pin file.
+# The OpenMP runtime, for LightGBM. Its wheel links against the system libgomp.so.1 and,
+# unlike XGBoost's and scikit-learn's wheels, does not bundle one, and python:3.12-slim
+# (Debian 13) ships none -- checked 2026-12-10, so `import lightgbm` fails here without it.
+# ~370 KB; the download measured 4.5 s through this machine's container network, which is the
+# path that cannot fetch a large wheel (see deploy/wheels/README.md), so it is not vendored.
+# Not version-pinned: the base image is not digest-pinned either, and OMP_NUM_THREADS=1
+# below means the runtime's version does not reach a score.
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends libgomp1 \
+ && rm -rf /var/lib/apt/lists/*
+
+# Dependencies, in five layers against one pin file.
 #
 # Why not one `pip install` of everything: this build has failed twice mid-transfer
 # on this link -- once with "Name or service not known", once with a ReadTimeoutError
@@ -20,14 +31,14 @@ FROM python:3.12-slim
 # --no-cache-dir and a single layer, every retry restarted the whole ~150 MB from
 # zero, so the build had no memory of what had already succeeded. Now:
 #
-#   * four layers, so BuildKit keeps the groups that completed and a retry resumes
+#   * five layers, so BuildKit keeps the groups that completed and a retry resumes
 #     at the one that failed;
 #   * a BuildKit cache mount on pip's HTTP cache, so even a failed layer keeps the
 #     wheels it did finish -- the mount is not part of the image, so the image stays
 #     the same size as before;
 #   * -c on every layer, so no later group can resolve a pin an earlier one already
 #     installed (pip resolves each command independently; the constraint file is what
-#     keeps four commands equivalent to one);
+#     keeps five commands equivalent to one);
 #   * --retries/--timeout raised, because the defaults (5 retries, 15s read timeout)
 #     give up long before a slow mirror finishes a large wheel.
 #
@@ -67,6 +78,8 @@ RUN --mount=type=cache,target=/root/.cache/pip \
 RUN --mount=type=cache,target=/root/.cache/pip \
       install-pinned "pydantic==2.13.5" "nbclient==0.11.0" "nbformat==5.11.1" \
                   "ipykernel==7.4.0" "psutil==7.2.2" "ipywidgets==8.1.8"
+RUN --mount=type=cache,target=/root/.cache/pip \
+      install-pinned "lightgbm==4.7.0" "xgboost-cpu==3.4.1"
 # PIP_CONSTRAINT points at a build-time path; unset it so it cannot confuse anything
 # that shells out to pip at run time (nothing should, but the file is not in the image).
 ENV PIP_CONSTRAINT=""
@@ -121,6 +134,9 @@ RUN python -c "import app.audit.trace.container_entry, app.audit.trace.hooks, ap
 # Fail the build if the libraries real notebooks import go missing again, and prove the
 # headless backend works here rather than discovering it inside an audit.
 RUN python -c "import matplotlib; matplotlib.use('Agg'); import matplotlib.pyplot as plt; import seaborn; plt.figure(); print('plotting ok')"
+# Same for gradient boosting, and fit one of each: an import succeeds without libgomp only
+# until the first fit, so the import alone would not prove the runtime is there.
+RUN python -c "import numpy as np, lightgbm, xgboost; X = np.random.default_rng(0).normal(size=(64, 3)); y = (X[:, 0] > 0).astype(int); lightgbm.LGBMClassifier(n_estimators=5, verbose=-1).fit(X, y); xgboost.XGBClassifier(n_estimators=5).fit(X, y); print('boosting ok')"
 
 USER 65534:65534
 WORKDIR /input

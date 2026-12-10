@@ -26,3 +26,22 @@ Option 1.
 
 ## Revisit when
 The kernel machinery or the user-library set diverges enough that one image cannot serve both script and notebook runs.
+
+## Amendment 2026-12-10: LightGBM and XGBoost
+
+Added `lightgbm==4.7.0` and `xgboost-cpu==3.4.1`, plus Debian's `libgomp1`, which LightGBM's
+wheel links against without bundling (XGBoost's and scikit-learn's bundle their own). Why now:
+the Kaggle pilot (`docs/benchmark/kaggle-pilot.md`) found each imported by 24 of 30 real
+notebooks, and their absence was the only blocker for 24 of them. The hooks already listed both
+libraries (`hooks._PATCHABLE_PREFIXES`); the image never installed them, so that path had never
+run. `xgboost-cpu` rather than `xgboost`: the same `import xgboost`, 5.5 MB against 54.9 MB,
+without GPU kernels a GPU-less container cannot use. The image grew 1171 -> 1233 MB.
+
+Posture unchanged: `--network=none`, read-only, non-root, `--cap-drop=ALL`, limits. The new
+code is two more native libraries running under those flags, in the same container that
+already runs the user's own code; it adds no capability the user's code did not have.
+Verified by `tests/integration/test_docker_audit_boosting.py` (a planted bug CONFIRMED with
+each library, corrected score within 0.006 of a truth computed in the image) and by a build
+step that fits one model with each, because an import alone succeeds without `libgomp` until
+the first fit. Not added: CatBoost (does not subclass scikit-learn's estimators, so the hooks'
+class walk would not reach it without new work) and Optuna.

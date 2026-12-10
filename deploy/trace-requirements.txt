@@ -22,3 +22,10 @@ nbformat==5.11.1
 ipykernel==7.4.0
 psutil==7.2.2
 ipywidgets==8.1.8
+# Gradient boosting, because real tabular notebooks are built on it: the Kaggle pilot
+# (docs/benchmark/kaggle-pilot.md) found LightGBM and XGBoost each imported by 24 of 30
+# notebooks, and their absence was the single reason 24 of 30 could not be audited.
+# `xgboost-cpu` is the same `import xgboost` without the GPU kernels: 5.5 MB against the
+# default wheel's 54.9 MB, measured 2026-12-10, in a container that never has a GPU.
+lightgbm==4.7.0
+xgboost-cpu==3.4.1

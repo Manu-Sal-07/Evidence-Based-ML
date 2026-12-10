@@ -122,3 +122,17 @@ The pilot script was a one-off and is not in the repository; its four checks are
 named above, built from `realworld/discover.py`'s `SPLITS`, `SUPERVISED_METRIC` and `NEEDS_NETWORK`
 and `realworld/available.py`'s `missing_from_image`, with the replayable-shape pattern
 `train_test_split|cross_val_score|cross_validate`.
+
+### Addendum 2026-12-10, after the pre-registered result above (informational; it changes nothing above)
+
+LightGBM 4.7.0 and XGBoost 3.4.1 (`xgboost-cpu`) were added to the trace image (ADR-017
+amendment), and verified end to end by `tests/integration/test_docker_audit_boosting.py`: two
+golden fixtures with only the model swapped are CONFIRMED, with corrected scores 0.0059
+(LightGBM) and 0.0058 (XGBoost) from a truth computed in the same image. Re-running the four
+static checks on **the same 30 notebooks**, unchanged, against the regenerated
+`realworld/available.json`: **4 candidates**, up from 1 -- the one above, plus
+`aspillai/bank-churn-dataset-classification-lightgbm`,
+`hardikgarg03/bank-churn-random-forest-xgboost-and-lightbgm` and
+`hardikgarg03/obesity-risk-random-forest-xgboost-96-2-accuracy`. Still static, still an
+over-count, and two of the four contain a hand-written fold loop. The largest remaining
+blockers are now CatBoost (19 notebooks) and Optuna (17).
