@@ -168,3 +168,35 @@ Optuna: 5, not 6** -- `aspillai/bank-churn-dataset-classification-lightgbm`,
 `hardikgarg03/obesity-risk-random-forest-xgboost-96-2-accuracy`,
 `moazeldsokyx/pgs4e2-highest-score-lgbm-hyperparameter-tuning`, `vishnupriyagarige/obesity-risk`.
 CatBoost is now counted in 20 of the 30.
+
+## Full audits of the 5 candidates (2026-12-10)
+
+Competition data via the API after the rules were accepted; extra sources from each notebook's
+metadata, or, where the metadata names none, a public upload byte-identical to an independent
+second upload of the same file (bank: `shantanudhakadd/...`, sha256 `3996cd1f...`, matched by
+`marslinoedward/...`; obesity: the declared `aravindpcoder/...`, `28b69910...`, matched by
+`rashadulislamsumon/...`). Notebooks unmodified, run under the `/kaggle` layout (ADR-022 amended),
+4 GB / 1 h limits.
+
+| Notebook | Verdict | Why |
+|---|---|---|
+| `aspillai/bank-churn-dataset-classification-lightgbm` | UNVERIFIABLE | `LGBMClassifier.fit()` rejects `early_stopping_rounds`, removed in LightGBM 4 -- written for an older Kaggle image |
+| `hardikgarg03/bank-churn-random-forest-xgboost-and-lightbgm` | UNVERIFIABLE | the final estimator's input could not be traced back to the training partition (claimed 0.8495) |
+| `hardikgarg03/obesity-risk-random-forest-xgboost-96-2-accuracy` | INFLATED -> **false positive on manual check** | see below |
+| `moazeldsokyx/pgs4e2-highest-score-lgbm-hyperparameter-tuning` | UNVERIFIABLE | pandas `.style` needs `jinja2`, absent; invisible to the import check because it is never imported directly |
+| `vishnupriyagarige/obesity-risk` | UNVERIFIABLE | no claimed score was identified |
+
+**Manual verification of the one CONFIRMED finding: rejected.** `hardikgarg03/obesity...` replayed
+exactly (0.9680, diff 0.0000) and `DROP_COLUMN` on `Weight` was CONFIRMED: drop 0.0824
+[0.0768, 0.0880], 10 repeats, corrected 0.8765. The hypothesis was that `Weight` "says far more
+about the target (NMI 0.608) than the other features do (median 0.002); it may be recorded after
+the outcome." It is not post-outcome: the target (obesity level) is defined from BMI, i.e. from
+weight and height, and `Weight` is a legitimate feature present in Kaggle's test set. Removing
+the strongest real predictor lowers the score whether or not it leaks.
+
+**This is a design flaw, not a one-off.** A score drop after `DROP_COLUMN` is predicted equally by
+"the column leaks" and "the column is the best legitimate feature", so it cannot confirm the
+hypothesis it is used to confirm. The golden `post_outcome_column` fixture passes only because
+its planted column really is post-outcome; no fixture had a strong *legitimate* column.
+
+**Clause 3 count after this run: 0 verified inflations.**
