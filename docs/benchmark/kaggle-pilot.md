@@ -65,4 +65,60 @@ A notebook is a **candidate** if it passes 1-4.
 
 ## Results
 
-*(appended after the run)*
+*Run 2026-12-10. All 30 notebooks downloaded through the official API; none failed, none substituted.*
+
+| Check | Pass (of 30) |
+|---|---|
+| 1. Has a protocol (split + supervised metric) | 28 |
+| 2. Every import in the trace image | **1** |
+| 3. No other network fetch | 30 |
+| 4. Replayable shape present | 26 |
+| **Candidates (1-4)** | **1** |
+
+**Decision, by the pre-registered rule: <= 2 candidates, so Kaggle is not worth pursuing with
+the current tool.** The one candidate is `ravi20076/playgrounds4e01-eda-baseline`.
+
+**Why:** almost entirely check 2. LightGBM and XGBoost are each missing in 24 of 30 notebooks,
+CatBoost in 19, Optuna in 17, then a long tail (`category_encoders` 9, `tqdm` 7, `shap` 6,
+`tensorflow` 6). 24 notebooks fail *only* on libraries; none fails only on a hand-written fold
+loop. The network and protocol checks, which killed the GitHub tutorial sample, are not the
+problem here: 30 of 30 have no other network fetch, and 28 of 30 have a protocol.
+
+**Information for a future decision, not a result of this pilot:** if the trace image also
+carried LightGBM, XGBoost, CatBoost and Optuna, 8 of 30 would pass checks 1-4 (the candidate
+above, plus `aspillai/bank-churn-dataset-classification-lightgbm`,
+`hardikgarg03/bank-churn-random-forest-xgboost-and-lightbgm`,
+`hardikgarg03/obesity-risk-random-forest-xgboost-96-2-accuracy`,
+`kapturovalexander/kapturov-s-solution-of-ps-s4e3`,
+`moazeldsokyx/pgs4e2-highest-score-lgbm-hyperparameter-tuning`,
+`mouadberqia/bank-churn-prediction-beginner-friendly-0-88959`, `vishnupriyagarige/obesity-risk`).
+That is still below the pre-registered 10, it is a static over-count (stated in the limits
+above), and 3 of the 8 also contain a hand-written fold loop, so their claimed score may not come
+from a shape `reconstruct/plan.py` can rebuild. Not verified either: whether the trace hooks
+capture a fit by these libraries at all. LightGBM and XGBoost expose scikit-learn-style
+estimators; CatBoost does not subclass scikit-learn. 8 notebooks also run `pip install` in a cell.
+
+**The 30 notebooks sampled** (references only; nothing republished):
+
+- `playground-series-s4e1`: abdmental01/bank-churn-lightgbm-and-catboost-0-8945,
+  akhiljethwa/playground-s4e1-eda-modeling-xgboost, aspillai/bank-churn-dataset-classification-lightgbm,
+  aspillai/bank-churn-catboost-0-89626, arunklenin/ps4e1-advanced-feature-engineering-ensemble,
+  mouadberqia/bank-churn-prediction-beginner-friendly-0-88959, iqbalsyahakbar/ps4e1-3rd-place-solution,
+  hardikgarg03/bank-churn-random-forest-xgboost-and-lightbgm, getanmolgupta01/bank-churn-eda-catboost-lgbm-xgboost,
+  ravi20076/playgrounds4e01-eda-baseline
+- `playground-series-s4e2`: ddosad/ps4e2-visual-eda-lgbm-obesity-risk, ravi20076/playgrounds4e02-eda-baseline,
+  hardikgarg03/obesity-risk-random-forest-xgboost-96-2-accuracy, lucamassaron/easy-peasy-eda-xgboost-is-all-you-need,
+  chinmayadatt/obesity-risk-prediction-multi-class-0-92160, samlakhmani/easy-92-196-single-model,
+  vishnupriyagarige/obesity-risk, thomasmeiner/ps4e2-eda-feature-engineering-modelling,
+  moazeldsokyx/pgs4e2-highest-score-lgbm-hyperparameter-tuning, divyam6969/best-solution-multiclass-obesity-prediction
+- `playground-series-s4e3`: lucamassaron/steel-plate-eda-xgboost-is-all-you-need,
+  arunklenin/ps4e3-steel-plate-fault-prediction-multilabel, abdmental01/ps4e3-light-gbm-pycaret-clean-solution,
+  ravi20076/playgrounds4e03-eda-binaryclassifier, kapturovalexander/kapturov-s-solution-of-ps-s4e3,
+  mehakiftikhar/ps4e3-steel-defect-prediction-xgboost, thiagomantuani/ps4e03-steel-plate-defect-for-beginners,
+  ddosad/ps4e3-starter-eda-lgbm-steel-plate-defects, mfmfmf3/clean-code-steel-plate-fault,
+  nazimcherpanov/0-8922-steel-plate-defect-prediction
+
+The pilot script was a one-off and is not in the repository; its four checks are exactly the ones
+named above, built from `realworld/discover.py`'s `SPLITS`, `SUPERVISED_METRIC` and `NEEDS_NETWORK`
+and `realworld/available.py`'s `missing_from_image`, with the replayable-shape pattern
+`train_test_split|cross_val_score|cross_validate`.
