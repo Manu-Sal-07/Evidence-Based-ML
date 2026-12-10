@@ -21,6 +21,7 @@ from app.audit.judge.verdict import (
     Verdict,
     classify,
     overall_verdict,
+    require_confirmation,
 )
 from app.audit.reconstruct.plan import ReconstructionPlan
 
@@ -133,3 +134,36 @@ def test_the_request_is_bounded() -> None:
         InterveneRequest(plan=plan, specs=[], repeats=10_000)
     with pytest.raises(ValidationError):
         InterventionSpec(kind="DROP_COLUMN", columns=["x" * 201])
+
+
+DROP = {"measured_drop": 0.08, "reason": "x"}
+
+
+def test_a_measured_drop_confirms_a_column_only_if_a_person_did() -> None:
+    held, detail = require_confirmation(
+        "DROP_COLUMN", ["Weight"], FindingStatus.CONFIRMED, DROP, []
+    )
+    assert held is FindingStatus.SUSPECTED and detail["needs_confirmation"] == ["Weight"]
+
+    kept, _ = require_confirmation(
+        "DROP_COLUMN", ["Weight"], FindingStatus.CONFIRMED, DROP, ["Weight"]
+    )
+    assert kept is FindingStatus.CONFIRMED
+
+
+@pytest.mark.parametrize("status", [FindingStatus.SUSPECTED, FindingStatus.CLEARED])
+def test_the_rule_only_ever_withholds_a_confirmation(status) -> None:
+    assert require_confirmation("DROP_COLUMN", ["a"], status, DROP, []) == (status, DROP)
+
+
+def test_a_structural_fix_needs_no_one_to_confirm_it() -> None:
+    # Moving a scaler into the folds is a fact about the code, not about when data was recorded.
+    status, _ = require_confirmation("GROUP_SPLIT", ["id"], FindingStatus.CONFIRMED, DROP, [])
+    assert status is FindingStatus.CONFIRMED
+
+
+def test_an_open_question_makes_the_audit_unverifiable_not_trustworthy() -> None:
+    open_question = _finding(FindingStatus.SUSPECTED).model_copy(
+        update={"detail": {"needs_confirmation": ["Weight"]}}
+    )
+    assert overall_verdict([open_question], _replay("reproduced"), 0.9) is Verdict.UNVERIFIABLE

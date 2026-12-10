@@ -4,14 +4,14 @@
  "detections": [
   {
    "intervention": "DROP_COLUMN",
-   "level": "CONFIRMED"
+   "level": "SUSPECTED"
   },
   {
    "intervention": "DEDUPLICATE_THEN_SPLIT",
    "level": "CONFIRMED"
   }
  ],
- "estimated_true_score": 0.7742926116997402,
- "seconds": 32.391000000000076,
+ "estimated_true_score": 0.9208969561346623,
+ "seconds": 34.34299999999348,
  "error": null
 }

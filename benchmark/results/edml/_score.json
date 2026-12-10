@@ -3,15 +3,15 @@
   "buggy": 25,
   "clean": 8,
   "detection_recall": 0.9259,
-  "confirmed_recall": 0.9259,
+  "confirmed_recall": 0.7407,
   "confirmed_precision": 1.0,
   "false_alarm_rate": 0.0,
-  "correction_error_median": 0.008487610775811949,
+  "correction_error_median": 0.017412911409128817,
   "estimate_rate": 1.0,
-  "correction_bias_median": 0.0009798235992793947,
-  "optimistic_rate": 0.64,
+  "correction_bias_median": 0.0072404988376674195,
+  "optimistic_rate": 0.72,
   "error_rate": 0.0,
-  "median_seconds": 28.15599999999995,
+  "median_seconds": 24.702999999999975,
   "unplanted_confirmed": [],
   "per_family": {
     "FIT_BEFORE_SPLIT": {
@@ -37,7 +37,7 @@
     "POST_OUTCOME_COLUMN": {
       "planted": 4,
       "detected": 3,
-      "confirmed": 3
+      "confirmed": 0
     },
     "DUPLICATES_ACROSS_SPLIT": {
       "planted": 3,
@@ -47,7 +47,7 @@
     "POST_OUTCOME_AND_DUPLICATES": {
       "planted": 4,
       "detected": 4,
-      "confirmed": 4
+      "confirmed": 2
     }
   }
 }

@@ -18,6 +18,7 @@ Option 1.
 - Facts reach the model only inside a JSON-encoded `<data>` block with `<` escaped, so a hostile column name cannot close the block; output is a schema-validated `{"explanation": ...}` with one reprompt, never regex repair. Reports label the text as model-written and escape it.
 - The token budget (`TokenBudgetLLM`) wraps any `LLMPort` and is itself one. It refuses *before* calling when `estimated prompt + max_output_tokens` does not fit, reserves the worst case under a lock, and replaces it with the provider's actual usage. A refused or failed LLM call costs the audit its prose, never its result.
 - The human question is a LangGraph `interrupt` in `confirm_metadata`, only when the run is interactive and the entity key had to be inferred from features. A different answer re-runs the data checks with the user's column.
+- A second interrupt, `confirm_columns` (DETERMINISTIC, added 2026-12-10, ADR-018 amendment), asks which `DROP_COLUMN` candidates were recorded after the outcome. It is asked before measuring, because a measured drop cannot answer it.
 - The `edml` command's composition root (`app/edml.py`) reads `EDML_LLM_*`, builds the adapter and injects it into the CLI, because the audit core may not import an infrastructure adapter. No provider configured means `--llm` stops with a message (ADR-012: stub fails loud).
 
 ## Consequences

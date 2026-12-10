@@ -7,15 +7,15 @@ These cases were written by the tool's author after its checks existed. They sho
 | Metric | edml | frontier | deepchecks |
 | --- | --- | --- | --- |
 | Detection recall (CONFIRMED or SUSPECTED) | 0.926 | 0.926 | 0.370 |
-| Confirmed recall | 0.926 | 0.926 | 0.370 |
+| Confirmed recall | 0.741 | 0.926 | 0.370 |
 | Confirmed precision | 1.000 | 0.893 | 0.312 |
 | False alarms on clean cases | 0.000 | 0.000 | 0.875 |
-| Median correction error | 0.008 | 0.139 | 0.266 |
-| Median correction bias (+ = too optimistic) | 0.001 | 0.139 | n/a |
-| Estimates above the true score | 0.640 | 1.000 | n/a |
+| Median correction error | 0.017 | 0.139 | 0.266 |
+| Median correction bias (+ = too optimistic) | 0.007 | 0.139 | n/a |
+| Estimates above the true score | 0.720 | 1.000 | n/a |
 | Runs that produced an estimate | 1.000 | 1.000 | 0.000 |
 | Cases that errored | 0.000 | 0.000 | 0.000 |
-| Median seconds per case | 28.156 | 1.828 | 38.906 |
+| Median seconds per case | 24.703 | 1.828 | 38.906 |
 
 ## edml: planted bugs by family
 
@@ -25,9 +25,9 @@ These cases were written by the tool's author after its checks existed. They sho
 | RESAMPLE_BEFORE_SPLIT | 4 | 4 | 4 |
 | ENTITY_OVERLAP | 4 | 3 | 3 |
 | TIME_ORDER_VIOLATED | 4 | 4 | 4 |
-| POST_OUTCOME_COLUMN | 4 | 3 | 3 |
+| POST_OUTCOME_COLUMN | 4 | 3 | 0 |
 | DUPLICATES_ACROSS_SPLIT | 3 | 3 | 3 |
-| POST_OUTCOME_AND_DUPLICATES | 4 | 4 | 4 |
+| POST_OUTCOME_AND_DUPLICATES | 4 | 4 | 2 |
 
 ## frontier: planted bugs by family
 

@@ -200,3 +200,9 @@ hypothesis it is used to confirm. The golden `post_outcome_column` fixture passe
 its planted column really is post-outcome; no fixture had a strong *legitimate* column.
 
 **Clause 3 count after this run: 0 verified inflations.**
+
+**Fixed in the verdict policy (2026-12-10, ADR-018 amendment).** A dropped column now needs a
+person's confirmation to be CONFIRMED. Re-audited after the change, the same notebook is
+**UNVERIFIABLE**. `Weight` is SUSPECTED (drop 0.0824, `needs_confirmation: ["Weight"]`), and a note
+asks the user to rerun with `--ask`. Its false INFLATED verdict is gone. This does not change the
+clause-3 count: it was 0 before and remains 0.

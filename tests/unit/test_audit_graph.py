@@ -201,3 +201,58 @@ def test_the_llm_node_runs_only_when_asked_and_only_adds_prose(tmp_path) -> None
 def test_the_spec_allow_list_still_guards_the_graph(tmp_path) -> None:
     with pytest.raises(ValueError):
         InterventionSpec(kind="RUN_CODE")  # type: ignore[arg-type]
+
+
+POST_OUTCOME = DataFinding(
+    kind="TARGET_PROXY_COLUMN",
+    intervention="DROP_COLUMN",
+    summary="a column predicts the target almost perfectly",
+    columns=["weight"],
+    measure=0.99,
+)
+
+
+class DropAnalyst(FakeAnalyst):
+    """Its only candidate is a dropped column, and dropping it lowers the score by 0.3."""
+
+    def replay(
+        self, artifact_dir: Path, plan: Any, tolerance: float = 0.005, *, entity_columns=None
+    ):
+        result = super().replay(artifact_dir, plan, tolerance, entity_columns=entity_columns)
+        return result.model_copy(update={"data": DataChecksResult(findings=[POST_OUTCOME])})
+
+
+def test_a_drop_alone_never_confirms_a_column_and_never_clears_the_notebook(tmp_path) -> None:
+    # The Kaggle obesity case: a strong legitimate feature drops the score exactly as a leak would.
+    result, _, analyst = _run(tmp_path, analysis_runner=DropAnalyst())
+
+    [finding] = result.findings
+    assert finding.status is FindingStatus.SUSPECTED
+    assert finding.detail["needs_confirmation"] == ["weight"]
+    assert result.verdict is Verdict.UNVERIFIABLE, "an unanswered question is not an all-clear"
+    assert analyst.intervene_modes == ["each"], "an unconfirmed drop is not applied"
+    assert any("--ask" in n and "weight" in n for n in result.notes)
+
+
+def test_a_column_the_user_confirms_as_post_outcome_is_confirmed(tmp_path) -> None:
+    asked: list[dict[str, Any]] = []
+
+    def ask(question: dict[str, Any]) -> list[str]:
+        asked.append(question)
+        return ["weight", "not_a_candidate"]
+
+    result, _, _ = _run(tmp_path, analysis_runner=DropAnalyst(), interactive=True, ask=ask)
+
+    assert [q["question"] for q in asked] == ["post_outcome_columns"]
+    assert asked[0]["candidates"] == ["weight"]
+    assert result.verdict is Verdict.INFLATED
+    assert result.findings[0].status is FindingStatus.CONFIRMED
+
+
+def test_a_column_the_user_calls_legitimate_stays_unconfirmed(tmp_path) -> None:
+    result, _, _ = _run(
+        tmp_path, analysis_runner=DropAnalyst(), interactive=True, ask=lambda q: None
+    )
+
+    assert result.findings[0].status is FindingStatus.SUSPECTED
+    assert result.verdict is Verdict.UNVERIFIABLE

@@ -48,6 +48,8 @@ class AuditState(BaseModel):
     candidates: list[Candidate] = Field(default_factory=list)
     #: Entity columns the user confirmed (or None: use what was inferred).
     entity_columns: list[str] | None = None
+    #: Columns a person confirmed were recorded after the outcome (verdict.NEEDS_HUMAN).
+    post_outcome_columns: list[str] = Field(default_factory=list)
     findings: list[Finding] = Field(default_factory=list)
     confirmed: list[InterventionSpec] = Field(default_factory=list)
     notes: list[str] = Field(default_factory=list)

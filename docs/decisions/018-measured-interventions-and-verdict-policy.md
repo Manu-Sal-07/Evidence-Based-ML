@@ -24,3 +24,32 @@ Option 1.
 - Cost: 10 repeats × 2 protocols per hypothesis; ~1 minute per fixture audit. Not yet optimised, not measured beyond that.
 - **Known limits, stated rather than hidden:** the interval is over repeats of one dataset, not over datasets, so it bounds seed noise, not "would this generalise". Repeats = 10 is a default, not a tuned value. `fit_before_split`'s corrected score is 0.0142 from truth against a 0.02 tolerance, with 10 repeats of a single holdout. Nested CV, label permutation and adversarial validation are not implemented.
 - **The fixtures' "true" scores carry seed noise too.** `fit_before_split` (300 rows, 300 features) has a 5-fold CV mean that varies with sd 0.025 per seed (30 seeds: 0.553–0.658, mean 0.614), and its recorded truth 0.5871 is a low draw. So the 0.0142 corrected-score error above is within the fixture's own noise, and the reference-pipeline test uses a measured 0.035 tolerance, not 0.02. This also means the Week-3 exit "within 0.02" is partly luck on small fixtures; the Week-5 benchmark should use larger datasets and report the truth's own spread.
+
+## Amendment (2026-12-10): a dropped column is confirmed by a person, not by its score drop
+
+**New constraint.** The first CONFIRMED finding on a real notebook (Kaggle, obesity risk) was a
+false positive: dropping `Weight` lowered accuracy by 0.082 [0.077, 0.088], and `Weight` is a
+legitimate feature, since the target is defined from BMI. A score drop is predicted equally by "the
+column was recorded after the outcome" and "the column is the strongest real feature", so the
+measurement cannot distinguish the two (`docs/benchmark/kaggle-pilot.md`, full audits).
+
+**Rule** (`verdict.NEEDS_HUMAN`, `verdict.require_confirmation`): a `DROP_COLUMN` finding is
+CONFIRMED only when a person confirmed that each of its columns is recorded after the outcome.
+Otherwise it is SUSPECTED with `detail.needs_confirmation`, its drop is still reported, it is not
+applied to the corrected score, and the audit's verdict is UNVERIFIABLE, never TRUSTWORTHY. A
+missing answer is an open question, not an all-clear. The question is asked by a new DETERMINISTIC
+node, `confirm_columns`, before measuring (interactive runs only: `edml audit --ask`). The other
+interventions are unchanged: moving a scaler into the folds, or splitting by group or time, tests a
+fact about the code or the split, and needs no knowledge of how the data was collected.
+
+**Options rejected.** (B) Keep CONFIRMED, but exempt columns the target is "defined from". That
+needs to know the target's definition, which the notebook does not state. (C) Compare against the
+competition's test set. That only works on Kaggle and needs the hidden labels.
+
+**Cost, measured** (benchmark, non-interactive, no answers given): confirmed recall 0.926 -> 0.741,
+because 5 post-outcome cases are now SUSPECTED. The median correction error is 0.0085 -> 0.0174,
+because an unconfirmed drop is not applied. Detection recall, precision (1.000) and false alarms
+(0.000) are unchanged. ADR-023's clauses 1 and 2 still pass: 8.0x against a 5x bar, and bias
++0.0072 against +/-0.02. The baseline in `benchmark/baseline.json` was re-recorded deliberately.
+The golden test now answers as a user who knows their own data, and adds a case where no one
+answers.

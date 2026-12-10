@@ -110,3 +110,10 @@ The reasons the current classifier gives -- `graphviz`, `helpers_05_08`,
 stronger footing:** the run-time failures were predictable before running, so they say even
 less about the tool than they appeared to, and the real sample of auditable GitHub tutorial
 notebooks was 2, not 12.
+
+## Note (2026-12-10): clauses 1 and 2 re-measured after the ADR-018 amendment
+
+An unconfirmed dropped column is no longer applied to the corrected score, so edml's median
+correction error rose from 0.0085 to 0.0174. Clause 1 is now 8.0x (bar 5x), down from 16.4x.
+Clause 2's bias is now +0.0072 (bar +/-0.02), up from +0.0010. Both still pass. This decision is
+unchanged.

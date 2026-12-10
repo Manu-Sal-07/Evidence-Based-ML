@@ -4,10 +4,10 @@
  "detections": [
   {
    "intervention": "DROP_COLUMN",
-   "level": "CONFIRMED"
+   "level": "SUSPECTED"
   }
  ],
- "estimated_true_score": 0.7690872046417528,
- "seconds": 43.78099999999995,
+ "estimated_true_score": 0.9749570561514677,
+ "seconds": 10.202999999994063,
  "error": null
 }

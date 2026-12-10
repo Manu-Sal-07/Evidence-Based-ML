@@ -16,6 +16,14 @@ Rules, stated once:
 * **SUSPECTED**: tested, and neither of the above (too noisy to call).
 * **UNVERIFIABLE**: could not be tested (the replay did not reproduce, a step was not
   captured, the intervention is unsupported). Never silently dropped, never guessed.
+* **A measurement alone cannot confirm a dropped column** (`NEEDS_HUMAN`). Dropping a column and
+  watching the score fall is predicted equally by "it was recorded after the outcome" and by
+  "it is the strongest legitimate feature", so the drop cannot tell them apart. Found on a real
+  Kaggle notebook: `Weight` was CONFIRMED as leaking (drop 0.082) in an obesity task whose
+  target is defined from BMI. Such a finding is CONFIRMED only for columns a person confirmed
+  were recorded after the outcome; otherwise it is SUSPECTED with `needs_confirmation`, it is
+  not applied to the corrected score, and the audit's verdict is UNVERIFIABLE -- never
+  TRUSTWORTHY, which would turn an unanswered question into an all-clear.
 """
 
 from __future__ import annotations
@@ -29,6 +37,8 @@ from app.audit.analysis.models import Measurement, PipelineDescription, ReplayRe
 from app.domain.significance import paired_interval
 
 MIN_CONFIRMED_DROP = 0.01
+#: Interventions whose measured effect cannot, by itself, confirm the hypothesis behind them.
+NEEDS_HUMAN = frozenset({"DROP_COLUMN"})
 
 
 class FindingStatus(StrEnum):
@@ -105,11 +115,40 @@ def classify(measurement: Measurement) -> tuple[FindingStatus, dict[str, Any]]:
     return FindingStatus.SUSPECTED, numbers
 
 
+def require_confirmation(
+    intervention: str,
+    columns: list[str],
+    status: FindingStatus,
+    numbers: dict[str, Any],
+    confirmed_columns: list[str],
+) -> tuple[FindingStatus, dict[str, Any]]:
+    """Hold back a measured-only confirmation that a measurement cannot give (`NEEDS_HUMAN`)."""
+    if (
+        intervention not in NEEDS_HUMAN
+        or status is not FindingStatus.CONFIRMED
+        or set(columns) <= set(confirmed_columns)
+    ):
+        return status, numbers
+    unconfirmed = sorted(set(columns) - set(confirmed_columns))
+    return FindingStatus.SUSPECTED, {
+        **numbers,
+        "needs_confirmation": unconfirmed,
+        "reason": (
+            "the score fell when the column was removed, which shows it matters but not that "
+            "it was recorded after the outcome; confirm that to make this CONFIRMED"
+        ),
+    }
+
+
 def overall_verdict(
     findings: list[Finding], replay: ReplayResult | None, claimed: float | None
 ) -> Verdict:
     if any(f.status is FindingStatus.CONFIRMED for f in findings):
         return Verdict.INFLATED
+    if any(f.detail.get("needs_confirmation") for f in findings):
+        # A possible leak no one has ruled on: calling the notebook trustworthy would be
+        # answering the question on the user's behalf.
+        return Verdict.UNVERIFIABLE
     if claimed is None or replay is None or replay.status != "reproduced":
         # Nothing was proven wrong, but the claim could not be reproduced either, so it
         # cannot be called trustworthy. This is the case the plan's fidelity check exists for.

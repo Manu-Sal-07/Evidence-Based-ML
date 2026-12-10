@@ -29,12 +29,14 @@ from app.audit.analysis.runner import AnalysisRunner
 from app.audit.graph.state import AuditState, Candidate
 from app.audit.inspect.structural import structural_hypotheses
 from app.audit.judge.verdict import (
+    NEEDS_HUMAN,
     AuditResult,
     Finding,
     FindingStatus,
     Verdict,
     classify,
     overall_verdict,
+    require_confirmation,
 )
 from app.audit.llm.explain import explain
 from app.audit.llm.post_outcome import PostOutcomeSuspicion, suggest_post_outcome_columns
@@ -49,6 +51,7 @@ NODE_KINDS: dict[str, NodeKind] = {
     "reconstruct": "DETERMINISTIC",
     "inspect": "DETERMINISTIC",
     "confirm_metadata": "DETERMINISTIC",
+    "confirm_columns": "DETERMINISTIC",
     "intervene": "DETERMINISTIC",
     "judge": "DETERMINISTIC",
     "suggest_columns": "LLM",
@@ -195,6 +198,29 @@ def build_audit_graph(
             "candidates": _candidates(state.structural, data),
         }
 
+    def confirm_columns(state: AuditState) -> dict[str, Any]:
+        """Ask whether the columns a drop would test were recorded after the outcome.
+
+        Asked before measuring, because a score drop cannot answer it (verdict.NEEDS_HUMAN).
+        """
+        columns = sorted(
+            {col for c in state.candidates if c.kind in NEEDS_HUMAN for col in c.columns}
+        )
+        if not columns:
+            return {}
+        answer = interrupt(
+            {
+                "question": "post_outcome_columns",
+                "candidates": columns,
+                "message": (
+                    "These columns may be recorded only after the outcome is known. Name the "
+                    "ones that are (they leak); leave the rest out, they are legitimate features."
+                ),
+            }
+        )
+        given = answer.get("columns") if isinstance(answer, dict) else None
+        return {"post_outcome_columns": [c for c in (given or []) if c in columns]}
+
     def intervene(state: AuditState) -> dict[str, Any]:
         assert state.plan is not None and state.replay is not None and state.trace is not None
         plan, replay = state.plan, state.replay
@@ -223,7 +249,9 @@ def build_audit_graph(
                 InterveneRequest(plan=plan, specs=specs, repeats=state.repeats),
             )
             for c, spec, measurement in zip(runnable, specs, result.measurements, strict=True):
-                status, numbers = classify(measurement)
+                status, numbers = require_confirmation(
+                    c.kind, c.columns, *classify(measurement), state.post_outcome_columns
+                )
                 findings.append(
                     Finding(
                         intervention=c.kind,
@@ -235,7 +263,9 @@ def build_audit_graph(
                         repeats=numbers.get("repeats", 0),
                         varies=numbers.get("varies"),
                         summary=c.summary,
-                        detail={"reason": numbers["reason"]} if "reason" in numbers else {},
+                        detail={
+                            k: numbers[k] for k in ("reason", "needs_confirmation") if k in numbers
+                        },
                     )
                 )
                 if status is FindingStatus.CONFIRMED:
@@ -257,6 +287,15 @@ def build_audit_graph(
                 )
             }
         notes = list(state.notes)
+        pending = sorted(
+            {c for f in state.findings for c in f.detail.get("needs_confirmation", [])}
+        )
+        if pending:
+            notes.append(
+                "removing " + ", ".join(pending) + " lowers the score, which a leak and a strong "
+                "legitimate feature both do; rerun with --ask to say whether it is recorded after "
+                "the outcome"
+            )
         corrected = _corrected(analyst, Path(t.artifact_dir), state.plan, state.confirmed,
                                state.findings, claimed, state.repeats, notes)  # fmt: skip
         pipeline = (
@@ -286,6 +325,7 @@ def build_audit_graph(
     graph.add_node("inspect", inspect_)
     graph.add_node("suggest_columns", suggest_columns)
     graph.add_node("confirm_metadata", confirm_metadata)
+    graph.add_node("confirm_columns", confirm_columns)
     graph.add_node("intervene", intervene)
     graph.add_node("judge", judge)
     graph.add_node("explain", explain_)
@@ -310,7 +350,8 @@ def build_audit_graph(
         "inspect", route_after_inspect, ["suggest_columns", "confirm_metadata", "intervene"]
     )
     graph.add_conditional_edges("suggest_columns", after_inspect, ["confirm_metadata", "intervene"])
-    graph.add_edge("confirm_metadata", "intervene")
+    graph.add_edge("confirm_metadata", "confirm_columns")
+    graph.add_edge("confirm_columns", "intervene")
     graph.add_edge("intervene", "judge")
     graph.add_conditional_edges("judge", after_judge, ["explain", END])
     graph.add_edge("explain", END)

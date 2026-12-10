@@ -54,6 +54,21 @@ MIN_CONFIRMED_DROP = 0.01
 REFERENCE_TOLERANCE = 0.035
 
 
+#: What each fixture's author knows about their own data and the audit cannot measure: which
+#: columns are recorded after the outcome (ADR-018's NEEDS_HUMAN amendment). Taken from the
+#: fixture's own description, not from truth.json's answer key.
+KNOWN_POST_OUTCOME: dict[str, list[str]] = {"post_outcome_column": ["retention_offer_minutes"]}
+
+
+def _user_who_knows(name: str) -> Any:
+    def ask(question: dict[str, Any]) -> list[str] | None:
+        if question.get("question") == "post_outcome_columns":
+            return KNOWN_POST_OUTCOME.get(name)
+        return None  # accept the inferred entity key
+
+    return ask
+
+
 @functools.cache
 def _audit(name: str) -> Any:
     # Cached: one audit per fixture, asserted on from several tests, because an audit is
@@ -63,7 +78,26 @@ def _audit(name: str) -> Any:
     # collection error that hides which fixtures would otherwise pass.
     from app.audit.api import run_audit
 
-    return run_audit(FIXTURE_DIR / "notebooks" / f"{name}.ipynb", use_llm=False)
+    return run_audit(
+        FIXTURE_DIR / "notebooks" / f"{name}.ipynb",
+        use_llm=False,
+        interactive=True,
+        ask=_user_who_knows(name),
+    )
+
+
+def test_unanswered_a_dropped_column_is_an_open_question_not_a_verdict() -> None:
+    """Without the user's answer, the measured drop alone must not confirm the column: a
+    strong legitimate feature would drop the score just as much (the Kaggle obesity case)."""
+    from app.audit.api import run_audit
+
+    result = run_audit(FIXTURE_DIR / "notebooks" / "post_outcome_column.ipynb", use_llm=False)
+
+    assert _text(result.verdict) == "UNVERIFIABLE"
+    [drop] = [f for f in result.findings if _text(f.intervention) == "DROP_COLUMN"]
+    assert _text(drop.status) == "SUSPECTED"
+    assert drop.detail["needs_confirmation"] == ["retention_offer_minutes"]
+    assert drop.measured_drop >= MIN_CONFIRMED_DROP, "the measurement itself is unchanged"
 
 
 def _text(value: Any) -> str:

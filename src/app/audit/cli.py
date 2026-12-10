@@ -76,7 +76,8 @@ def audit(
     ask: Annotated[
         bool | None,
         typer.Option(
-            "--ask/--no-ask", help="Ask which column identifies an entity (default: if a terminal)"
+            "--ask/--no-ask",
+            help="Ask about entity key and post-outcome columns (default: on a tty)",
         ),
     ] = None,
 ) -> None:
@@ -107,7 +108,7 @@ def audit(
             use_llm=llm,
             llm=model,
             interactive=interactive,
-            ask=_ask_entity if interactive else None,
+            ask=_ask if interactive else None,
         )
     except Exception as exc:  # noqa: BLE001 - one line, never a traceback from untrusted code
         typer.echo(
@@ -122,6 +123,23 @@ def audit(
         write_all(result, path, out)
         _summary(result, out)
     raise typer.Exit(EXIT_CODES[result.verdict])
+
+
+def _ask(question: dict[str, Any]) -> list[str] | None:
+    if question.get("question") == "post_outcome_columns":
+        return _ask_post_outcome(question)
+    return _ask_entity(question)
+
+
+def _ask_post_outcome(question: dict[str, Any]) -> list[str] | None:
+    candidates = ", ".join(question.get("candidates", []))
+    typer.echo(question.get("message", ""))
+    answer = typer.prompt(
+        f"Recorded after the outcome, comma-separated, of: {candidates} [Enter: none]",
+        default="",
+        show_default=False,
+    )
+    return [c.strip() for c in answer.split(",") if c.strip()] or None
 
 
 def _ask_entity(question: dict[str, Any]) -> list[str] | None:
