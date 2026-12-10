@@ -221,7 +221,7 @@ def main(argv: list[str] | None = None) -> int:
                 capture_output=True,
                 text=True,
                 timeout=args.total_timeout,
-                cwd=INPUT_DIR,
+                cwd=target.parent,  # the staged, writable copy when staging worked
                 check=False,
             )
         except subprocess.TimeoutExpired as exc:

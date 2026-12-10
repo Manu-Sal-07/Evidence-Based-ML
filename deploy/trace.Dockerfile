@@ -80,6 +80,9 @@ RUN --mount=type=cache,target=/root/.cache/pip \
                   "ipykernel==7.4.0" "psutil==7.2.2" "ipywidgets==8.1.8"
 RUN --mount=type=cache,target=/root/.cache/pip \
       install-pinned "lightgbm==4.7.0" "xgboost-cpu==3.4.1" "optuna==5.1.0"
+# Own layer: CatBoost's wheel alone is ~96 MB, so a pin change elsewhere must not re-pull it.
+RUN --mount=type=cache,target=/root/.cache/pip \
+      install-pinned "catboost==1.2.10" "jinja2==3.1.6"
 # PIP_CONSTRAINT points at a build-time path; unset it so it cannot confuse anything
 # that shells out to pip at run time (nothing should, but the file is not in the image).
 ENV PIP_CONSTRAINT=""
@@ -139,6 +142,8 @@ RUN python -c "import matplotlib; matplotlib.use('Agg'); import matplotlib.pyplo
 RUN python -c "import numpy as np, lightgbm, xgboost; X = np.random.default_rng(0).normal(size=(64, 3)); y = (X[:, 0] > 0).astype(int); lightgbm.LGBMClassifier(n_estimators=5, verbose=-1).fit(X, y); xgboost.XGBClassifier(n_estimators=5).fit(X, y); print('boosting ok')"
 # And a 3-trial study, in memory, the way a notebook runs one.
 RUN python -c "import optuna; optuna.logging.set_verbosity(optuna.logging.WARNING); s = optuna.create_study(sampler=optuna.samplers.TPESampler(seed=0)); s.optimize(lambda t: (t.suggest_float('x', -1, 1)) ** 2, n_trials=3); print('optuna ok', len(s.trials))"
+RUN python -c "import numpy as np, catboost; X = np.random.default_rng(0).normal(size=(64, 3)); y = (X[:, 0] > 0).astype(int); m = catboost.CatBoostClassifier(iterations=5, verbose=0, allow_writing_files=False).fit(X, y); print('catboost ok', m.predict(X[:2]).tolist())"
+RUN python -c "import pandas as pd; pd.DataFrame({'a': [1]}).style.to_html(); print('jinja2 ok')"
 
 # Kaggle's layout, without rewriting the notebook (ADR-014; ADR-022, amended): a Kaggle notebook
 # reads /kaggle/input/<source>/file.csv and writes /kaggle/working by absolute path. The links

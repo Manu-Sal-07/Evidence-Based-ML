@@ -206,3 +206,14 @@ person's confirmation to be CONFIRMED. Re-audited after the change, the same not
 **UNVERIFIABLE**. `Weight` is SUSPECTED (drop 0.0824, `needs_confirmation: ["Weight"]`), and a note
 asks the user to rerun with `--ask`. Its false INFLATED verdict is gone. This does not change the
 clause-3 count: it was 0 before and remains 0.
+
+## Addendum (2026-12-10): CatBoost and jinja2 added
+
+Recounted with the same script and the same 30 notebooks: **11 candidates** pass checks 1-4,
+up from 5. The six new ones are `abdmental01/bank-churn-lightgbm-and-catboost-0-8945`,
+`ddosad/ps4e3-starter-eda-lgbm-steel-plate-defects`, `kapturovalexander/kapturov-s-solution-of-ps-s4e3`,
+`mehakiftikhar/ps4e3-steel-defect-prediction-xgboost`,
+`mouadberqia/bank-churn-prediction-beginner-friendly-0-88959` and
+`nazimcherpanov/0-8922-steel-plate-defect-prediction`. They are not audited yet. Missing
+libraries still exclude 14 notebooks, led by `category_encoders` (10), `shap` (6) and `tensorflow`
+(6; out of scope, deep learning).

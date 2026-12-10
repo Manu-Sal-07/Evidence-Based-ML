@@ -33,3 +33,11 @@ xgboost-cpu==3.4.1
 # brings SQLAlchemy and Alembic for optional on-disk studies (unused here: the default study
 # is in memory, and the rootfs is read-only) and tqdm, itself imported by 7 of the 30.
 optuna==5.1.0
+# CatBoost: imported by 20 of the Kaggle pilot's 30 notebooks (docs/benchmark/kaggle-pilot.md),
+# the largest remaining reason a candidate could not run. It follows the scikit-learn API
+# (clone, cross_val_score, Pipeline), so tracing needs only its class names in the hooks.
+# It brings plotly and graphviz (pure Python). The wheel is ~96 MB.
+catboost==1.2.10
+# jinja2: pandas imports it lazily for `DataFrame.style`, so no import check sees it; one of
+# the five Kaggle candidates failed on it (pgs4e2-highest-score-lgbm).
+jinja2==3.1.6

@@ -212,6 +212,9 @@ class DockerAnalysisRunner:
             "--memory", f"{self._memory_mb}m", "--memory-swap", f"{self._memory_mb}m",
             "--cpus", str(self._cpus), "--pids-limit", str(self._pids_limit),
             "--tmpfs", "/tmp:rw,nosuid,size=256m",  # noqa: S108
+            # Refitting a user's model may write beside it: CatBoost creates catboost_info/ in
+            # the working directory by default, and the image's /app is read-only.
+            "--workdir", "/tmp",  # noqa: S108
             "--mount", f"type=bind,source={artifact_dir},target=/input,readonly",
             "--mount", f"type=bind,source={out},target=/output",
             "--entrypoint", "python", self._image,

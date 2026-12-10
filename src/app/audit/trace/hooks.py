@@ -445,7 +445,7 @@ def _patch_attr(
 #: Only classes from these libraries are patched. Walking the MRO reaches
 #: mixins (`TransformerMixin.fit_transform`), which is needed, but must stop
 #: short of `object` and of anything the user or a third party defined.
-_PATCHABLE_PREFIXES = ("sklearn.", "xgboost.", "lightgbm.", "imblearn.")
+_PATCHABLE_PREFIXES = ("sklearn.", "xgboost.", "lightgbm.", "catboost.", "imblearn.")
 
 
 def _patch_defining_class(
@@ -474,6 +474,7 @@ def _estimator_classes() -> list[type]:
     for modname, names in (
         ("xgboost.sklearn", ("XGBClassifier", "XGBRegressor", "XGBRFClassifier", "XGBRFRegressor")),
         ("lightgbm.sklearn", ("LGBMClassifier", "LGBMRegressor", "LGBMRanker")),
+        ("catboost.core", ("CatBoostClassifier", "CatBoostRegressor")),
     ):
         with contextlib.suppress(Exception):  # optional library, absent or broken
             module = __import__(modname, fromlist=list(names))

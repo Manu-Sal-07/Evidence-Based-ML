@@ -57,3 +57,26 @@ events and the capture from 790 to 794 KB -- only top-level calls are recorded, 
 unfitted copy, and the shared training data is stored once by fingerprint. Verified by an Optuna
 case in `tests/integration/test_docker_audit_boosting.py` (CONFIRMED, corrected score 0.0105 from
 the truth) and by a build step that runs a 3-trial study.
+
+## Amendment (2026-12-10): CatBoost and jinja2
+
+- **CatBoost 1.2.10** was the largest remaining blocker in the Kaggle pilot: 20 of 30 notebooks
+  import it. It follows the scikit-learn API (clone, `cross_val_score`, `Pipeline`), so tracing
+  it needs only `catboost.` in `_PATCHABLE_PREFIXES` and its two classes in
+  `_estimator_classes`. It gets its own layer, because the wheel is ~96 MB. It brings plotly and
+  graphviz. The image is now 2.04 GB.
+- **jinja2 3.1.6**: pandas imports it only when `DataFrame.style` is used, so no import check
+  sees it. One of the five audited Kaggle candidates failed on it.
+- **Found by the end-to-end test, not by the build check:** by default CatBoost creates
+  `catboost_info/` in the working directory. The analysis worker refits the user's model, and its
+  working directory was the read-only `/app`. So the replay failed, and every unmodified CatBoost
+  notebook would have come back UNVERIFIABLE. `DockerAnalysisRunner` now passes `--workdir /tmp`
+  (a tmpfs). The trace already ran notebooks from the staged, writable `/tmp/work`. The `.py`
+  path did not: it ran from the read-only `/input` and now runs from the staged copy. The build
+  check passes `allow_writing_files=False`, which is why it could not catch this.
+- Verified by `test_docker_audit_boosting.py::...[time_catboost]`. The golden `time_leak` fixture,
+  with CatBoost at default settings, is INFLATED with `TIME_SPLIT` CONFIRMED, and its corrected
+  score is within tolerance of a truth computed in the same image.
+- **Pilot recount** (`available.json` regenerated, 300 modules): candidates passing checks 1-4
+  rise from 5 to 11 of 30. The next most common missing library is `category_encoders` (10 of
+  30). This is a static count; none of the six new candidates has been audited yet.

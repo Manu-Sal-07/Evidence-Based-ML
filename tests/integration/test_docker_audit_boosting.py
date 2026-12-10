@@ -1,4 +1,4 @@
-"""LightGBM and XGBoost, end to end: trace, replay and intervention, all in containers.
+"""LightGBM, XGBoost and CatBoost, end to end: trace, replay and intervention, all in containers.
 
 The trace hooks listed both libraries since week 1 (`hooks._PATCHABLE_PREFIXES`) but the image
 installed neither, so the path was never run. The Kaggle pilot (docs/benchmark/kaggle-pilot.md)
@@ -31,6 +31,7 @@ sys.path.insert(0, str(FIXTURES))
 from audit_fixture_defs import (  # noqa: E402
     ENTITY_OVERLAP,
     SMOTE_BEFORE_SPLIT,
+    TIME_LEAK,
     Fixture,
     notebook_json,
 )
@@ -57,6 +58,14 @@ VARIANTS = {
         "from xgboost import XGBClassifier",
         "XGBClassifier(n_estimators=100, random_state=0, n_jobs=1)",
         "GROUP_SPLIT",
+    ),
+    # Default `allow_writing_files`, as a Kaggle notebook leaves it: CatBoost then writes
+    # `catboost_info/` into the working directory, which must be writable in the sandbox.
+    "time_catboost": (
+        TIME_LEAK,
+        "from catboost import CatBoostClassifier",
+        "CatBoostClassifier(iterations=200, random_seed=0, thread_count=1, verbose=0)",
+        "TIME_SPLIT",
     ),
 }
 
@@ -111,6 +120,8 @@ def _true_score(variant: Fixture, workdir: Path, *, rerun_evaluation: bool = Fal
             "--cap-drop=ALL",
             "--mount",
             f"type=bind,src={workdir.resolve()},dst=/truth,readonly",
+            "--workdir",
+            "/tmp",  # noqa: S108 (CatBoost writes catboost_info/ into the working directory)
             "--entrypoint",
             "python",
             DEFAULT_IMAGE,
