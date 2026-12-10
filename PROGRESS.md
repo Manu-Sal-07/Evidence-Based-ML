@@ -3299,3 +3299,64 @@ someone's cell is rewriting their pipeline.
 
 Selecting individual notebooks to raise the number would destroy the one property this sample
 exists to produce. The count stays 0 until the wider pool is discovered and audited.
+
+---
+
+## Week 6, third session — ADR-022 implemented and verified; a real gap found and corrected
+
+### ADR-022, actually working now
+
+Implemented and verified against the real container, not just unit-tested. The mechanism
+(`container_entry._stage_sklearn_data`, `.sklearn-data/` riding the read-only `/input` mount,
+copied into `SCIKIT_LEARN_DATA=/tmp/sklearn-data` on the writable tmpfs) works exactly as
+designed. Two real bugs found only by running it for real, neither visible from reading the
+code:
+
+* **Cache-key mismatch.** The pre-fetched cache used `fetch_openml('mnist_784', version=1)`;
+  all four real notebooks call `fetch_openml('mnist_784')` with no version, which scikit-learn
+  caches under a *different* key (`status/active` vs `data_version/1`). A miss falls through
+  to the network and presents as a plain `URLError` — indistinguishable from "the mechanism
+  doesn't work" until you read the exact call signature. Re-fetched matching the real call.
+* **Fixture-scale resource limits.** `handson-ml3-03-classification` (MNIST, 70000×784) died
+  with "the kernel died" at the platform's 2048 MB default, then ran to 904.5s against the
+  900s default once memory was fixed. `realworld/audit.py` now runs real notebooks at 4096 MB
+  / 3600s; the platform default is untouched.
+
+Also fixed: `discover.py` built the raw URL by string concatenation, so a path with a literal
+space (`WillKoehrsen/Data-Analysis`'s `"Facts/Blame Plotting.ipynb"`) broke the fetch and was
+recorded as "could not fetch" — not a fetch failure, a URL-construction bug. Percent-encoded now.
+
+### The one missing Check, built
+
+`suggest_columns`, a new LLM graph node between `inspect` and `confirm_metadata`/`intervene`,
+suspects a column by *name* (no sample values — a stated scope reduction, since this node runs
+in the parent process and only has column names from `PipelineTrace.events`, never the capture
+artifact). Same guardrails as `explain.py`: delimited `<data>` block, a suspected name not in
+the real columns is dropped not trusted, output is a SUSPECTED candidate only — only a
+DROP_COLUMN intervention can confirm it. 22 new tests.
+
+### A real gap in "Phase A complete," found while chasing a blocked finding
+
+Chasing PythonDataScienceHandbook 05.03's `NESTED_CV` hypothesis (its claimed 0.8973 is
+`GridSearchCV.best_score_`) into why it can never become CONFIRMED surfaced something the
+last two sessions' "100%" status missed: **`graph/build.py`'s `TESTABLE` set implements six of
+the twelve allow-listed `InterventionKind`s.** `NESTED_CV`, `REPEATED_CV`, `BASELINE_RUN`,
+`RIGHT_METRIC`, `LABEL_PERMUTATION` and `ADVERSARIAL_VALIDATION` have no executor at all — a
+hypothesis of any of those six kinds always reports `_untested`, never CONFIRMED or SUSPECTED.
+
+The six golden fixtures never caught this, and it is worth saying plainly why: they were built
+to exercise five of the six *implemented* kinds (plus the clean case), and none of the six
+missing ones, so the Phase A gate passed truthfully without that gap ever being exercised.
+**The lesson is the same one Phase 12.5 already named: a green gate proves what it tests, not
+what it was meant to test.** `02 transition MVP plan.md`'s Week 3 checkbox is corrected in
+place rather than left wrong.
+
+Not attempted this session: implementing NESTED_CV properly needs new capture/reconstruction
+support, not only a new executor entry — `reconstruct/plan.py` refuses to build a plan at all
+once the claimed metric is a search's own score. A rushed statistical procedure here is
+exactly the risk CLAUDE.md §4.5 names; it is recorded as scope, not quietly built.
+
+### Real-notebook sweep: 12 auditable now, up from 8
+
+Four `fetch_openml` notebooks recovered via ADR-022. Audit running at session's end; results
+to follow in the next entry once the sweep completes.
