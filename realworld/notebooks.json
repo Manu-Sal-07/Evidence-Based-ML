@@ -514,8 +514,8 @@
       "raw_url": "https://raw.githubusercontent.com/ageron/handson-ml3/main/03_classification.ipynb",
       "author": "ageron",
       "licence": "Apache-2.0",
-      "data": "self_contained",
-      "notes": "03_classification.ipynb -- fetches data at run time (fetch_openml) (data pinned per ADR-022: mnist_784 cached under .sklearn-data)",
+      "data": "needs_network",
+      "notes": "fetch_openml(mnist) is pinned per ADR-022 and no longer fails, but the notebook also calls load_titanic_data() (urlretrieve) and fetch_spam_data() (urlretrieve) later -- unrelated network dependencies ADR-022 does not address. Confirmed Dec 2026: with the timeout raised to 3600s the run still never completes (the kernel died at 1272.8s, before reaching those cells) -- reverted to needs_network.",
       "sha256": "5bd3f71482cce5af6dbd0b390923494dc6ef9e2abc3b63b6a51b8092e3cae110"
     },
     {
@@ -554,8 +554,8 @@
       "raw_url": "https://raw.githubusercontent.com/ageron/handson-ml3/main/07_ensemble_learning_and_random_forests.ipynb",
       "author": "ageron",
       "licence": "Apache-2.0",
-      "data": "self_contained",
-      "notes": "07_ensemble_learning_and_random_forests.ipynb -- fetches data at run time (fetch_openml) (data pinned per ADR-022: mnist_784 cached under .sklearn-data)",
+      "data": "needs_network",
+      "notes": "fetch_openml(mnist) is pinned per ADR-022, but the notebook also calls load_titanic_data() (urlretrieve, housing-style tarball) later. Confirmed Dec 2026: still fails with URLError on that download -- reverted to needs_network.",
       "sha256": "fffac283224edd41c067603272e8553b1ba030125685326d6487e36f111b0393"
     },
     {
@@ -564,8 +564,8 @@
       "raw_url": "https://raw.githubusercontent.com/ageron/handson-ml3/main/08_dimensionality_reduction.ipynb",
       "author": "ageron",
       "licence": "Apache-2.0",
-      "data": "self_contained",
-      "notes": "08_dimensionality_reduction.ipynb -- fetches data at run time (fetch_openml) (data pinned per ADR-022: mnist_784 cached under .sklearn-data)",
+      "data": "needs_network",
+      "notes": "fetch_openml(mnist) is pinned per ADR-022. Confirmed Dec 2026: still fails -- the kernel died (resource exhaustion), unrelated to ADR-022 -- reverted to needs_network.",
       "sha256": "b5bd6df9e83829cc107f9a8235ce2f7dc17c541b7f481ec236aba24d95832e2b"
     },
     {
@@ -574,8 +574,8 @@
       "raw_url": "https://raw.githubusercontent.com/ageron/handson-ml3/main/09_unsupervised_learning.ipynb",
       "author": "ageron",
       "licence": "Apache-2.0",
-      "data": "self_contained",
-      "notes": "09_unsupervised_learning.ipynb -- fetches data at run time (fetch_openml) (data pinned per ADR-022: mnist_784 cached under .sklearn-data)",
+      "data": "needs_network",
+      "notes": "fetch_openml(mnist) is pinned per ADR-022, but the notebook also downloads the Olivetti faces dataset and a ladybug.png image via urlretrieve later -- unrelated network dependencies ADR-022 does not address. Confirmed Dec 2026: still fails with URLError on one of those downloads -- reverted to needs_network.",
       "sha256": "10b69772fa77ffc37dd564994b1c940a3de6962e20a5eebd0da7b769ef8b7dca"
     },
     {

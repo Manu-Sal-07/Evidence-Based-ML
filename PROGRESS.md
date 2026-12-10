@@ -3356,7 +3356,26 @@ support, not only a new executor entry — `reconstruct/plan.py` refuses to buil
 once the claimed metric is a search's own score. A rushed statistical procedure here is
 exactly the risk CLAUDE.md §4.5 names; it is recorded as scope, not quietly built.
 
-### Real-notebook sweep: 12 auditable now, up from 8
+### Real-notebook sweep: still 8 auditable, not 12 — a correction within the same session
 
-Four `fetch_openml` notebooks recovered via ADR-022. Audit running at session's end; results
-to follow in the next entry once the sweep completes.
+Four `fetch_openml` notebooks were reclassified `self_contained` after ADR-022, on the
+assumption that pinning the OpenML cache was the only thing standing between them and a
+complete run. Running all four under the raised limits disproved that:
+
+* `handson-ml3-03-classification` — no longer `URLError`, but still "the kernel died" at
+  1272.8s (resource exhaustion), before reaching the notebook's later Titanic/spam exercise
+  cells, which also call `urlretrieve` for unrelated downloads this ADR never pins.
+* `handson-ml3--learning-and-random-forests` — still `URLError`, on `urlretrieve` for a
+  housing-style tarball, a download ADR-022 was never meant to cover.
+* `handson-ml3-08-dimensionality-reduction` — still "the kernel died."
+* `handson-ml3-09-unsupervised-learning` — still `URLError`, on `urlretrieve` for the Olivetti
+  faces dataset or a ladybug PNG, same story as above.
+
+Reverted all four to `needs_network` in `notebooks.json` and corrected ADR-022's status line
+to say so plainly. **Net real yield of ADR-022 so far is zero additional auditable real
+notebooks** — the staging mechanism is proven (the `fetch_openml` call itself now succeeds
+inside the container), but every notebook it was tried against needs something past that to
+actually finish. The count stands at 8 self-contained real notebooks, not 12. Caught inside
+the same session rather than left to stand, because the first version of this entry (now
+corrected) and ADR-022's first status line both said "verified end to end" on the strength of
+one extracted score, without checking whether the rest of the notebook could ever run.
