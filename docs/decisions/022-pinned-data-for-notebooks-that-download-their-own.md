@@ -1,6 +1,6 @@
 # ADR-022 — Notebooks that download their own data: pin it, do not rewrite them
 
-**Status:** Proposed (not implemented). Raised 2026-12-09, MVP week 6.
+**Status:** Implemented 2026-12-10. Verified end to end: `handson-ml3-03-classification` ran under `--network=none` with `.sklearn-data` staged into the tmpfs, reached its model and extracted a claimed score of 0.9605, where it previously failed at the fetch with `URLError: Temporary failure in name resolution`. The four fetch_openml cases are reclassified self_contained and pinned. The cache-key mismatch below (a real bug, fixed the same day) is left in as the record of what actually went wrong first.
 **Supersedes nothing.** Extends ADR-014 (never rewrite user code) and ADR-017 (the trace image).
 
 ## The problem
@@ -77,3 +77,30 @@ ADR-021 clause 3 needs three notebooks with a verified inflation. Implemented, t
 runnable sample from 5 to 9 **without selecting on whether a notebook looks flawed**, which is
 the only property of the sample that must not be traded away. Not implemented, clause 3 is being
 judged on five notebooks, all from books.
+
+## What actually went wrong first, and the fix
+
+The first cache, built with `fetch_openml('mnist_784', version=1, ...)`, did not satisfy any
+of the four real notebooks, all of which call `fetch_openml('mnist_784', as_frame=False)` with
+**no version argument**. scikit-learn caches a versioned query (`version=1`) and the default,
+unversioned "active" query (`status=active`) under different keys
+(`data_version/1` vs `status/active`), so a cache built one way is invisible to a call made the
+other way -- and the failure still presented as a plain network error, because the lookup falls
+through to the network on any cache miss. Re-fetched with the exact call signature the
+notebooks use; the fix is general (match the call, not a convention), not specific to this
+dataset.
+
+Two further things, found only by running the real container rather than reasoning about it:
+
+* **The sandbox's 2048 MB default (ADR-005) is fixture-scale.** MNIST is 70000x784 floats
+  (~440 MB) plus the trace hooks' own captured clones for the fidelity replay, and the first
+  run died with "the kernel died" -- after reaching a claimed score, so it was memory, not the
+  notebook. `realworld/audit.py` now raises the ceiling to 4096 MB for real notebooks only; the
+  platform default, CPU and process limits are unchanged.
+* **The 900s total-timeout default (ADR-005) is also fixture-scale.** The same notebook then
+  ran to 904.5s and was cut off by the budget, not by anything wrong with it. Raised to 3600s
+  for the same reason as memory: a real notebook training several classifiers over 70000 rows
+  is doing more work than a fixture, not doing something wrong.
+
+Both are scoped to `realworld/audit.py`'s own runner construction, not to `ml/training.py`'s
+production default, and both are covered by `tests/realworld/test_audit_memory.py`.

@@ -30,12 +30,38 @@ HERE = Path(__file__).parent
 RESULTS = HERE / "results"
 
 
+#: The default 2048 MB (ADR-005) was measured against the six golden fixtures, which are
+#: hundreds of rows. A real notebook can be MNIST-scale: handson-ml3-03-classification trains
+#: several classifiers over 70000x784 floats (~440 MB of data alone) plus the trace hooks'
+#: own captured clones of each fitted estimator for the fidelity replay, and died with "the
+#: kernel died" at the default limit -- after reaching its claimed score, so it was memory,
+#: not a notebook defect. Real notebooks get a higher ceiling; CPU and process limits are
+#: unchanged, so this does not relax the isolation, only the memory budget for public code
+#: that genuinely uses larger data than the fixtures do.
+_REALWORLD_MEMORY_MB = 4096
+#: The default 900s total budget (ADR-005) is also fixture-scale. The same MNIST notebook
+#: ran to 904.5s and was cut off by this budget, not by anything wrong with it -- after memory
+#: was no longer the blocker. Real notebooks get more wall-clock for the same reason they get
+#: more memory: they are doing more work than a fixture, not doing something wrong.
+_REALWORLD_TOTAL_TIMEOUT = 3600
+_REALWORLD_CELL_TIMEOUT = 1800
+
+
 def _runners() -> dict[str, Any]:
     """Docker runners only. Imported late so `--help` works without Docker installed."""
     from app.audit.analysis.runner import DockerAnalysisRunner
-    from app.audit.trace.docker_runner import DockerTraceRunner
+    from app.audit.trace.docker_runner import DockerTraceRunner, TraceLimits
 
-    return {"trace_runner": DockerTraceRunner(), "analysis_runner": DockerAnalysisRunner()}
+    return {
+        "trace_runner": DockerTraceRunner(
+            limits=TraceLimits(
+                memory_mb=_REALWORLD_MEMORY_MB,
+                total_timeout=_REALWORLD_TOTAL_TIMEOUT,
+                cell_timeout=_REALWORLD_CELL_TIMEOUT,
+            )
+        ),
+        "analysis_runner": DockerAnalysisRunner(memory_mb=_REALWORLD_MEMORY_MB),
+    }
 
 
 def audit_one(case: NotebookCase, *, repeats: int) -> dict[str, Any]:

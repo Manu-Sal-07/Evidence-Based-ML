@@ -34,6 +34,19 @@ INPUT_DIR = Path("/input")
 WORK_DIR = Path("/tmp/work")  # noqa: S108 - the sandbox's own tmpfs, see deploy/trace.Dockerfile
 #: A bound on staging, so a large input directory cannot fill the tmpfs before the run starts.
 MAX_STAGE_BYTES = 64 * 1024 * 1024
+
+#: ADR-022. A case that pins its data (e.g. a notebook calling `fetch_openml`) ships the cache
+#: under this name, next to the notebook, so it rides the same read-only /input mount as
+#: everything else. Named with a leading dot so it never collides with a notebook's own files.
+SKLEARN_DATA_DIRNAME = ".sklearn-data"
+#: Must equal deploy/trace.Dockerfile's SCIKIT_LEARN_DATA. Not /input/.sklearn-data directly:
+#: get_data_home() calls makedirs(..., exist_ok=True) unconditionally, before any notebook asks
+#: for data, so pointing it at a read-only path would raise OSError for every notebook,
+#: including the ones that never touch OpenML.
+SKLEARN_DATA_DIR = Path("/tmp/sklearn-data")  # noqa: S108 - the sandbox's own tmpfs
+#: scikit-learn's own cache is small per dataset (mnist_784 is ~15 MB); bounded anyway, for the
+#: same reason staging is: untrusted content sizing its own copy budget.
+MAX_SKLEARN_DATA_BYTES = 256 * 1024 * 1024
 OUTPUT_DIR = Path("/output")
 RESULT_NAME = "result.json"
 TRACE_NAME = "trace.jsonl"
@@ -109,6 +122,35 @@ def _stage_input(target: Path) -> Path:
         return target
 
 
+def _stage_sklearn_data() -> None:
+    """Copy a pinned OpenML cache from /input/.sklearn-data into the writable tmpfs.
+
+    A no-op when the directory is absent, which is every audit that does not pin data --
+    the common case today. Failure is swallowed for the same reason `_make_cache_dirs` swallows
+    it: a notebook that cannot use the pinned cache should fail on its own terms (a real
+    ModuleNotFoundError-shaped failure, or a network error under --network=none), not on an
+    exception in our own staging code.
+    """
+    source = INPUT_DIR / SKLEARN_DATA_DIRNAME
+    if not source.is_dir():
+        return
+    try:
+        budget = MAX_SKLEARN_DATA_BYTES
+        for src in sorted(source.rglob("*")):
+            if src.is_symlink() or not src.is_file():
+                continue
+            size = src.stat().st_size
+            if size > budget:
+                break
+            budget -= size
+            rel = src.relative_to(source)
+            dest = SKLEARN_DATA_DIR / rel
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src, dest)
+    except OSError:
+        return
+
+
 def _safe_name(raw: str) -> str:
     if raw != Path(raw).name or raw in ("", ".", ".."):
         raise SystemExit(f"target must be a bare filename, got {raw!r}")
@@ -133,6 +175,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     _make_cache_dirs()
+    _stage_sklearn_data()
     target = _stage_input(INPUT_DIR / _safe_name(args.target))
     trace = OUTPUT_DIR / TRACE_NAME
     if target.suffix == ".ipynb":

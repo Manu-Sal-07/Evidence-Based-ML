@@ -514,8 +514,9 @@
       "raw_url": "https://raw.githubusercontent.com/ageron/handson-ml3/main/03_classification.ipynb",
       "author": "ageron",
       "licence": "Apache-2.0",
-      "data": "needs_network",
-      "notes": "03_classification.ipynb -- fetches data at run time (fetch_openml)"
+      "data": "self_contained",
+      "notes": "03_classification.ipynb -- fetches data at run time (fetch_openml) (data pinned per ADR-022: mnist_784 cached under .sklearn-data)",
+      "sha256": "5bd3f71482cce5af6dbd0b390923494dc6ef9e2abc3b63b6a51b8092e3cae110"
     },
     {
       "id": "handson-ml3-04-training-linear-models",
@@ -553,8 +554,9 @@
       "raw_url": "https://raw.githubusercontent.com/ageron/handson-ml3/main/07_ensemble_learning_and_random_forests.ipynb",
       "author": "ageron",
       "licence": "Apache-2.0",
-      "data": "needs_network",
-      "notes": "07_ensemble_learning_and_random_forests.ipynb -- fetches data at run time (fetch_openml)"
+      "data": "self_contained",
+      "notes": "07_ensemble_learning_and_random_forests.ipynb -- fetches data at run time (fetch_openml) (data pinned per ADR-022: mnist_784 cached under .sklearn-data)",
+      "sha256": "fffac283224edd41c067603272e8553b1ba030125685326d6487e36f111b0393"
     },
     {
       "id": "handson-ml3-08-dimensionality-reduction",
@@ -562,8 +564,9 @@
       "raw_url": "https://raw.githubusercontent.com/ageron/handson-ml3/main/08_dimensionality_reduction.ipynb",
       "author": "ageron",
       "licence": "Apache-2.0",
-      "data": "needs_network",
-      "notes": "08_dimensionality_reduction.ipynb -- fetches data at run time (fetch_openml)"
+      "data": "self_contained",
+      "notes": "08_dimensionality_reduction.ipynb -- fetches data at run time (fetch_openml) (data pinned per ADR-022: mnist_784 cached under .sklearn-data)",
+      "sha256": "b5bd6df9e83829cc107f9a8235ce2f7dc17c541b7f481ec236aba24d95832e2b"
     },
     {
       "id": "handson-ml3-09-unsupervised-learning",
@@ -571,8 +574,9 @@
       "raw_url": "https://raw.githubusercontent.com/ageron/handson-ml3/main/09_unsupervised_learning.ipynb",
       "author": "ageron",
       "licence": "Apache-2.0",
-      "data": "needs_network",
-      "notes": "09_unsupervised_learning.ipynb -- fetches data at run time (fetch_openml)"
+      "data": "self_contained",
+      "notes": "09_unsupervised_learning.ipynb -- fetches data at run time (fetch_openml) (data pinned per ADR-022: mnist_784 cached under .sklearn-data)",
+      "sha256": "10b69772fa77ffc37dd564994b1c940a3de6962e20a5eebd0da7b769ef8b7dca"
     },
     {
       "id": "handson-ml3-10-neural-nets-with-keras",
@@ -1150,6 +1154,1014 @@
       "licence": "MIT",
       "data": "needs_data",
       "notes": "PyTorch_Fundamentals.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-blame-plotting",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/Facts/Blame Plotting.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/Facts/Blame%20Plotting.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "Facts/Blame Plotting.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-ditive-models-for-prediction",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/additive_models/Additive Models for Prediction.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/additive_models/Additive%20Models%20for%20Prediction.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "additive_models/Additive Models for Prediction.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-stock-explorer-class",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/additive_models/Stock Explorer Class.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/additive_models/Stock%20Explorer%20Class.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "additive_models/Stock Explorer Class.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-bayesian-logistic-regression",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/bayesian_log_reg/Bayesian-Logistic-Regression.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/bayesian_log_reg/Bayesian-Logistic-Regression.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_library",
+      "notes": "bayesian_log_reg/Bayesian-Logistic-Regression.ipynb -- imports pymc3, absent from the trace image"
+    },
+    {
+      "id": "data-analysis-data-exploration",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/bayesian_log_reg/Data-Exploration.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/bayesian_log_reg/Data-Exploration.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "bayesian_log_reg/Data-Exploration.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-standing-logistic-regression",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/bayesian_log_reg/understanding-logistic-regression.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/bayesian_log_reg/understanding-logistic-regression.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "bayesian_log_reg/understanding-logistic-regression.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-ear-regression-demonstration",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/bayesian_lr/Bayesian Linear Regression Demonstration.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/bayesian_lr/Bayesian%20Linear%20Regression%20Demonstration.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "bayesian_lr/Bayesian Linear Regression Demonstration.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-an-linear-regression-project",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/bayesian_lr/Bayesian Linear Regression Project.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/bayesian_lr/Bayesian%20Linear%20Regression%20Project.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_library",
+      "notes": "bayesian_lr/Bayesian Linear Regression Project.ipynb -- imports pymc3, absent from the trace image"
+    },
+    {
+      "id": "data-analysis-one-hot-encoding-example",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/bayesian_lr/One Hot Encoding Example.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/bayesian_lr/One%20Hot%20Encoding%20Example.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "bayesian_lr/One Hot Encoding Example.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-copernican-time-principle",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/copernican/Copernican Time Principle.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/copernican/Copernican%20Time%20Principle.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "copernican/Copernican Time Principle.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-exploratory-work",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/copernican/exploratory work.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/copernican/exploratory%20work.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "copernican/exploratory work.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-testing-cyclical-encoding",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/cyclical-features/Testing Cyclical Encoding.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/cyclical-features/Testing%20Cyclical%20Encoding.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "cyclical-features/Testing Cyclical Encoding.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-validate-merges",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/data-science-tips/validate-merges.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/data-science-tips/validate-merges.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "data-science-tips/validate-merges.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-dashboard",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/datashader-work/datashader-examples/dashboard.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/datashader-work/datashader-examples/dashboard.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "datashader-work/datashader-examples/dashboard.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-1-introduction",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/datashader-work/datashader-examples/getting_started/1_Introduction.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/datashader-work/datashader-examples/getting_started/1_Introduction.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "datashader-work/datashader-examples/getting_started/1_Introduction.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-2-pipeline",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/datashader-work/datashader-examples/getting_started/2_Pipeline.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/datashader-work/datashader-examples/getting_started/2_Pipeline.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "datashader-work/datashader-examples/getting_started/2_Pipeline.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-3-interactivity",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/datashader-work/datashader-examples/getting_started/3_Interactivity.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/datashader-work/datashader-examples/getting_started/3_Interactivity.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "datashader-work/datashader-examples/getting_started/3_Interactivity.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-nyc-taxi-nongeo",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/datashader-work/datashader-examples/nyc_taxi-nongeo.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/datashader-work/datashader-examples/nyc_taxi-nongeo.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "datashader-work/datashader-examples/nyc_taxi-nongeo.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-streaming-aggregation",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/datashader-work/datashader-examples/streaming-aggregation.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/datashader-work/datashader-examples/streaming-aggregation.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "datashader-work/datashader-examples/streaming-aggregation.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-tiling",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/datashader-work/datashader-examples/tiling.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/datashader-work/datashader-examples/tiling.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "datashader-work/datashader-examples/tiling.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-bay-trimesh",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/datashader-work/datashader-examples/topics/bay_trimesh.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/datashader-work/datashader-examples/topics/bay_trimesh.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "datashader-work/datashader-examples/topics/bay_trimesh.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-census",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/datashader-work/datashader-examples/topics/census.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/datashader-work/datashader-examples/topics/census.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "datashader-work/datashader-examples/topics/census.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-gerrymandering",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/datashader-work/datashader-examples/topics/gerrymandering.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/datashader-work/datashader-examples/topics/gerrymandering.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "datashader-work/datashader-examples/topics/gerrymandering.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-landsat",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/datashader-work/datashader-examples/topics/landsat.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/datashader-work/datashader-examples/topics/landsat.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "datashader-work/datashader-examples/topics/landsat.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-network-packets",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/datashader-work/datashader-examples/topics/network_packets.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/datashader-work/datashader-examples/topics/network_packets.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "datashader-work/datashader-examples/topics/network_packets.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-nyc-taxi",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/datashader-work/datashader-examples/topics/nyc_taxi.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/datashader-work/datashader-examples/topics/nyc_taxi.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "datashader-work/datashader-examples/topics/nyc_taxi.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-opensky",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/datashader-work/datashader-examples/topics/opensky.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/datashader-work/datashader-examples/topics/opensky.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "datashader-work/datashader-examples/topics/opensky.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-osm-1billion",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/datashader-work/datashader-examples/topics/osm-1billion.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/datashader-work/datashader-examples/topics/osm-1billion.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "datashader-work/datashader-examples/topics/osm-1billion.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-osm",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/datashader-work/datashader-examples/topics/osm.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/datashader-work/datashader-examples/topics/osm.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "datashader-work/datashader-examples/topics/osm.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-strange-attractors",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/datashader-work/datashader-examples/topics/strange_attractors.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/datashader-work/datashader-examples/topics/strange_attractors.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "datashader-work/datashader-examples/topics/strange_attractors.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-uk-researchers",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/datashader-work/datashader-examples/topics/uk_researchers.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/datashader-work/datashader-examples/topics/uk_researchers.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "datashader-work/datashader-examples/topics/uk_researchers.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-1-plotting-pitfalls",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/datashader-work/datashader-examples/user_guide/1_Plotting_Pitfalls.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/datashader-work/datashader-examples/user_guide/1_Plotting_Pitfalls.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "datashader-work/datashader-examples/user_guide/1_Plotting_Pitfalls.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-3-timeseries",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/datashader-work/datashader-examples/user_guide/3_Timeseries.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/datashader-work/datashader-examples/user_guide/3_Timeseries.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "datashader-work/datashader-examples/user_guide/3_Timeseries.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-4-trajectories",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/datashader-work/datashader-examples/user_guide/4_Trajectories.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/datashader-work/datashader-examples/user_guide/4_Trajectories.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "datashader-work/datashader-examples/user_guide/4_Trajectories.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-5-rasters",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/datashader-work/datashader-examples/user_guide/5_Rasters.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/datashader-work/datashader-examples/user_guide/5_Rasters.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "datashader-work/datashader-examples/user_guide/5_Rasters.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-6-trimesh",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/datashader-work/datashader-examples/user_guide/6_Trimesh.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/datashader-work/datashader-examples/user_guide/6_Trimesh.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "datashader-work/datashader-examples/user_guide/6_Trimesh.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-7-networks",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/datashader-work/datashader-examples/user_guide/7_Networks.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/datashader-work/datashader-examples/user_guide/7_Networks.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "datashader-work/datashader-examples/user_guide/7_Networks.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-8-geography",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/datashader-work/datashader-examples/user_guide/8_Geography.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/datashader-work/datashader-examples/user_guide/8_Geography.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "datashader-work/datashader-examples/user_guide/8_Geography.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-datashader-tryout",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/datashader-work/datashader-tryout.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/datashader-work/datashader-tryout.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "datashader-work/datashader-tryout.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-geo-views",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/datashader-work/geo-views.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/datashader-work/geo-views.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "datashader-work/geo-views.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-geographic-plotting",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/datashader-work/geographic-plotting.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/datashader-work/geographic-plotting.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "datashader-work/geographic-plotting.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-homepage",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/datashader-work/geoviews-examples/Homepage.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/datashader-work/geoviews-examples/Homepage.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "datashader-work/geoviews-examples/Homepage.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-airport-graph",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/datashader-work/geoviews-examples/gallery/bokeh/airport_graph.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/datashader-work/geoviews-examples/gallery/bokeh/airport_graph.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "datashader-work/geoviews-examples/gallery/bokeh/airport_graph.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-brexit-choropleth",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/datashader-work/geoviews-examples/gallery/bokeh/brexit_choropleth.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/datashader-work/geoviews-examples/gallery/bokeh/brexit_choropleth.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "datashader-work/geoviews-examples/gallery/bokeh/brexit_choropleth.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-city-populations-2050",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/datashader-work/geoviews-examples/gallery/bokeh/city_populations_2050.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/datashader-work/geoviews-examples/gallery/bokeh/city_populations_2050.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "datashader-work/geoviews-examples/gallery/bokeh/city_populations_2050.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-filled-contours",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/datashader-work/geoviews-examples/gallery/bokeh/filled_contours.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/datashader-work/geoviews-examples/gallery/bokeh/filled_contours.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "datashader-work/geoviews-examples/gallery/bokeh/filled_contours.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-great-circle",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/datashader-work/geoviews-examples/gallery/bokeh/great_circle.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/datashader-work/geoviews-examples/gallery/bokeh/great_circle.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "datashader-work/geoviews-examples/gallery/bokeh/great_circle.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-katrina-track",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/datashader-work/geoviews-examples/gallery/bokeh/katrina_track.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/datashader-work/geoviews-examples/gallery/bokeh/katrina_track.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "datashader-work/geoviews-examples/gallery/bokeh/katrina_track.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-new-york-boroughs",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/datashader-work/geoviews-examples/gallery/bokeh/new_york_boroughs.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/datashader-work/geoviews-examples/gallery/bokeh/new_york_boroughs.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "datashader-work/geoviews-examples/gallery/bokeh/new_york_boroughs.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-orthographic-vectorfield",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/datashader-work/geoviews-examples/gallery/bokeh/orthographic_vectorfield.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/datashader-work/geoviews-examples/gallery/bokeh/orthographic_vectorfield.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "datashader-work/geoviews-examples/gallery/bokeh/orthographic_vectorfield.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-tile-sources",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/datashader-work/geoviews-examples/gallery/bokeh/tile_sources.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/datashader-work/geoviews-examples/gallery/bokeh/tile_sources.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "datashader-work/geoviews-examples/gallery/bokeh/tile_sources.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-trimesh-uk",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/datashader-work/geoviews-examples/gallery/bokeh/trimesh_uk.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/datashader-work/geoviews-examples/gallery/bokeh/trimesh_uk.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "datashader-work/geoviews-examples/gallery/bokeh/trimesh_uk.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-vectorfield-example",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/datashader-work/geoviews-examples/gallery/bokeh/vectorfield_example.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/datashader-work/geoviews-examples/gallery/bokeh/vectorfield_example.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "datashader-work/geoviews-examples/gallery/bokeh/vectorfield_example.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-world-population",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/datashader-work/geoviews-examples/gallery/bokeh/world_population.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/datashader-work/geoviews-examples/gallery/bokeh/world_population.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "datashader-work/geoviews-examples/gallery/bokeh/world_population.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-xarray-image",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/datashader-work/geoviews-examples/gallery/bokeh/xarray_image.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/datashader-work/geoviews-examples/gallery/bokeh/xarray_image.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "datashader-work/geoviews-examples/gallery/bokeh/xarray_image.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-xarray-quadmesh",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/datashader-work/geoviews-examples/gallery/bokeh/xarray_quadmesh.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/datashader-work/geoviews-examples/gallery/bokeh/xarray_quadmesh.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "datashader-work/geoviews-examples/gallery/bokeh/xarray_quadmesh.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-city-population",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/datashader-work/geoviews-examples/gallery/matplotlib/city_population.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/datashader-work/geoviews-examples/gallery/matplotlib/city_population.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "datashader-work/geoviews-examples/gallery/matplotlib/city_population.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-geometries",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/datashader-work/geoviews-examples/user_guide/Geometries.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/datashader-work/geoviews-examples/user_guide/Geometries.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "datashader-work/geoviews-examples/user_guide/Geometries.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-gridded-datasets-i",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/datashader-work/geoviews-examples/user_guide/Gridded_Datasets_I.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/datashader-work/geoviews-examples/user_guide/Gridded_Datasets_I.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "datashader-work/geoviews-examples/user_guide/Gridded_Datasets_I.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-gridded-datasets-ii",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/datashader-work/geoviews-examples/user_guide/Gridded_Datasets_II.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/datashader-work/geoviews-examples/user_guide/Gridded_Datasets_II.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "datashader-work/geoviews-examples/user_guide/Gridded_Datasets_II.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-projections",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/datashader-work/geoviews-examples/user_guide/Projections.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/datashader-work/geoviews-examples/user_guide/Projections.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "datashader-work/geoviews-examples/user_guide/Projections.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-resampling-grids",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/datashader-work/geoviews-examples/user_guide/Resampling_Grids.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/datashader-work/geoviews-examples/user_guide/Resampling_Grids.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "datashader-work/geoviews-examples/user_guide/Resampling_Grids.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-working-with-bokeh",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/datashader-work/geoviews-examples/user_guide/Working_with_Bokeh.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/datashader-work/geoviews-examples/user_guide/Working_with_Bokeh.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "datashader-work/geoviews-examples/user_guide/Working_with_Bokeh.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-holoviews-3-4",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/datashader-work/holoviews-3-4.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/datashader-work/holoviews-3-4.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "datashader-work/holoviews-3-4.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-holoviews-geographic-data",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/datashader-work/holoviews-geographic-data.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/datashader-work/holoviews-geographic-data.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "datashader-work/holoviews-geographic-data.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-holoviews-pipelines",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/datashader-work/holoviews-pipelines.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/datashader-work/holoviews-pipelines.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "datashader-work/holoviews-pipelines.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-ecdf-plot-development",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/distributions/ECDF Plot Development.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/distributions/ECDF%20Plot%20Development.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "distributions/ECDF Plot Development.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-ecdf-plotly",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/ecdf/ECDF Plotly.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/ecdf/ECDF%20Plotly.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "ecdf/ECDF Plotly.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-economics",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/economics/economics.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/economics/economics.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "economics/economics.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-untitled09",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/example_notebook/Untitled09.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/example_notebook/Untitled09.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "example_notebook/Untitled09.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-template-example",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/example_notebook/template-example.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/example_notebook/template-example.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "example_notebook/template-example.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-well-documented-example",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/example_notebook/well-documented-example.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/example_notebook/well-documented-example.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_library",
+      "notes": "example_notebook/well-documented-example.ipynb -- imports pymc3, absent from the trace image"
+    },
+    {
+      "id": "data-analysis-bike-routes-ny",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/geo/bike_routes_ny.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/geo/bike_routes_ny.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "geo/bike_routes_ny.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-logistic-regression-basics",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/logistic_regression/logistic-regression-basics.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/logistic_regression/logistic-regression-basics.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_library",
+      "notes": "logistic_regression/logistic-regression-basics.ipynb -- imports cufflinks, plotly, absent from the trace image"
+    },
+    {
+      "id": "data-analysis-development",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/medium/Development.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/medium/Development.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "medium/Development.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-work-in-progress",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/medium/Work In Progress.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/medium/Work%20In%20Progress.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "medium/Work In Progress.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-data-science-writing-2018",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/medium/data-science-writing-2018.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/medium/data-science-writing-2018.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "medium/data-science-writing-2018.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-ver-vs-under-fitting-example",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/over_vs_under/Over vs Under Fitting Example.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/over_vs_under/Over%20vs%20Under%20Fitting%20Example.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "over_vs_under/Over vs Under Fitting Example.ipynb -- no library or URL data source found"
+    },
+    {
+      "id": "data-analysis-pair-plots",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/pairplots/Pair Plots.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/pairplots/Pair%20Plots.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "pairplots/Pair Plots.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-lotly-whirlwind-introduction",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/plotly/Plotly Whirlwind Introduction.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/plotly/Plotly%20Whirlwind%20Introduction.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "plotly/Plotly Whirlwind Introduction.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-military-data",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/plotly/military-data.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/plotly/military-data.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "plotly/military-data.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-plotly-express",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/plotly/plotly-express.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/plotly/plotly-express.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "plotly/plotly-express.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-tly-intermediate-time-series",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/plotly/plotly-intermediate-time-series.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/plotly/plotly-intermediate-time-series.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "plotly/plotly-intermediate-time-series.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-lotly-start-time-development",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/plotly/plotly_start_time_development.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/plotly/plotly_start_time_development.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "plotly/plotly_start_time_development.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-simulations",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/poisson/Simulations.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/poisson/Simulations.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "poisson/Simulations.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-asteroid-impacts-poisson",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/poisson/asteroid-impacts-poisson.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/poisson/asteroid-impacts-poisson.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "poisson/asteroid-impacts-poisson.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-poisson",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/poisson/poisson.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/poisson/poisson.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "poisson/poisson.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-proving-random-forest-part-1",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/random_forest_explained/Improving Random Forest Part 1.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/random_forest_explained/Improving%20Random%20Forest%20Part%201.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "random_forest_explained/Improving Random Forest Part 1.ipynb -- no supervised metric: no claimed score to inflate"
+    },
+    {
+      "id": "data-analysis-proving-random-forest-part-2",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/random_forest_explained/Improving Random Forest Part 2.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/random_forest_explained/Improving%20Random%20Forest%20Part%202.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "random_forest_explained/Improving Random Forest Part 2.ipynb -- reads a local file (read_csv('data/temps_extended.csv')"
+    },
+    {
+      "id": "data-analysis-random-forest-explained",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/random_forest_explained/Random Forest Explained.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/random_forest_explained/Random%20Forest%20Explained.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "random_forest_explained/Random Forest Explained.ipynb -- no supervised metric: no claimed score to inflate"
+    },
+    {
+      "id": "data-analysis-recall-precision-example",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/recall_precision/recall_precision_example.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/recall_precision/recall_precision_example.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "recall_precision/recall_precision_example.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-interacting-with-slack",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/slack_interaction/Interacting with Slack.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/slack_interaction/Interacting%20with%20Slack.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "slack_interaction/Interacting with Slack.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-untitled",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/slack_interaction/example_magic/Untitled.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/slack_interaction/example_magic/Untitled.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "slack_interaction/example_magic/Untitled.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-magic",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/slack_interaction/magic.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/slack_interaction/magic.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "slack_interaction/magic.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-multiple-comparisons",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/statistical_significance/multiple_comparisons.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/statistical_significance/multiple_comparisons.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "statistical_significance/multiple_comparisons.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-investigating-data",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/statistics/Investigating Data.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/statistics/Investigating%20Data.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "statistics/Investigating Data.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-simpson-s-paradox",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/statistics/Simpson's Paradox.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/statistics/Simpson%27s%20Paradox.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "statistics/Simpson's Paradox.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-stocker-analysis-usage",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/stocker/Stocker Analysis Usage.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/stocker/Stocker%20Analysis%20Usage.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "stocker/Stocker Analysis Usage.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-stocker-prediction-usage",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/stocker/Stocker Prediction Usage.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/stocker/Stocker%20Prediction%20Usage.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "stocker/Stocker Prediction Usage.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-exchanges",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/stocker/dev/Exchanges.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/stocker/dev/Exchanges.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "stocker/dev/Exchanges.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-stock-explorer-stocker-class",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/stocker/dev/Stock Explorer (Stocker) Class.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/stocker/dev/Stock%20Explorer%20%28Stocker%29%20Class.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "stocker/dev/Stock Explorer (Stocker) Class.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-stocker-development",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/stocker/dev/Stocker Development.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/stocker/dev/Stocker%20Development.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "stocker/dev/Stocker Development.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-chapter2-graphs",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/think_complexity/Chapter2-Graphs.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/think_complexity/Chapter2-Graphs.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "think_complexity/Chapter2-Graphs.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-chapter3-smallworldgraphs",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/think_complexity/Chapter3-SmallWorldGraphs.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/think_complexity/Chapter3-SmallWorldGraphs.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "think_complexity/Chapter3-SmallWorldGraphs.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-graphing-bus-stops",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/think_complexity/Graphing Bus Stops.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/think_complexity/Graphing%20Bus%20Stops.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "think_complexity/Graphing Bus Stops.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-results",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/time_features/results.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/time_features/results.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "time_features/results.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-density-plots-in-bokeh",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/univariate_dist/Density Plots in Bokeh.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/univariate_dist/Density%20Plots%20in%20Bokeh.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "univariate_dist/Density Plots in Bokeh.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-histogram-and-density-plot",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/univariate_dist/Histogram and Density Plot.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/univariate_dist/Histogram%20and%20Density%20Plot.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "univariate_dist/Histogram and Density Plot.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-canvas-upload",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/web_automation/canvas_upload.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/web_automation/canvas_upload.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "web_automation/canvas_upload.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-weighter-development",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/weighter/Weighter Development.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/weighter/Weighter%20Development.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "weighter/Weighter Development.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-dgets-overview-extended-work",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/widgets/Widgets Overview-Extended Work.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/widgets/Widgets%20Overview-Extended%20Work.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "widgets/Widgets Overview-Extended Work.ipynb -- no train/test split or cross-validation: no protocol to correct"
+    },
+    {
+      "id": "data-analysis-widgets-overview",
+      "page_url": "https://github.com/WillKoehrsen/Data-Analysis/blob/master/widgets/Widgets-Overview.ipynb",
+      "raw_url": "https://raw.githubusercontent.com/WillKoehrsen/Data-Analysis/master/widgets/Widgets-Overview.ipynb",
+      "author": "WillKoehrsen",
+      "licence": "MIT",
+      "data": "needs_data",
+      "notes": "widgets/Widgets-Overview.ipynb -- no train/test split or cross-validation: no protocol to correct"
     }
   ]
 }

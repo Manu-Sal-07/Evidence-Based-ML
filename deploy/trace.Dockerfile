@@ -111,6 +111,7 @@ ENV PYTHONPATH=/app \
     IPYTHONDIR=/tmp/ipython \
     MPLCONFIGDIR=/tmp/mpl \
     MPLBACKEND=Agg \
+    SCIKIT_LEARN_DATA=/tmp/sklearn-data \
     OMP_NUM_THREADS=1 \
     OPENBLAS_NUM_THREADS=1 \
     MKL_NUM_THREADS=1
