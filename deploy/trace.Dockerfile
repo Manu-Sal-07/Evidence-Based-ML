@@ -79,7 +79,7 @@ RUN --mount=type=cache,target=/root/.cache/pip \
       install-pinned "pydantic==2.13.5" "nbclient==0.11.0" "nbformat==5.11.1" \
                   "ipykernel==7.4.0" "psutil==7.2.2" "ipywidgets==8.1.8"
 RUN --mount=type=cache,target=/root/.cache/pip \
-      install-pinned "lightgbm==4.7.0" "xgboost-cpu==3.4.1"
+      install-pinned "lightgbm==4.7.0" "xgboost-cpu==3.4.1" "optuna==5.1.0"
 # PIP_CONSTRAINT points at a build-time path; unset it so it cannot confuse anything
 # that shells out to pip at run time (nothing should, but the file is not in the image).
 ENV PIP_CONSTRAINT=""
@@ -137,6 +137,8 @@ RUN python -c "import matplotlib; matplotlib.use('Agg'); import matplotlib.pyplo
 # Same for gradient boosting, and fit one of each: an import succeeds without libgomp only
 # until the first fit, so the import alone would not prove the runtime is there.
 RUN python -c "import numpy as np, lightgbm, xgboost; X = np.random.default_rng(0).normal(size=(64, 3)); y = (X[:, 0] > 0).astype(int); lightgbm.LGBMClassifier(n_estimators=5, verbose=-1).fit(X, y); xgboost.XGBClassifier(n_estimators=5).fit(X, y); print('boosting ok')"
+# And a 3-trial study, in memory, the way a notebook runs one.
+RUN python -c "import optuna; optuna.logging.set_verbosity(optuna.logging.WARNING); s = optuna.create_study(sampler=optuna.samplers.TPESampler(seed=0)); s.optimize(lambda t: (t.suggest_float('x', -1, 1)) ** 2, n_trials=3); print('optuna ok', len(s.trials))"
 
 USER 65534:65534
 WORKDIR /input

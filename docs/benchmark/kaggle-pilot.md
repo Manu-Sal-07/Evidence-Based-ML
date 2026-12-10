@@ -136,3 +136,18 @@ static checks on **the same 30 notebooks**, unchanged, against the regenerated
 `hardikgarg03/obesity-risk-random-forest-xgboost-96-2-accuracy`. Still static, still an
 over-count, and two of the four contain a hand-written fold loop. The largest remaining
 blockers are now CatBoost (19 notebooks) and Optuna (17).
+
+### Addendum 2026-12-10, second (informational; it changes nothing above)
+
+Optuna 5.1.0 added to the trace image (it brings `tqdm`, also counted below). Verified end to end
+by `test_an_optuna_tuned_model_bug_is_confirmed_and_corrected_to_the_truth`: SMOTE before the
+split, then a 5-trial Optuna search on the leaked training set, then a final LightGBM fit --
+CONFIRMED, drop 0.289 [0.269, 0.309], corrected 0.6995 against a truth of 0.7100 (error 0.0105,
+inside the 0.02 tolerance but about twice the untuned case's 0.0059). The trials cost little to
+record: 107 trace events against 12 untuned, and a capture file of 794 KB against 790 KB, because
+every trial reuses the same training data and only an unfitted copy of each model is kept.
+
+Same 30 notebooks, same four checks: **6 candidates** -- the 4 above plus
+`moazeldsokyx/pgs4e2-highest-score-lgbm-hyperparameter-tuning` and `vishnupriyagarige/obesity-risk`.
+Four of the six have no hand-written fold loop. CatBoost (19 notebooks) is now the only large
+blocker; the rest is a long tail (`category_encoders` 9, `shap` 6, `tensorflow` 6).

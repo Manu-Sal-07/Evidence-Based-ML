@@ -45,3 +45,15 @@ each library, corrected score within 0.006 of a truth computed in the image) and
 step that fits one model with each, because an import alone succeeds without `libgomp` until
 the first fit. Not added: CatBoost (does not subclass scikit-learn's estimators, so the hooks'
 class walk would not reach it without new work) and Optuna.
+
+## Amendment 2026-12-10, second: Optuna
+
+Added `optuna==5.1.0` (17 of the pilot's 30 notebooks import it), with its dependencies SQLAlchemy,
+Alembic, Mako, MarkupSafe, PyYAML, colorlog and tqdm. SQLAlchemy and Alembic exist for Optuna's
+optional on-disk studies; a notebook's default study is in memory, and the read-only rootfs plus
+`--network=none` leave an on-disk or remote study nowhere to go. The image grew 1233 -> 1296 MB.
+Measured, because a search multiplies fits: a 5-trial study raised the trace from 12 to 107
+events and the capture from 790 to 794 KB -- only top-level calls are recorded, each as an
+unfitted copy, and the shared training data is stored once by fingerprint. Verified by an Optuna
+case in `tests/integration/test_docker_audit_boosting.py` (CONFIRMED, corrected score 0.0105 from
+the truth) and by a build step that runs a 3-trial study.

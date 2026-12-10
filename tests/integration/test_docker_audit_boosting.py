@@ -17,6 +17,7 @@ import dataclasses
 import json
 import subprocess
 import sys
+import textwrap
 from pathlib import Path
 
 import pytest
@@ -41,6 +42,7 @@ TOLERANCE: float = json.loads((FIXTURES / "truth.json").read_text(encoding="utf-
 ]
 _RF_IMPORT = "from sklearn.ensemble import RandomForestClassifier"
 _RF = "RandomForestClassifier(n_estimators=100, random_state=0, n_jobs=1)"
+_RCV = "RepeatedStratifiedKFold(n_splits=5, n_repeats=5, random_state=0)"
 
 #: name -> (golden fixture, replacement import, replacement model, intervention that must confirm)
 VARIANTS = {
@@ -86,10 +88,13 @@ def _variant(name: str) -> tuple[Fixture, str]:
     return variant, intervention
 
 
-def _true_score(variant: Fixture, workdir: Path) -> float:
+def _true_score(variant: Fixture, workdir: Path, *, rerun_evaluation: bool = False) -> float:
+    """`rerun_evaluation` when the corrected code needs a value the evaluation computed, such as
+    a tuned model's `study.best_params`: the bug-free twin is the user's own final model."""
+    cells = (*variant.setup_cells, *(variant.evaluation_cells if rerun_evaluation else ()))
     script = workdir / "truth.py"
     script.write_text(
-        "\n".join(variant.setup_cells) + "\n" + variant.corrected_code + "\nprint(TRUE_SCORE)\n",
+        "\n".join(cells) + "\n" + variant.corrected_code + "\nprint(TRUE_SCORE)\n",
         encoding="utf-8",
     )
     done = subprocess.run(  # noqa: S603, S607
@@ -140,5 +145,87 @@ def test_a_boosted_model_bug_is_confirmed_and_corrected_to_the_truth(
     ]  # fmt: skip
     assert confirmed, [(f.intervention, f.status) for f in result.findings]
     assert confirmed[0].ci_low is not None and confirmed[0].ci_low > 0
+    assert result.corrected_score is not None
+    assert abs(result.corrected_score - truth) <= TOLERANCE, (result.corrected_score, truth)
+
+
+_LGBM = "LGBMClassifier(n_estimators=100, random_state=0, n_jobs=1, verbose=-1"
+
+
+def _optuna_variant() -> Fixture:
+    """SMOTE before the split, then an Optuna search on the leaked training set -- the usual
+    Kaggle shape: many cross-validated trials, then one final fit on the best parameters.
+
+    Every trial's `cross_val_score` is a top-level call the hooks record, so this checks the
+    audit still finds the user's *final* model among them and confirms the planted bug.
+    """
+    base, _ = _variant("smote_lightgbm")
+    tune = """
+        import optuna
+        optuna.logging.set_verbosity(optuna.logging.WARNING)
+        X_train, X_test, y_train, y_test = train_test_split(
+            X_res, y_res, test_size=0.3, random_state=0, stratify=y_res
+        )
+
+        def objective(trial):
+            params = {
+                "num_leaves": trial.suggest_int("num_leaves", 8, 64),
+                "learning_rate": trial.suggest_float("learning_rate", 0.02, 0.3, log=True),
+            }
+            model = LGBM_(**params)
+            return cross_val_score(model, X_train, y_train, cv=3, scoring="roc_auc").mean()
+
+        study = optuna.create_study(
+            direction="maximize", sampler=optuna.samplers.TPESampler(seed=0)
+        )
+        study.optimize(objective, n_trials=5)
+        """
+    final = """
+        clf = LGBM_(**study.best_params)
+        clf.fit(X_train, y_train)
+        score = roc_auc_score(y_test, clf.predict_proba(X_test)[:, 1])
+        print(f"ROC AUC: {score:.4f}")
+        """
+    corrected = f"""
+        model = ImbPipeline([
+            ("smote", SMOTE(random_state=0)),
+            ("lgbm", LGBM_(**study.best_params)),
+        ])
+        rcv = {_RCV}
+        TRUE_SCORE = cross_val_score(
+            model, df[features], df["fraud"], cv=rcv, scoring="roc_auc"
+        ).mean()
+        """
+
+    def cell(text: str) -> str:
+        return textwrap.dedent(text).strip("\n").replace("LGBM_(", _LGBM + ", ") + "\n"
+
+    return dataclasses.replace(
+        base,
+        name="smote_lightgbm_optuna",
+        evaluation_cells=(base.evaluation_cells[0], cell(tune), cell(final)),
+        corrected_code=cell(corrected),
+    )
+
+
+def test_an_optuna_tuned_model_bug_is_confirmed_and_corrected_to_the_truth(
+    tmp_path: Path,
+) -> None:
+    variant = _optuna_variant()
+    notebook = tmp_path / "smote_lightgbm_optuna.ipynb"
+    notebook.write_text(json.dumps(notebook_json(variant)), encoding="utf-8")
+
+    result = run_audit(
+        notebook, trace_runner=DockerTraceRunner(), analysis_runner=DockerAnalysisRunner()
+    )
+    truth = _true_score(variant, tmp_path, rerun_evaluation=True)
+
+    assert str(getattr(result.verdict, "value", result.verdict)) == "INFLATED"
+    confirmed = [
+        f for f in result.findings
+        if f.intervention == "MOVE_RESAMPLING_INTO_FOLDS"
+        and str(getattr(f.status, "value", f.status)) == "CONFIRMED"
+    ]  # fmt: skip
+    assert confirmed, [(f.intervention, f.status, f.summary) for f in result.findings]
     assert result.corrected_score is not None
     assert abs(result.corrected_score - truth) <= TOLERANCE, (result.corrected_score, truth)

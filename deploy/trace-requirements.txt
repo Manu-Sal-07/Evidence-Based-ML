@@ -29,3 +29,7 @@ ipywidgets==8.1.8
 # default wheel's 54.9 MB, measured 2026-12-10, in a container that never has a GPU.
 lightgbm==4.7.0
 xgboost-cpu==3.4.1
+# Hyperparameter search around those models: imported by 17 of the same 30 notebooks. It
+# brings SQLAlchemy and Alembic for optional on-disk studies (unused here: the default study
+# is in memory, and the rootfs is read-only) and tqdm, itself imported by 7 of the 30.
+optuna==5.1.0
