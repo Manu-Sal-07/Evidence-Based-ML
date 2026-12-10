@@ -107,3 +107,22 @@ Two further things, found only by running the real container rather than reasoni
 
 Both are scoped to `realworld/audit.py`'s own runner construction, not to `ml/training.py`'s
 production default, and both are covered by `tests/realworld/test_audit_memory.py`.
+
+## Amendment 2026-12-10: Kaggle's directory layout
+
+A Kaggle notebook reads its data by absolute path (`/kaggle/input/<competition-or-dataset>/...`)
+and writes to `/kaggle/working`. Same principle as the rest of this ADR -- pin the data beside
+the notebook, never rewrite the code: a case ships its Kaggle sources under `.kaggle-input/`
+next to the notebook, and the trace image links `/kaggle/input` to `/input/.kaggle-input`
+(read in place, on the existing read-only mount) and `/kaggle/working` to the tmpfs. The links
+are made at build time because the rootfs is read-only at run time; for every other case they
+dangle and change nothing (`tests/integration/test_docker_kaggle_layout.py` checks both).
+
+Found while doing it, and fixed: input staging copies files in sorted order under a 64 MB budget
+and stops at the first file over it. Dotted data directories sort before the notebook, so a large
+enough data directory left the notebook itself uncopied and the run fell back to the read-only
+original. `.sklearn-data` escaped this only by being 15 MB, and was being copied twice (once by
+staging, once by `_stage_sklearn_data`). Both data directories are now skipped by staging
+(`container_entry.DATA_DIRNAMES`); the regression test was checked to fail on the old behaviour.
+
+Competition data is not redistributable and is never committed: `realworld/cases/` is ignored.

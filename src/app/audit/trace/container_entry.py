@@ -14,6 +14,7 @@ this process does not trust its own argv to be free of path tricks.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
 import shutil
@@ -47,6 +48,18 @@ SKLEARN_DATA_DIR = Path("/tmp/sklearn-data")  # noqa: S108 - the sandbox's own t
 #: scikit-learn's own cache is small per dataset (mnist_784 is ~15 MB); bounded anyway, for the
 #: same reason staging is: untrusted content sizing its own copy budget.
 MAX_SKLEARN_DATA_BYTES = 256 * 1024 * 1024
+#: ADR-022, amended: a Kaggle notebook reads `/kaggle/input/<source>/...` by absolute path, and
+#: its code is never rewritten (ADR-014). The image links `/kaggle/input` to this directory
+#: beside the notebook, read in place and read-only, and `/kaggle/working` to the tmpfs below --
+#: see deploy/trace.Dockerfile. Absent for every non-Kaggle case, which leaves the link dangling
+#: and harmless.
+KAGGLE_INPUT_DIRNAME = ".kaggle-input"
+KAGGLE_WORKING_DIR = Path("/tmp/kaggle-working")  # noqa: S108 - the sandbox's own tmpfs
+#: Data directories beside a notebook that staging must not copy: the OpenML cache is staged by
+#: `_stage_sklearn_data`, and Kaggle data is read in place. Copying them would spend
+#: `MAX_STAGE_BYTES` on data before the notebook itself, and staging stops at the first file
+#: over budget -- dotted names sort first, so the notebook would be the file left behind.
+DATA_DIRNAMES = frozenset({SKLEARN_DATA_DIRNAME, KAGGLE_INPUT_DIRNAME})
 OUTPUT_DIR = Path("/output")
 RESULT_NAME = "result.json"
 TRACE_NAME = "trace.jsonl"
@@ -105,6 +118,8 @@ def _stage_input(target: Path) -> Path:
             if src.is_symlink():
                 continue
             rel = src.relative_to(INPUT_DIR)
+            if rel.parts[0] in DATA_DIRNAMES:
+                continue
             if src.is_dir():
                 (WORK_DIR / rel).mkdir(parents=True, exist_ok=True)
                 continue
@@ -175,6 +190,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     _make_cache_dirs()
+    with contextlib.suppress(OSError):  # a notebook that needs it fails on its own terms
+        KAGGLE_WORKING_DIR.mkdir(parents=True, exist_ok=True)
     _stage_sklearn_data()
     target = _stage_input(INPUT_DIR / _safe_name(args.target))
     trace = OUTPUT_DIR / TRACE_NAME

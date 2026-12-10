@@ -140,6 +140,16 @@ RUN python -c "import numpy as np, lightgbm, xgboost; X = np.random.default_rng(
 # And a 3-trial study, in memory, the way a notebook runs one.
 RUN python -c "import optuna; optuna.logging.set_verbosity(optuna.logging.WARNING); s = optuna.create_study(sampler=optuna.samplers.TPESampler(seed=0)); s.optimize(lambda t: (t.suggest_float('x', -1, 1)) ** 2, n_trials=3); print('optuna ok', len(s.trials))"
 
+# Kaggle's layout, without rewriting the notebook (ADR-014; ADR-022, amended): a Kaggle notebook
+# reads /kaggle/input/<source>/file.csv and writes /kaggle/working by absolute path. The links
+# are made here because the rootfs is read-only at run time. /kaggle/input points at
+# .kaggle-input beside the notebook, on the read-only /input mount; /kaggle/working at the
+# tmpfs. Both dangle, harmlessly, for any case that is not a Kaggle notebook. Must match
+# container_entry.KAGGLE_INPUT_DIRNAME and KAGGLE_WORKING_DIR.
+RUN mkdir /kaggle \
+ && ln -s /input/.kaggle-input /kaggle/input \
+ && ln -s /tmp/kaggle-working /kaggle/working
+
 USER 65534:65534
 WORKDIR /input
 ENTRYPOINT ["python", "-m", "app.audit.trace.container_entry"]
