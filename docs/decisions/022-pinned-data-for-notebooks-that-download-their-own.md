@@ -73,10 +73,13 @@ which is every audit today.
 
 ## Consequence for the gate
 
-ADR-021 clause 3 needs three notebooks with a verified inflation. Implemented, this takes the
-runnable sample from 5 to 9 **without selecting on whether a notebook looks flawed**, which is
-the only property of the sample that must not be traded away. Not implemented, clause 3 is being
-judged on five notebooks, all from books.
+ADR-021 clause 3 needs three notebooks with a verified inflation. **Corrected 2026-12-10:**
+the sample did not grow. All four notebooks this ADR targeted were run under the raised
+resource limits and none completes — see "Real-notebook sweep" in `PROGRESS.md` for the same
+date. The runnable sample stays at its prior size; clause 3 is still being judged on the same
+notebooks as before this ADR. The mechanism remains worth keeping — it is correct and will pay
+off the day a fetch_openml-*only* notebook with a held-out evaluation turns up — but it has not
+yet moved clause 3 at all, and claiming otherwise here was the mistake this correction fixes.
 
 ## What actually went wrong first, and the fix
 

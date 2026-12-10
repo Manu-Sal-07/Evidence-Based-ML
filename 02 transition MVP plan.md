@@ -195,7 +195,7 @@ A phase is done only when its gate passes; scope shrinks if a gate slips.
 - [x] Verdict policy: CONFIRMED needs a confidence interval excluding zero and a drop of at least 0.01; cumulative corrected estimate with fixes applied in a fixed order (preprocessing, resampling, split, columns)
 - [x] Map results onto the evidence and claims model
 
-**Exit:** the golden acceptance test is green. Every planted bug is CONFIRMED, the clean fixture is TRUSTWORTHY, and corrected scores are within 0.02 of the true values.
+**Exit:** the golden acceptance test is green. Every planted bug is CONFIRMED, the clean fixture is TRUSTWORTHY, and corrected scores are within 0.02 of the true values. **Caveat added 2026-12-10:** this is true and still passes, but it was never a test of all twelve `InterventionKind`s -- the six fixtures above only exercise the six kinds that have an executor. A green exit here says the implemented path works, not that the full allow-list does.
 
 ### Week 4 (~22 h): what the user touches
 
