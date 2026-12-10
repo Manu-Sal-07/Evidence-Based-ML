@@ -28,6 +28,7 @@ import json
 import re
 import sys
 import urllib.error
+import urllib.parse
 from pathlib import Path
 from typing import Any
 
@@ -186,7 +187,11 @@ def repo_candidates(spec: str) -> tuple[list[dict[str, Any]], list[str]]:
     seen_bytes: dict[str, str] = {}
     seen_names: dict[str, str] = {}
     for path in sorted(paths):
-        raw = f"https://raw.githubusercontent.com/{owner}/{repo}/{branch}/{path}"
+        # Percent-encode each path segment: a literal space or '#' in the path
+        # (e.g. "Facts/Blame Plotting.ipynb") otherwise breaks the raw URL, and the
+        # notebook is silently dropped under a misleading "could not fetch" note.
+        encoded_path = "/".join(urllib.parse.quote(part) for part in path.split("/"))
+        raw = f"https://raw.githubusercontent.com/{owner}/{repo}/{branch}/{encoded_path}"
         try:
             body = download(raw)
         except (urllib.error.URLError, OSError, ValueError) as exc:

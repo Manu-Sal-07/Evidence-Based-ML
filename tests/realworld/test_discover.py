@@ -256,3 +256,39 @@ class TestFetchIsNotSelfContained:
             assert not pattern.search("fetch_california_housing()"), (
                 f"{pattern.pattern!r} still calls a remote fetch self-contained"
             )
+
+
+def test_a_path_with_a_space_is_percent_encoded_in_the_raw_url(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A literal space or '#' in a path breaks the raw.githubusercontent.com URL and the
+    notebook is silently dropped under a misleading "could not fetch" note.
+
+    Found auditing WillKoehrsen/Data-Analysis, which has `Facts/Blame Plotting.ipynb`.
+    """
+    calls: list[str] = []
+
+    def fake_api_json(url: str) -> dict:
+        if url.endswith("/repos/owner/repo"):
+            return {
+                "default_branch": "main",
+                "license": {"spdx_id": "MIT"},
+                "owner": {"login": "owner"},
+            }
+        return {
+            "tree": [{"path": "Facts/Blame Plotting.ipynb"}],
+            "truncated": False,
+        }
+
+    def fake_download(url: str) -> bytes:
+        calls.append(url)
+        return json.dumps({"cells": []}).encode("utf-8")
+
+    monkeypatch.setattr(discover, "api_json", fake_api_json)
+    monkeypatch.setattr(discover, "download", fake_download)
+
+    discover.repo_candidates("owner/repo")
+
+    assert calls, "download was never called"
+    assert " " not in calls[0], f"raw URL still has a literal space: {calls[0]!r}"
+    assert calls[0].endswith("Facts/Blame%20Plotting.ipynb")
