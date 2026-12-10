@@ -112,13 +112,16 @@ def _run(tmp_path: Path, **kwargs: Any):
     return result, tracer, analyst
 
 
-def test_only_the_explanation_node_is_labelled_llm_and_every_node_is_labelled(tmp_path) -> None:
+def test_only_the_llm_nodes_are_labelled_llm_and_every_node_is_labelled(tmp_path) -> None:
     graph = build_audit_graph(tracer=FakeTracer(), analyst=FakeAnalyst())
 
     nodes = set(graph.get_graph().nodes) - {"__start__", "__end__"}
 
     assert nodes == set(NODE_KINDS)
-    assert [n for n, kind in NODE_KINDS.items() if kind == "LLM"] == ["explain"]
+    assert {n for n, kind in NODE_KINDS.items() if kind == "LLM"} == {
+        "suggest_columns",
+        "explain",
+    }
 
 
 def test_a_confirmed_finding_makes_the_verdict_inflated_and_the_artifacts_are_discarded(

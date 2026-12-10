@@ -1,17 +1,21 @@
 """Compile the audit graph.
 
-    trace -> reconstruct -> inspect -> confirm_metadata -> intervene -> judge -> [explain] -> END
+    trace -> reconstruct -> inspect -> [suggest_columns] -> confirm_metadata -> intervene
+           -> judge -> [explain] -> END
 
 Every node is labelled LLM or DETERMINISTIC in `NODE_KINDS`, as data (CLAUDE.md §6), and a test
-asserts that only `explain` is LLM. If the notebook does not run, the graph goes straight to
-`judge`, which reports UNVERIFIABLE with the reason. `confirm_metadata` is the one place a
-human is asked something, and only when the run is interactive.
+asserts that only `suggest_columns` and `explain` are LLM. `suggest_columns` only proposes --
+`domain/skeptic.py`'s rule holds here too: its output is a SUSPECTED candidate, and only an
+intervention (drop the column, remeasure) can confirm it. If the notebook does not run, the
+graph goes straight to `judge`, which reports UNVERIFIABLE with the reason. `confirm_metadata`
+is the one place a human is asked something, and only when the run is interactive.
 
 Runners and the LLM are closed over here, never put in state.
 """
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any, Literal
 
@@ -33,6 +37,7 @@ from app.audit.judge.verdict import (
     overall_verdict,
 )
 from app.audit.llm.explain import explain
+from app.audit.llm.post_outcome import PostOutcomeSuspicion, suggest_post_outcome_columns
 from app.audit.reconstruct.plan import ReconstructionPlan, build_plan
 from app.audit.trace.runner import TraceRunner
 from app.domain.llm import LLMPort
@@ -46,6 +51,7 @@ NODE_KINDS: dict[str, NodeKind] = {
     "confirm_metadata": "DETERMINISTIC",
     "intervene": "DETERMINISTIC",
     "judge": "DETERMINISTIC",
+    "suggest_columns": "LLM",
     "explain": "LLM",
 }
 
@@ -61,8 +67,17 @@ TESTABLE = {
 STRUCTURAL = {"MOVE_TRANSFORMERS_INTO_FOLDS", "MOVE_RESAMPLING_INTO_FOLDS"}
 
 
-def _candidates(structural: list[Any], data: list[DataFinding]) -> list[Candidate]:
-    """De-duplicated by (intervention, columns): a scaler and a selector fitted early: one fix."""
+def _candidates(
+    structural: list[Any],
+    data: list[DataFinding],
+    llm_suspects: Sequence[PostOutcomeSuspicion] = (),
+) -> list[Candidate]:
+    """De-duplicated by (intervention, columns): a scaler and a selector fitted early: one fix.
+
+    An LLM suspicion loses the de-dup race to a deterministic finding on the same column
+    (dict.setdefault keeps whichever was inserted first) when both run, which keeps the
+    report's text deterministic wherever a measured check already covers the same column.
+    """
     seen: dict[tuple[str, tuple[str, ...]], Candidate] = {}
     for h in structural:
         seen.setdefault((h.intervention, ()), Candidate(kind=h.intervention, summary=h.summary))
@@ -70,6 +85,16 @@ def _candidates(structural: list[Any], data: list[DataFinding]) -> list[Candidat
         key = (f.intervention, tuple(f.columns))
         seen.setdefault(
             key, Candidate(kind=f.intervention, columns=list(f.columns), summary=f.summary)
+        )
+    for s in llm_suspects:
+        key = ("DROP_COLUMN", (s.column,))
+        seen.setdefault(
+            key,
+            Candidate(
+                kind="DROP_COLUMN",
+                columns=[s.column],
+                summary=f"LLM-suspected, unverified: {s.reason}",
+            ),
         )
     return list(seen.values())
 
@@ -110,6 +135,24 @@ def build_audit_graph(
         data = list(state.replay.data.findings) if state.replay.data else []
         structural = structural_hypotheses(state.trace)
         return {"structural": structural, "candidates": _candidates(structural, data)}
+
+    def suggest_columns(state: AuditState) -> dict[str, Any]:
+        """LLM node (NODE_KINDS). Soft-fails to no suspicions (see suggest_post_outcome_columns).
+
+        A suspicion loses to an existing deterministic candidate on the same column, so the
+        report's text stays deterministic wherever a measured check already covers it.
+        """
+        assert state.trace is not None and llm is not None
+        suspects, notes = suggest_post_outcome_columns(state.trace, llm)
+        existing = {(c.kind, tuple(c.columns)) for c in state.candidates}
+        new_candidates = [
+            c for c in _candidates([], [], suspects) if (c.kind, tuple(c.columns)) not in existing
+        ]
+        return {
+            "llm_column_suspicions": suspects,
+            "candidates": state.candidates + new_candidates,
+            "notes": [*state.notes, *notes],
+        }
 
     def confirm_metadata(state: AuditState) -> dict[str, Any]:
         """Ask which column identifies the entity, when we had to guess it from the features."""
@@ -241,6 +284,7 @@ def build_audit_graph(
     graph.add_node("trace", trace)
     graph.add_node("reconstruct", reconstruct)
     graph.add_node("inspect", inspect_)
+    graph.add_node("suggest_columns", suggest_columns)
     graph.add_node("confirm_metadata", confirm_metadata)
     graph.add_node("intervene", intervene)
     graph.add_node("judge", judge)
@@ -253,13 +297,19 @@ def build_audit_graph(
     def after_inspect(state: AuditState) -> str:
         return "confirm_metadata" if state.interactive else "intervene"
 
+    def route_after_inspect(state: AuditState) -> str:
+        return "suggest_columns" if state.use_llm and llm is not None else after_inspect(state)
+
     def after_judge(state: AuditState) -> str:
         return "explain" if state.use_llm and llm is not None and state.result is not None else END
 
     graph.add_edge(START, "trace")
     graph.add_conditional_edges("trace", after_trace, ["reconstruct", "judge"])
     graph.add_edge("reconstruct", "inspect")
-    graph.add_conditional_edges("inspect", after_inspect, ["confirm_metadata", "intervene"])
+    graph.add_conditional_edges(
+        "inspect", route_after_inspect, ["suggest_columns", "confirm_metadata", "intervene"]
+    )
+    graph.add_conditional_edges("suggest_columns", after_inspect, ["confirm_metadata", "intervene"])
     graph.add_edge("confirm_metadata", "intervene")
     graph.add_edge("intervene", "judge")
     graph.add_conditional_edges("judge", after_judge, ["explain", END])

@@ -14,6 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.audit.analysis.models import InterventionSpec, ReplayResult
 from app.audit.inspect.hypothesis import Hypothesis
 from app.audit.judge.verdict import AuditResult, Finding
+from app.audit.llm.post_outcome import PostOutcomeSuspicion
 from app.audit.reconstruct.plan import ReconstructionPlan
 from app.audit.trace.model import PipelineTrace
 
@@ -41,6 +42,9 @@ class AuditState(BaseModel):
     plan: ReconstructionPlan | None = None
     replay: ReplayResult | None = None
     structural: list[Hypothesis] = Field(default_factory=list)
+    #: What the LLM post-outcome-column node suspected, kept separately from `structural`
+    #: because its text is model-written and must never be shown as deterministic.
+    llm_column_suspicions: list[PostOutcomeSuspicion] = Field(default_factory=list)
     candidates: list[Candidate] = Field(default_factory=list)
     #: Entity columns the user confirmed (or None: use what was inferred).
     entity_columns: list[str] | None = None
