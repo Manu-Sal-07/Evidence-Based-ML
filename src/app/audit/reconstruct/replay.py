@@ -81,11 +81,7 @@ def replay(
             plan, tolerance, coverage, f"the capture could not be opened ({type(exc).__name__})"
         )
     try:
-        score = (
-            _holdout(items, plan, coverage)
-            if plan.kind == "holdout"
-            else _cv(items, plan, coverage)
-        )
+        score = _score(items, plan, coverage)
     except MissingItem as exc:
         coverage.missing_items = sorted(set(items.missing))
         return _unverifiable(plan, tolerance, coverage, f"a needed step was not captured: {exc}")
@@ -106,6 +102,17 @@ def replay(
         coverage=coverage,
         data=data,
     )
+
+
+def _score(items: CaptureItems, plan: ReconstructionPlan, coverage: Coverage) -> float:
+    """One plan's replayed score; for one model per target, the mean over the targets."""
+    if plan.targets:
+        # Coverage describes the first target; the others would only repeat its steps.
+        scores = [
+            _score(items, t, coverage if i == 0 else Coverage()) for i, t in enumerate(plan.targets)
+        ]
+        return float(np.mean(scores))
+    return _holdout(items, plan, coverage) if plan.kind == "holdout" else _cv(items, plan, coverage)
 
 
 def _diverged_reason(score: float, claimed: float, diff: float) -> str:
@@ -165,10 +172,42 @@ def _holdout(items: CaptureItems, plan: ReconstructionPlan, coverage: Coverage) 
     return float(metric(y_test, predicted, **plan.metric_kwargs))
 
 
+def metric_scorer(plan: ReconstructionPlan) -> Any:
+    """The user's own metric call, as a scorer: same function, same arguments, scored on
+    probabilities when the metric needs them (binary: the positive class, as the user's
+    `proba[:, 1]` does)."""
+    from sklearn import metrics
+
+    from app.audit.trace.hooks import METRIC_NAMES
+
+    if plan.metric not in METRIC_NAMES:  # the plan is built from untrusted trace output
+        raise ValueError(f"metric {plan.metric!r} is not one edml replays")
+    return metrics.make_scorer(
+        getattr(metrics, plan.metric),
+        response_method="predict_proba" if plan.metric in PROBA_METRICS else "predict",
+        **plan.metric_kwargs,
+    )
+
+
+def cv_item(items: CaptureItems, plan: ReconstructionPlan) -> dict[str, Any]:
+    """The cross-validation being replayed, in `record_cv`'s shape, whichever way it was written.
+
+    A `cross_val_score` call is captured whole. A hand-written fold loop is captured in parts:
+    the splitter and its data at `.split()`, the model at its fit, the metric from the plan.
+    """
+    if not plan.fold_loop:
+        return items.get(f"cv:{plan.split_seq}")
+    fold = items.get(f"fold:{plan.split_seq}")
+    if not fold.get("y"):
+        raise MissingItem(f"fold:{plan.split_seq}", "the loop's .split() was called without y")
+    final = items.get(f"est:{plan.final_seq}")["estimator"]
+    return {**fold, "estimator": final, "scoring": metric_scorer(plan)}
+
+
 def _cv(items: CaptureItems, plan: ReconstructionPlan, coverage: Coverage) -> float:
     from sklearn.model_selection import cross_validate
 
-    item = items.get(f"cv:{plan.split_seq}")
+    item = cv_item(items, plan)
     estimator = item["estimator"]
     coverage.final_estimator = type(estimator).__name__
     groups = items.data(item["groups"]) if item.get("groups") else None
@@ -211,7 +250,7 @@ def _run_data_checks(
             stratify = items.data(split["stratify"]) if split.get("stratify") else None
             folds = plan_folds(plan, split, None, x, stratify, None)
         else:
-            item = items.get(f"cv:{plan.split_seq}")
+            item = cv_item(items, plan)
             x, y = _as_frame(items.data(item["x"])), items.data(item["y"])
             groups = items.data(item["groups"]) if item.get("groups") else None
             folds = plan_folds(plan, {}, item, x, y, groups)

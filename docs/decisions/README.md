@@ -29,3 +29,7 @@ A decision without a documented trigger for reconsidering it becomes dogma.
 | [018](018-measured-interventions-and-verdict-policy.md) | Interventions measured as paired repeats; verdict is a pure policy | Accepted · extends 014 |
 | [019](019-audit-graph-and-prose-only-llm.md) | The audit is a LangGraph graph; the only LLM node writes prose | Accepted · applies 006, 010 |
 | [020](020-benchmark-design.md) | The benchmark: labelled cases, three systems, metrics fixed before results | Accepted · decides the week-6 gate |
+| [021](021-the-gate-criterion-named-the-wrong-quantity.md) | The gate criterion named the wrong quantity | Accepted · amends 020 |
+| [022](022-pinned-data-for-notebooks-that-download-their-own.md) | Pinned data for notebooks that download their own | Accepted · extends 017 |
+| [023](023-week-6-gate-failed-reuse-the-core.md) | The week-6 gate failed: clause 3 unmet, reuse the core | Accepted · resolves the gate |
+| [024](024-fold-loops-and-per-target-means.md) | Replay hand-written fold loops and per-target means | Accepted · widens 014 |

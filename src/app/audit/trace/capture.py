@@ -115,6 +115,35 @@ class Capture:
             )
         )
 
+    def record_fold_split(
+        self, seq: int, splitter: Any, x: Any, y: Any, groups: Any, describe: Any
+    ) -> None:
+        """A top-level `splitter.split(X, y, groups)`: the start of a hand-written fold loop.
+
+        Stored in the same shape as `record_cv` minus the estimator and scoring, which the
+        loop's own fit and metric calls supply (`reconstruct.plan`), so the replay, the
+        interventions and the data checks reuse the cross-validation path unchanged.
+        """
+        try:
+            cv = copy.deepcopy(splitter)
+        except Exception as exc:  # noqa: BLE001
+            self._items.append((f"fold:{seq}", "fold", seq, _Failure(f"copy failed: {exc!r}")))
+            return
+        self._items.append(
+            (
+                f"fold:{seq}",
+                "fold",
+                seq,
+                {
+                    "call": "split",
+                    "cv": cv,
+                    "x": self._keep_data(seq, x, describe),
+                    "y": self._keep_data(seq, y, describe),
+                    "groups": self._keep_data(seq, groups, describe),
+                },
+            )
+        )
+
     def record_split(
         self, seq: int, arrays: tuple[Any, ...], kwargs: dict[str, Any], describe: Any
     ) -> None:

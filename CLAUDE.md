@@ -109,7 +109,7 @@ Decided in Phase 0. Full reasoning in `docs/decisions/`. Reopen only if a **new 
 | Frontend            | Minimal React + Vite + TS, built week 12                                                                                | —  |
 | Out of V1           | RAG/pgvector, Kafka, Kubernetes, microservices, deep learning, read replicas                                            | —  |
 | **Pivot**           | **Audit the user's own pipeline** (`edml audit notebook.ipynb`) instead of training on an uploaded CSV                  | 013 |
-| Audit method        | Capture and reconstruct; never rewrite user code; fidelity replay within 0.005 or UNVERIFIABLE                          | 014 |
+| Audit method        | Capture and reconstruct; never rewrite user code; fidelity replay within 0.005 or UNVERIFIABLE                          | 014, 024 |
 | Audit trust model   | Per-mode trust; capture artifacts are unpickled **only inside a sandbox**, never in a parent process                    | 015 |
 
 ---

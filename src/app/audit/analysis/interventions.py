@@ -32,7 +32,7 @@ from app.audit.analysis.models import (
     Measurement,
 )
 from app.audit.reconstruct.plan import ReconstructionPlan
-from app.audit.reconstruct.replay import PROBA_METRICS, CaptureItems, MissingItem
+from app.audit.reconstruct.replay import PROBA_METRICS, CaptureItems, MissingItem, cv_item
 
 Scorer = Callable[[Any, Any, Any], float]
 
@@ -104,7 +104,7 @@ def load_setup(items: CaptureItems, plan: ReconstructionPlan) -> Setup:
     pre = [items.get(f"est:{seq}") for seq in plan.pre_split_seqs]
     pre_steps = [p["estimator"] for p in pre]
     if plan.kind == "cv":
-        item = items.get(f"cv:{plan.split_seq}")
+        item = cv_item(items, plan)
         final = item["estimator"]
         x_fp = pre[0]["x"] if pre else item["x"]
         y_fp = _raw_y(pre) or item["y"]
@@ -317,11 +317,18 @@ def _varies(setup: Setup, variant: Variant) -> str:
     return "split_and_model_seed"
 
 
+def _mean_repeat(setups: list[Setup], variants: list[Variant], repeat: int) -> float:
+    return float(np.mean([run_repeat(s, v, repeat) for s, v in zip(setups, variants, strict=True)]))
+
+
 def intervene(directory: Any, request: InterveneRequest) -> InterveneResult:
     """Never raises for a single bad spec: that spec is `unverifiable` with its reason."""
     try:
         items = CaptureItems(directory)
-        setup = load_setup(items, request.plan)
+        # One model per target: every target is re-run, and a repeat's score is their mean,
+        # which is what the claim is. A single target is the one-element case.
+        setups = [load_setup(items, t) for t in request.plan.targets or (request.plan,)]
+        setup = setups[0]
     except (MissingItem, Exception) as exc:  # noqa: BLE001 - the capture is untrusted input
         reason = f"the pipeline could not be rebuilt: {type(exc).__name__}: {str(exc)[:160]}"
         return InterveneResult(
@@ -335,10 +342,11 @@ def intervene(directory: Any, request: InterveneRequest) -> InterveneResult:
     out: list[Measurement] = []
     for specs in groups:
         try:
-            variant = variant_for(specs, setup)
+            variants = [variant_for(specs, s) for s in setups]
+            variant = variants[0]
             if user_scores is None:
-                user_scores = [run_repeat(setup, Variant(), r) for r in repeats]
-            fixed = [run_repeat(setup, variant, r) for r in repeats]
+                user_scores = [_mean_repeat(setups, [Variant()] * len(setups), r) for r in repeats]
+            fixed = [_mean_repeat(setups, variants, r) for r in repeats]
         except Unsupported as exc:
             out.append(Measurement(specs=specs, status="unverifiable", reason=str(exc)))
         except Exception as exc:  # noqa: BLE001 - user estimators can raise anything

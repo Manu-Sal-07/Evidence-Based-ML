@@ -248,6 +248,11 @@ def _capture(call: str, seq: int, args: tuple, kwargs: dict) -> None:
             cap.record_cv(seq, call, merged, merged.get("X"), merged.get("y"), describe)
         elif call == "train_test_split":
             cap.record_split(seq, args, kwargs, describe)
+        elif call == "split":
+            x = kwargs.get("X", args[1] if len(args) > 1 else None)
+            y = kwargs.get("y", args[2] if len(args) > 2 else None)
+            groups = kwargs.get("groups", args[3] if len(args) > 3 else None)
+            cap.record_fold_split(seq, args[0], x, y, groups, describe)
     except Exception:  # noqa: BLE001 - capture must never break the user's run
         return
 
@@ -558,15 +563,20 @@ def install(out: str | os.PathLike[str] | None = None, seed_offset: int = 0) -> 
     # Splitter objects: `.split` is a generator function, so it is logged when
     # created. That is enough to know which splitter ran, on what data, grouped
     # or not; the per-fold index arrays are not needed to reconstruct.
+    # Patched on the class that *defines* `split`, found through the MRO, like the
+    # estimator methods: `KFold` and `RepeatedStratifiedKFold` inherit theirs, so patching
+    # only `cls.__dict__` left the two commonest splitters untraced.
     for _, splitter_cls in inspect.getmembers(sk_model_selection, inspect.isclass):
-        original = splitter_cls.__dict__.get("split")
+        owner = next((c for c in splitter_cls.__mro__ if "split" in c.__dict__), None)
+        original = owner.__dict__.get("split") if owner is not None else None
         if (
-            splitter_cls.__module__.startswith("sklearn.model_selection")
+            owner is not None
+            and owner.__module__.startswith("sklearn.model_selection")
             and inspect.isfunction(original)
             and not getattr(original, _MARK, False)
         ):
             inner = _seed_shifted(original, "attr") if _state.seed_offset else original
-            splitter_cls.split = _traced("split", inner, _splitter_summary)
+            owner.split = _traced("split", inner, _splitter_summary)  # type: ignore[attr-defined]
 
     _emit(
         {"seq": -1, "depth": 0, "call": "install", "pid": os.getpid(), "seed_offset": seed_offset}

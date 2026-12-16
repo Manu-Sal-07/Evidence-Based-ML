@@ -32,7 +32,9 @@ _BEST_SCORE_TOLERANCE = 1e-6
 
 def structural_hypotheses(trace: PipelineTrace) -> list[Hypothesis]:
     top = [e for e in trace.events if e.get("depth") == 0]
-    split = first_split(top)
+    # A hand-written fold loop's `.split()` is the split, but only when nothing else is: a
+    # notebook with a train/test split or a cross_val_score call is inspected exactly as before.
+    split = first_split(top) or next((e for e in top if e.get("call") == "split"), None)
     found: list[Hypothesis] = []
     if split is not None:
         found.extend(_fits_before_split(top, split))

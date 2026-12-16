@@ -24,7 +24,13 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.audit.inspect.structural import ancestors, first_split, split_input
-from app.audit.trace.model import METRIC_KWARGS, ClaimedScore
+from app.audit.trace.model import (
+    METRIC_KWARGS,
+    ClaimedScore,
+    FoldLoop,
+    fold_loops,
+    target_means,
+)
 
 _CV_CALLS = ("cross_val_score", "cross_validate", "cross_val_predict")
 
@@ -56,6 +62,14 @@ class ReconstructionPlan(BaseModel):
     #: (`hooks.METRIC_KWARGS`), e.g. `{"multi_class": "ovr"}`.
     metric_kwargs: dict[str, str | int | float | bool | None] = Field(default_factory=dict)
     claimed_value: float | None = None
+    #: CV only: the folds come from a hand-written `for tr, va in splitter.split(X, y)` loop,
+    #: not from `cross_val_score`. `split_seq` is then the `.split()` call and `final_seq` the
+    #: model the loop fits; the metric, with `metric_kwargs`, is the loop's own.
+    fold_loop: bool = False
+    #: One model per target, then the mean: the claim is the average of these plans' scores.
+    #: The other fields mirror `targets[0]`, so code that reads one target (data checks, the
+    #: reference pipeline) works on the first one unchanged.
+    targets: tuple[ReconstructionPlan, ...] = ()
     reasons: tuple[str, ...] = ()
 
 
@@ -67,13 +81,58 @@ def build_plan(events: list[dict[str, Any]], claimed: ClaimedScore | None) -> Re
         return _no(
             "the claimed score is a search's own best_score_; replaying searches is not supported"
         )
+    if claimed.metric.startswith("mean:"):
+        return _mean_over_targets(events, claimed)
+    if claimed.metric.startswith("fold:"):
+        return _fold_loop(top, claimed)
     split = _claimed_cv_call(top, claimed) or first_split(top)
     if split is None:
         return _no("no train/test split or cross-validation call was traced")
-    pre = _pre_split_seqs(top, split)
     if split["call"] == "train_test_split":
-        return _holdout(top, split, pre, claimed)
-    return _cv(split, pre, claimed)
+        return _holdout_any_split(top, claimed)
+    return _cv(split, _pre_split_seqs(top, split), claimed)
+
+
+def _holdout_any_split(top: list[dict[str, Any]], claimed: ClaimedScore) -> ReconstructionPlan:
+    """The split the claimed score's model was trained on: the latest `train_test_split` before
+    the claimed metric that the final fit's data traces back to. Only the first split used to
+    be tried, so a notebook that splits once per target could only ever replay the first."""
+    scored = [
+        e
+        for e in top
+        if e.get("metric") == claimed.metric
+        and e.get("value") is not None
+        and abs(e["value"] - claimed.value) < 1e-9
+    ]
+    before = scored[-1]["seq"] if scored else float("inf")
+    splits = [e for e in top if e.get("call") == "train_test_split" and e["seq"] < before]
+    first: ReconstructionPlan | None = None
+    for split in reversed(splits):
+        plan = _holdout(top, split, _pre_split_seqs(top, split), claimed)
+        if plan.kind != "unverifiable":
+            return plan
+        first = first or plan
+    return first or _no("no train/test split was traced before the claimed score")
+
+
+def _mean_over_targets(events: list[dict[str, Any]], claimed: ClaimedScore) -> ReconstructionPlan:
+    """One plan per target, each found exactly as a single claim would be; all must hold."""
+    inner = claimed.metric.removeprefix("mean:")
+    windows = [
+        values
+        for _, mean, metric, values in target_means(events)
+        if metric == claimed.metric and abs(mean - claimed.value) < 1e-9
+    ]
+    if not windows:
+        return _no("the claimed mean over targets could not be matched to its scores")
+    values = max(windows, key=len)
+    parts: list[ReconstructionPlan] = []
+    for i, value in enumerate(values, start=1):
+        part = build_plan(events, ClaimedScore(value=value, metric=inner, source="printed"))
+        if part.kind == "unverifiable":
+            return _no(f"target {i} of {len(values)}: " + "; ".join(part.reasons))
+        parts.append(part)
+    return parts[0].model_copy(update={"targets": tuple(parts), "claimed_value": claimed.value})
 
 
 def _claimed_cv_call(top: list[dict[str, Any]], claimed: ClaimedScore) -> dict[str, Any] | None:
@@ -105,6 +164,50 @@ def _safe_metric_kwargs(raw: Any) -> dict[str, str | int | float | bool | None]:
         for k, v in raw.items()
         if k in METRIC_KWARGS and (v is None or isinstance(v, str | int | float | bool))
     }
+
+
+def _fold_loop(top: list[dict[str, Any]], claimed: ClaimedScore) -> ReconstructionPlan:
+    """A hand-written CV loop, reconstructed as the `cross_val_score` call it is equivalent to:
+    the splitter as captured at `.split()`, the model the loop fits, the loop's metric.
+
+    Supported: preprocessing before the loop (it becomes `pre_split_seqs`, which is what
+    MOVE_TRANSFORMERS_INTO_FOLDS needs) and one model fitted per fold. Not yet: steps fitted
+    *inside* the loop, which the replay would skip; such a loop is refused here rather than
+    replayed wrongly and left to the fidelity check.
+    """
+    metric = claimed.metric.removeprefix("fold:")
+    loop: FoldLoop | None = next(
+        (
+            lp
+            for lp in fold_loops(top)
+            if lp.metric == metric and abs(lp.mean - claimed.value) < 1e-9
+        ),
+        None,
+    )
+    if loop is None:
+        return _no("the claimed fold-loop mean could not be matched to its folds")
+    split, first_score = loop.split, loop.scored[0]
+    inside = [e for e in top if split["seq"] < e["seq"] < first_score["seq"]]
+    if any(e.get("call") in ("fit_transform", "fit_resample") for e in inside):
+        return _no(
+            "the loop fits a preprocessing step inside each fold; "
+            "replaying in-loop steps is not supported yet"
+        )
+    finals = [
+        e for e in inside if e.get("call") == "fit" and "x_out" not in e and e.get("y") is not None
+    ]
+    if not finals:
+        return _no("no model was fitted inside the fold loop before its first score")
+    return ReconstructionPlan(
+        kind="cv",
+        split_seq=split["seq"],
+        pre_split_seqs=_pre_split_seqs(top, split),
+        final_seq=finals[-1]["seq"],
+        metric=metric,
+        metric_kwargs=_safe_metric_kwargs(first_score.get("kwargs")),
+        claimed_value=claimed.value,
+        fold_loop=True,
+    )
 
 
 def _no(reason: str) -> ReconstructionPlan:
