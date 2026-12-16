@@ -217,3 +217,20 @@ up from 5. The six new ones are `abdmental01/bank-churn-lightgbm-and-catboost-0-
 `nazimcherpanov/0-8922-steel-plate-defect-prediction`. They are not audited yet. Missing
 libraries still exclude 14 notebooks, led by `category_encoders` (10), `shap` (6) and `tensorflow`
 (6; out of scope, deep learning).
+
+### Audits of the new candidates (2026-12-16)
+
+| Notebook | Verdict | Why |
+| --- | --- | --- |
+| `abdmental01/bank-churn-lightgbm-and-catboost-0-8945` | UNVERIFIABLE | `LGBMClassifier.fit(verbose=...)` was removed in LightGBM 4. The notebook targets an older version. edml never rewrites user code (ADR-014), so this is version drift, not something to patch. |
+| `mouadberqia/bank-churn-prediction-beginner-friendly-0-88959` | UNVERIFIABLE | Ran to completion (735 s), and the claimed score 0.8931 was identified. The score comes from a hand-written `for train_idx, val_idx in kf.split(X, y)` loop around a soft-voting ensemble. The reconstructor replays `cross_val_score` / `train_test_split` shapes only, so nothing was replayable. |
+
+A first attempt returned UNVERIFIABLE for both in under a second, because the Docker daemon was
+not running. Those results were discarded and the audits rerun. They are not counted.
+
+The hand-written fold loop is present in 16 of the 30 pilot notebooks (check 4's note). It is
+the most common evaluation shape on Kaggle that edml cannot reconstruct. Supporting it would
+change the reconstructor's scope (ADR-014), so that is a decision, not a fix.
+
+**Clause 3 count: still 0.** The four s4e3 candidates are pending a download (competition rules
+not yet accepted).
