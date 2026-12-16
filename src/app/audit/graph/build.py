@@ -290,6 +290,15 @@ def build_audit_graph(
         pending = sorted(
             {c for f in state.findings for c in f.detail.get("needs_confirmation", [])}
         )
+        untested = [
+            f.intervention for f in state.findings if f.status is FindingStatus.UNVERIFIABLE
+        ]
+        if untested:
+            notes.append(
+                "not called trustworthy: "
+                + ", ".join(sorted(set(untested)))
+                + " could not be tested (see each finding's reason)"
+            )
         if pending:
             notes.append(
                 "removing " + ", ".join(pending) + " lowers the score, which a leak and a strong "

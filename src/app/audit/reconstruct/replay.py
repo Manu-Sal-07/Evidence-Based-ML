@@ -157,6 +157,9 @@ def _holdout(items: CaptureItems, plan: ReconstructionPlan, coverage: Coverage) 
     for seq in plan.post_split_seqs:
         step = items.get(f"est:{seq}")["estimator"]
         coverage.post_split_steps.append(type(step).__name__)
+        if hasattr(step, "fit_resample"):  # resample the training part only
+            x_train, y_train = step.fit_resample(x_train, y_train)
+            continue
         x_train = step.fit_transform(x_train, y_train)
         x_test = step.transform(x_test)
 

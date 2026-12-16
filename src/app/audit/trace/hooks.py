@@ -278,6 +278,8 @@ def _estimator_summary(name: str) -> Callable[..., dict[str, Any]]:
             # A sampler returns (X_resampled, y_resampled).
             if isinstance(result, tuple) and result:
                 body["x_out"] = describe(result[0])
+                if len(result) > 1:
+                    body["y_out"] = describe(result[1])
         elif name in ("fit_transform", "transform"):
             body["x_out"] = describe(result)
         elif name == "fit":

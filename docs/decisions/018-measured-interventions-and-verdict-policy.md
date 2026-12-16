@@ -53,3 +53,27 @@ because an unconfirmed drop is not applied. Detection recall, precision (1.000) 
 +0.0072 against +/-0.02. The baseline in `benchmark/baseline.json` was re-recorded deliberately.
 The golden test now answers as a user who knows their own data, and adds a case where no one
 answers.
+
+## Amendment (2026-12-16): TRUSTWORTHY needs every hypothesis tested
+
+**New constraint.** A Kaggle notebook (`mouadberqia/bank-churn-...`) replayed exactly and was
+called TRUSTWORTHY, while edml had raised a hypothesis it could not test: TF-IDF, PCA and label
+encoders fitted on all rows before the fold loop. The notebook rebuilt its feature frame in
+between, which breaks the lineage the intervention needs. Under the policy as written, only a
+CONFIRMED finding or an unanswered question blocked TRUSTWORTHY, so an untested hypothesis read
+as an all-clear. This is the same failure the 2026-12-10 amendment fixed for dropped columns.
+
+**Rule** (`overall_verdict`): any UNVERIFIABLE finding makes the audit UNVERIFIABLE, and the
+judge adds a note naming the untested interventions. Precedence is unchanged above it: a CONFIRMED
+finding still makes the audit INFLATED, because a measured leak stands whatever else went
+untested. SUSPECTED (measured, interval includes zero) still allows TRUSTWORTHY. It was tested,
+and the measurement did not support the hypothesis.
+
+**Option rejected:** a fourth verdict, "TRUSTWORTHY with untested hypotheses". It adds a word
+a reader must learn, and is easily skimmed as TRUSTWORTHY. That is the reading this change exists
+to prevent.
+
+**Cost:** fewer TRUSTWORTHY verdicts on real notebooks whose untested steps are probably
+harmless (here, label-free transforms). The benchmark scores findings, not verdicts, so its
+metrics cannot move. The verdict table in `tests/unit/test_verdict_policy.py` gained the rows
+for this rule.

@@ -108,6 +108,21 @@ def _replay(status: str) -> ReplayResult:
         # Not proven wrong, but not reproduced either: never "trustworthy".
         ([], "diverged", 0.9, Verdict.UNVERIFIABLE),
         ([FindingStatus.UNVERIFIABLE], "unverifiable", 0.9, Verdict.UNVERIFIABLE),
+        # A hypothesis raised but not tested is not an all-clear, even on an exact replay.
+        ([FindingStatus.UNVERIFIABLE], "reproduced", 0.9, Verdict.UNVERIFIABLE),
+        (
+            [FindingStatus.CLEARED, FindingStatus.UNVERIFIABLE],
+            "reproduced",
+            0.9,
+            Verdict.UNVERIFIABLE,
+        ),
+        # ...but a confirmed leak is still a confirmed leak.
+        (
+            [FindingStatus.CONFIRMED, FindingStatus.UNVERIFIABLE],
+            "reproduced",
+            0.9,
+            Verdict.INFLATED,
+        ),
         ([], "reproduced", None, Verdict.UNVERIFIABLE),
     ],
 )

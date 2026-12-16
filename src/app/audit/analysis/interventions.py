@@ -293,9 +293,15 @@ def variant_for(specs: list[InterventionSpec], setup: Setup) -> Variant:
     if "MOVE_TRANSFORMERS_INTO_FOLDS" in kinds and not any(
         not _is_sampler(s) for s in setup.pre_steps
     ):
-        raise Unsupported("no transformer was fitted before the split, so there is nothing to move")
+        raise Unsupported(
+            "no transformer fitted before the split could be traced into the data the model "
+            "was trained on (the frame was rebuilt in between), so none can be moved"
+        )
     if "MOVE_RESAMPLING_INTO_FOLDS" in kinds and not any(_is_sampler(s) for s in setup.pre_steps):
-        raise Unsupported("no resampler ran before the split, so there is nothing to move")
+        raise Unsupported(
+            "no resampler before the split could be traced into the data the model was "
+            "trained on, so none can be moved"
+        )
     columns = {k: [c for s in specs if s.kind == k for c in s.columns] for k in kinds}
     time_columns = columns.get("TIME_SPLIT", [])
     return Variant(

@@ -35,7 +35,7 @@ from app.audit.trace.model import (
 _CV_CALLS = ("cross_val_score", "cross_validate", "cross_val_predict")
 
 PlanKind = Literal["holdout", "cv", "unverifiable"]
-_TRANSFORM_CALLS = ("fit_transform", "transform")
+_TRANSFORM_CALLS = ("fit_transform", "transform", "fit_resample")
 
 
 class ReconstructionPlan(BaseModel):
@@ -276,6 +276,10 @@ def _holdout(
         return _no("the final estimator's input could not be traced back to the training partition")
     steps, first_x_fp = chain
     y_fp = (final.get("y") or {}).get("fp")
+    # A resampler changes y too: follow the final fit's y back through it.
+    for e in reversed([e for e in top if e["seq"] in steps and e.get("call") == "fit_resample"]):
+        if (e.get("y_out") or {}).get("fp") == y_fp:
+            y_fp = (e.get("y") or {}).get("fp")
     if first_x_fp not in train or y_fp not in train:
         return _no("the final fit's data is not the training partition of the split")
     return ReconstructionPlan(
@@ -315,7 +319,9 @@ def _post_split_chain(
         )
         if producer is None:
             return None
-        if producer["call"] == "fit_transform":
+        if producer["call"] in ("fit_transform", "fit_resample"):
+            # A resampler after the split (SMOTE on the training part only) is a legitimate
+            # step of the pipeline: it is replayed on the training part, never the test part.
             steps.append(producer["seq"])
         else:  # `transform`: its `fit` is the earlier call on the same object
             fitted = next(

@@ -16,6 +16,9 @@ Rules, stated once:
 * **SUSPECTED**: tested, and neither of the above (too noisy to call).
 * **UNVERIFIABLE**: could not be tested (the replay did not reproduce, a step was not
   captured, the intervention is unsupported). Never silently dropped, never guessed.
+* **TRUSTWORTHY needs every hypothesis tested.** An UNVERIFIABLE finding (a hypothesis raised
+  but not measurable: lineage lost, intervention unsupported) makes the audit UNVERIFIABLE
+  unless something was CONFIRMED, which still makes it INFLATED.
 * **A measurement alone cannot confirm a dropped column** (`NEEDS_HUMAN`). Dropping a column and
   watching the score fall is predicted equally by "it was recorded after the outcome" and by
   "it is the strongest legitimate feature", so the drop cannot tell them apart. Found on a real
@@ -148,6 +151,10 @@ def overall_verdict(
     if any(f.detail.get("needs_confirmation") for f in findings):
         # A possible leak no one has ruled on: calling the notebook trustworthy would be
         # answering the question on the user's behalf.
+        return Verdict.UNVERIFIABLE
+    if any(f.status is FindingStatus.UNVERIFIABLE for f in findings):
+        # A hypothesis edml raised but could not test. TRUSTWORTHY means every hypothesis was
+        # measured and none held; "probably harmless" is not that (ADR-018, amended 2026-12-16).
         return Verdict.UNVERIFIABLE
     if claimed is None or replay is None or replay.status != "reproduced":
         # Nothing was proven wrong, but the claim could not be reproduced either, so it

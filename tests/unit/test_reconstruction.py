@@ -219,3 +219,40 @@ def test_metric_arguments_from_the_trace_are_allow_listed_scalars_only() -> None
     }
     assert _safe_metric_kwargs(hostile) == {"multi_class": "ovr", "pos_label": 1}
     assert _safe_metric_kwargs("not a dict") == {}
+
+
+SMOTE_AFTER_THE_SPLIT = """
+from imblearn.over_sampling import SMOTE
+from sklearn.datasets import make_classification
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.metrics import accuracy_score
+from sklearn.model_selection import train_test_split
+
+X, y = make_classification(n_samples=800, n_features=8, weights=[0.85], random_state=0)
+X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42)
+X_train, y_train = SMOTE(random_state=42).fit_resample(X_train, y_train)  # correct: train only
+rf = RandomForestClassifier(n_estimators=50, max_depth=5, random_state=42).fit(X_train, y_train)
+print("Accuracy:", accuracy_score(y_test, rf.predict(X_test)))
+"""
+
+
+def test_resampling_the_training_part_after_the_split_is_replayed(tmp_path) -> None:
+    # Was "the final estimator's input could not be traced back" (a Kaggle bank-churn notebook):
+    # the post-split chain followed transformers but not samplers.
+    _, plan, result = _trace_and_replay(SMOTE_AFTER_THE_SPLIT, tmp_path)
+
+    assert plan.kind == "holdout" and len(plan.post_split_seqs) == 1, plan.reasons
+    assert result.status == "reproduced", result.reason
+
+
+def test_resampling_after_the_split_is_not_reported_as_a_leak(tmp_path) -> None:
+    from app.audit.api import run_audit
+    from app.audit.judge.verdict import FindingStatus, Verdict
+
+    notebook = tmp_path / "smote_after.py"
+    notebook.write_text(SMOTE_AFTER_THE_SPLIT, encoding="utf-8")
+
+    result = run_audit(notebook, use_llm=False)
+
+    assert result.verdict is Verdict.TRUSTWORTHY, (result.notes, result.findings)
+    assert not [f for f in result.findings if f.status is FindingStatus.CONFIRMED]
