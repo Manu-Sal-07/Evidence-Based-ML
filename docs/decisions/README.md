@@ -33,3 +33,4 @@ A decision without a documented trigger for reconsidering it becomes dogma.
 | [022](022-pinned-data-for-notebooks-that-download-their-own.md) | Pinned data for notebooks that download their own | Accepted · extends 017 |
 | [023](023-week-6-gate-failed-reuse-the-core.md) | The week-6 gate failed: clause 3 unmet, reuse the core | Accepted · resolves the gate |
 | [024](024-fold-loops-and-per-target-means.md) | Replay hand-written fold loops and per-target means | Accepted · widens 014 |
+| [025](025-steps-assigned-into-the-frame.md) | Steps assigned into the frame are linked by value, in the sandbox | Accepted · extends 014, 018 |

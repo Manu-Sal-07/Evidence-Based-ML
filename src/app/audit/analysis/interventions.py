@@ -25,6 +25,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
+from app.audit.analysis import column_steps
 from app.audit.analysis.models import (
     InterveneRequest,
     InterveneResult,
@@ -65,6 +66,10 @@ class Setup:
     cv: Any = None
     cv_groups: np.ndarray | None = None
     stratified: bool = False
+    #: Steps assigned into the frame before the split, verified by value (column_steps).
+    column_chains: list[column_steps.ColumnChain] = field(default_factory=list)
+    #: Why candidate chains were not used, for an honest Unsupported reason.
+    column_notes: list[str] = field(default_factory=list)
 
 
 class Unsupported(Exception):  # noqa: N818 - a domain word, not an error suffix
@@ -117,10 +122,10 @@ def load_setup(items: CaptureItems, plan: ReconstructionPlan) -> Setup:
         )
         cv = check_cv(item["cv"], y, classifier=is_classifier(final))
         groups = items.data(item["groups"]) if item.get("groups") else None
-        return Setup(
+        return _with_columns(items, plan, Setup(
             "cv", raw_x, y, pre_steps, [], final, scorer, cv=cv,
             cv_groups=None if groups is None else _array(groups),
-        )  # fmt: skip
+        ))  # fmt: skip
 
     split = items.get(f"split:{plan.split_seq}")
     arrays = [items.data(fp) for fp in split["arrays"]]
@@ -138,10 +143,18 @@ def load_setup(items: CaptureItems, plan: ReconstructionPlan) -> Setup:
             return float(metric(t, scored, **plan.metric_kwargs))
         return float(metric(t, model.predict(x), **plan.metric_kwargs))
 
-    return Setup(
+    return _with_columns(items, plan, Setup(
         "holdout", raw_x, y, pre_steps, post, final, holdout_scorer,
         split=split, stratified=bool(split.get("stratify")),
-    )  # fmt: skip
+    ))  # fmt: skip
+
+
+def _with_columns(items: CaptureItems, plan: ReconstructionPlan, setup: Setup) -> Setup:
+    if plan.column_chains:
+        setup.column_chains, setup.column_notes = column_steps.resolve(
+            plan.column_chains, items, setup.raw_x, _fresh
+        )
+    return setup
 
 
 # --- one repeat --------------------------------------------------------------------------
@@ -273,13 +286,19 @@ def run_repeat(setup: Setup, variant: Variant, repeat: int) -> float:
         else:
             x = step.fit_transform(x, y)
 
+    in_folds = setup.column_chains if variant.move_transformers else []
+    if in_folds and (variant.dedupe or resampled_outside):
+        raise Unsupported(
+            "a step assigned into the frame cannot be moved into the folds when rows are "
+            "removed or resampled before the split"
+        )
+    frame = x if isinstance(x, pd.DataFrame) else _frame(x)
     scores = []
-    for train, test in _folds(
-        setup, variant, x if isinstance(x, pd.DataFrame) else _frame(x), y, repeat
-    ):
+    for train, test in _folds(setup, variant, frame, y, repeat):
+        xf = column_steps.apply_in_fold(in_folds, frame, train, _fresh, repeat) if in_folds else x
         model = _model(setup, moved, repeat)
-        model.fit(_take(x, train), y[train])
-        scores.append(setup.scorer(model, _take(x, test), y[test]))
+        model.fit(_take(xf, train), y[train])
+        scores.append(setup.scorer(model, _take(xf, test), y[test]))
     return float(np.mean(scores))
 
 
@@ -290,12 +309,15 @@ def variant_for(specs: list[InterventionSpec], setup: Setup) -> Variant:
     kinds = {s.kind for s in specs}
     if "GROUP_SPLIT" in kinds and "TIME_SPLIT" in kinds:
         raise Unsupported("a split cannot be both grouped and time-ordered")
-    if "MOVE_TRANSFORMERS_INTO_FOLDS" in kinds and not any(
-        not _is_sampler(s) for s in setup.pre_steps
+    if (
+        "MOVE_TRANSFORMERS_INTO_FOLDS" in kinds
+        and not any(not _is_sampler(s) for s in setup.pre_steps)
+        and not setup.column_chains
     ):
         raise Unsupported(
             "no transformer fitted before the split could be traced into the data the model "
-            "was trained on (the frame was rebuilt in between), so none can be moved"
+            "was trained on, by fingerprint or by value"
+            + (f" ({'; '.join(setup.column_notes)})" if setup.column_notes else "")
         )
     if "MOVE_RESAMPLING_INTO_FOLDS" in kinds and not any(_is_sampler(s) for s in setup.pre_steps):
         raise Unsupported(

@@ -272,8 +272,8 @@ Docker pipeline, unmodified.
 | `ddosad/ps4e3-starter-eda-lgbm-steel-plate-defects` | exact | **TRUSTWORTHY** | Scaler before the split measured: drop -0.00004, CLEARED. |
 | `nazimcherpanov/0-8922-steel-plate-defect-prediction` | exact | **TRUSTWORTHY** | No hypotheses. The claim is one target's CV mean. |
 | `mehakiftikhar/ps4e3-steel-defect-prediction-xgboost` | exact | **TRUSTWORTHY** | The claim is the mean of 7 per-target holdouts (0.8954). Before ADR-024 a single target's 0.8998 was picked, because it fell within 0.005 of the printed mean. |
-| `mouadberqia/bank-churn-prediction-beginner-friendly-0-88959` | exact (2e-16) | UNVERIFIABLE | Fold-loop mean 0.8907. TF-IDF, PCA and label encoders fitted on all rows could not be tested: the frame was rebuilt, so the lineage was lost. Under the old policy this was TRUSTWORTHY. |
-| `hardikgarg03/bank-churn-random-forest-xgboost-and-lightbgm` | exact | UNVERIFIABLE | SMOTE after the split (correct) is now replayed. Time order measured and CLEARED. Label encoders before the split could not be tested (lineage). |
+| `mouadberqia/bank-churn-prediction-beginner-friendly-0-88959` | exact (2e-16) | UNVERIFIABLE | Fold-loop mean 0.8907. TF-IDF, PCA and label encoders fitted on all rows could not be tested: the frame was rebuilt, so the lineage was lost. Under the old policy this was TRUSTWORTHY. After ADR-025 the move is attempted, but the analysis container hit its 900 s limit, so it remains untested. |
+| `hardikgarg03/bank-churn-random-forest-xgboost-and-lightbgm` | exact | **TRUSTWORTHY** | SMOTE after the split (correct) is now replayed. Time order measured and CLEARED. Label encoders written into the frame before the split are now traced (ADR-025): refitted per fold, change 0.0000, CLEARED. |
 | `hardikgarg03/obesity-risk-random-forest-xgboost-96-2-accuracy` | exact | UNVERIFIABLE | `Weight` drop 0.082 needs a person's confirmation (ADR-018, 2026-12-10). It is a legitimate feature: a false INFLATED before that rule. |
 | `moazeldsokyx/pgs4e2-highest-score-lgbm-hyperparameter-tuning` | exact | UNVERIFIABLE | `Weight` drop 0.116 needs confirmation. The same false positive, avoided on a notebook the rule was not written for. |
 | `kapturovalexander/kapturov-s-solution-of-ps-s4e3` | n/a | UNVERIFIABLE | All validation code is commented out. There is no score to check. |
@@ -281,7 +281,7 @@ Docker pipeline, unmodified.
 | `abdmental01/bank-churn-lightgbm-and-catboost-0-8945` | n/a | UNVERIFIABLE | `fit(verbose=)` was removed in LightGBM 4 (version drift). |
 | `aspillai/bank-churn-dataset-classification-lightgbm` | n/a | UNVERIFIABLE | `fit(early_stopping_rounds=)` was removed in LightGBM 4 (version drift). |
 
-**Totals:** 7 of 11 replay their claimed score exactly. 3 are TRUSTWORTHY, 8 UNVERIFIABLE and
+**Totals:** 7 of 11 replay their claimed score exactly. 4 are TRUSTWORTHY, 7 UNVERIFIABLE and
 **0 INFLATED**. **Clause 3: 0 verified inflations.**
 
 ### What the pilot showed
@@ -294,7 +294,24 @@ Docker pipeline, unmodified.
   candidate leaks the tool raised (`Weight`, twice) were legitimate features. The verdict policy
   now routes such findings to a person instead of asserting them.
 - **The remaining blockers are not edml's to remove:** library-version drift (2), notebooks with
-  nothing to check (2), and lineage broken by rebuilding a frame (2). The last is the next
-  engineering target if the pilot continues: tracing column assignments into a frame.
+  nothing to check (2), and lineage broken by rebuilding a frame (2). The last is addressed by
+  ADR-025 (below).
 - This is a sample of 30 notebooks, chosen by a rule fixed beforehand. It does not estimate how
   often Kaggle notebooks are inflated. It shows that these 11 are not, as far as edml can measure.
+
+### Addendum 2026-12-16: column assignments traced (ADR-025)
+
+A step whose output is written into the frame (`df[c] = enc.fit_transform(df[c])`) is now
+linked to the model's input columns by value: the sandbox refits it on all rows and uses it
+only where its output matches one input column exactly and uniquely. Re-audited the two
+notebooks blocked by lineage:
+
+- `hardikgarg03/bank-churn...`: the label encoders were found and refitted inside each fold.
+  Change 0.0000, CLEARED, so the notebook is now **TRUSTWORTHY**.
+- `mouadberqia/bank-churn...`: the move into folds was attempted, but refitting TF-IDF and PCA
+  per fold inside a hand-written loop around a voting ensemble ran past the analysis
+  container's 900 s limit. It is still **UNVERIFIABLE**, now with a time limit as the reason
+  rather than lineage.
+
+The 33-case benchmark was unchanged (0 differences in 34 result files). **Totals: 4 TRUSTWORTHY,
+7 UNVERIFIABLE, 0 INFLATED. Clause 3: still 0 verified inflations.**

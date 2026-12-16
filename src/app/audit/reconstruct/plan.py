@@ -70,6 +70,12 @@ class ReconstructionPlan(BaseModel):
     #: The other fields mirror `targets[0]`, so code that reads one target (data checks, the
     #: reference pipeline) works on the first one unchanged.
     targets: tuple[ReconstructionPlan, ...] = ()
+    #: Steps fitted on all rows before the split whose output was written into the frame
+    #: (`df["c"] = enc.fit_transform(df["c"])`), so fingerprints cannot follow it. Each chain
+    #: is the seqs of the steps' fits, in order (TF-IDF then PCA is one chain). Candidates only:
+    #: the analysis worker uses a chain only if its recomputed output *is* some of the model's
+    #: input columns (ADR-025).
+    column_chains: tuple[tuple[int, ...], ...] = ()
     reasons: tuple[str, ...] = ()
 
 
@@ -90,7 +96,7 @@ def build_plan(events: list[dict[str, Any]], claimed: ClaimedScore | None) -> Re
         return _no("no train/test split or cross-validation call was traced")
     if split["call"] == "train_test_split":
         return _holdout_any_split(top, claimed)
-    return _cv(split, _pre_split_seqs(top, split), claimed)
+    return _cv(top, split, _pre_split_seqs(top, split), claimed)
 
 
 def _holdout_any_split(top: list[dict[str, Any]], claimed: ClaimedScore) -> ReconstructionPlan:
@@ -202,6 +208,7 @@ def _fold_loop(top: list[dict[str, Any]], claimed: ClaimedScore) -> Reconstructi
         kind="cv",
         split_seq=split["seq"],
         pre_split_seqs=_pre_split_seqs(top, split),
+        column_chains=_column_chains(top, split, _pre_split_seqs(top, split)),
         final_seq=finals[-1]["seq"],
         metric=metric,
         metric_kwargs=_safe_metric_kwargs(first_score.get("kwargs")),
@@ -212,6 +219,63 @@ def _fold_loop(top: list[dict[str, Any]], claimed: ClaimedScore) -> Reconstructi
 
 def _no(reason: str) -> ReconstructionPlan:
     return ReconstructionPlan(kind="unverifiable", reasons=(reason,))
+
+
+def _column_chains(
+    top: list[dict[str, Any]], split: dict[str, Any], pre: tuple[int, ...]
+) -> tuple[tuple[int, ...], ...]:
+    """Candidate chains of steps whose output was assigned into the frame before the split.
+
+    A candidate is fitted on all rows (the split input's row count) before the split, and is not
+    already traced by fingerprint (`pre`). It is a `fit_transform`, or a `fit` followed by a
+    `transform` of the same object. Candidates are linked into chains where one's output is
+    the next one's input; each chain runs from a step whose input no candidate produced.
+    """
+    rows = (split_input(split) or {}).get("rows")
+    if not isinstance(rows, int):
+        return ()
+    nodes: list[tuple[int, str | None, str | None]] = []  # (fit seq, input fp, output fp)
+    for e in top:
+        if e["seq"] >= split["seq"] or (e.get("x") or {}).get("rows") != rows:
+            continue
+        if e.get("module", "").startswith("imblearn") or "x_out" not in e:
+            continue
+        fit_seq: int | None = None
+        if e.get("call") == "fit_transform" and e["seq"] not in pre:
+            fit_seq = e["seq"]
+        elif e.get("call") == "transform":
+            fit = next(
+                (
+                    f
+                    for f in reversed(top)
+                    if f["seq"] < e["seq"]
+                    and f.get("call") == "fit"
+                    and f.get("obj") == e.get("obj")
+                ),
+                None,
+            )
+            if (
+                fit is not None
+                and (fit.get("x") or {}).get("rows") == rows
+                and fit["seq"] not in pre
+            ):
+                fit_seq = fit["seq"]
+        if fit_seq is not None:
+            nodes.append((fit_seq, (e.get("x") or {}).get("fp"), (e["x_out"] or {}).get("fp")))
+    produced = {out for _, _, out in nodes if out}
+    chains: list[tuple[int, ...]] = []
+
+    def extend(chain: tuple[int, ...], out: str | None) -> None:
+        children = [n for n in nodes if out and n[1] == out and n[0] not in chain]
+        if not children:
+            chains.append(chain)
+        for child in children:
+            extend((*chain, child[0]), child[2])
+
+    for seq, inp, out in nodes:
+        if inp not in produced:
+            extend((seq,), out)
+    return tuple(dict.fromkeys(chains))
 
 
 def _pre_split_seqs(top: list[dict[str, Any]], split: dict[str, Any]) -> tuple[int, ...]:
@@ -228,7 +292,9 @@ def _pre_split_seqs(top: list[dict[str, Any]], split: dict[str, Any]) -> tuple[i
     )
 
 
-def _cv(split: dict[str, Any], pre: tuple[int, ...], claimed: ClaimedScore) -> ReconstructionPlan:
+def _cv(
+    top: list[dict[str, Any]], split: dict[str, Any], pre: tuple[int, ...], claimed: ClaimedScore
+) -> ReconstructionPlan:
     if not claimed.metric.startswith("cv:"):
         return _no(
             f"a cross-validation call ran, but the claimed score ({claimed.metric}) is not its mean"
@@ -237,6 +303,7 @@ def _cv(split: dict[str, Any], pre: tuple[int, ...], claimed: ClaimedScore) -> R
         kind="cv",
         split_seq=split["seq"],
         pre_split_seqs=pre,
+        column_chains=_column_chains(top, split, pre),
         metric=claimed.metric.removeprefix("cv:"),
         claimed_value=claimed.value,
     )
@@ -286,6 +353,7 @@ def _holdout(
         kind="holdout",
         split_seq=split["seq"],
         pre_split_seqs=pre,
+        column_chains=_column_chains(top, split, pre),
         post_split_seqs=tuple(steps),
         final_seq=final["seq"],
         x_index=train[first_x_fp] // 2,
