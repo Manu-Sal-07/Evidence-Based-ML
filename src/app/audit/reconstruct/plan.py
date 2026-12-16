@@ -21,10 +21,12 @@ from __future__ import annotations
 
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.audit.inspect.structural import ancestors, first_split, split_input
-from app.audit.trace.model import ClaimedScore
+from app.audit.trace.model import METRIC_KWARGS, ClaimedScore
+
+_CV_CALLS = ("cross_val_score", "cross_validate", "cross_val_predict")
 
 PlanKind = Literal["holdout", "cv", "unverifiable"]
 _TRANSFORM_CALLS = ("fit_transform", "transform")
@@ -50,6 +52,9 @@ class ReconstructionPlan(BaseModel):
     x_index: int | None = None
     y_index: int | None = None
     metric: str | None = None
+    #: Holdout only: the allow-listed arguments the user's metric call was made with
+    #: (`hooks.METRIC_KWARGS`), e.g. `{"multi_class": "ovr"}`.
+    metric_kwargs: dict[str, str | int | float | bool | None] = Field(default_factory=dict)
     claimed_value: float | None = None
     reasons: tuple[str, ...] = ()
 
@@ -62,13 +67,44 @@ def build_plan(events: list[dict[str, Any]], claimed: ClaimedScore | None) -> Re
         return _no(
             "the claimed score is a search's own best_score_; replaying searches is not supported"
         )
-    split = first_split(top)
+    split = _claimed_cv_call(top, claimed) or first_split(top)
     if split is None:
         return _no("no train/test split or cross-validation call was traced")
     pre = _pre_split_seqs(top, split)
     if split["call"] == "train_test_split":
         return _holdout(top, split, pre, claimed)
     return _cv(split, pre, claimed)
+
+
+def _claimed_cv_call(top: list[dict[str, Any]], claimed: ClaimedScore) -> dict[str, Any] | None:
+    """The cross-validation call whose mean *is* the claimed score, when several ran.
+
+    A notebook that scores one model per target (seven `cross_val_score` calls) claims one of
+    them; replaying the first instead compares two different numbers and reports a divergence
+    that is the audit's own mistake.
+    """
+    if not claimed.metric.startswith("cv:"):
+        return None
+    for event in top:
+        scores = event.get("scores")
+        if (
+            event.get("call") in _CV_CALLS
+            and isinstance(scores, list)
+            and scores
+            and abs(sum(scores) / len(scores) - claimed.value) < 1e-9
+        ):
+            return event
+    return None
+
+
+def _safe_metric_kwargs(raw: Any) -> dict[str, str | int | float | bool | None]:
+    if not isinstance(raw, dict):
+        return {}
+    return {
+        k: v
+        for k, v in raw.items()
+        if k in METRIC_KWARGS and (v is None or isinstance(v, str | int | float | bool))
+    }
 
 
 def _no(reason: str) -> ReconstructionPlan:
@@ -148,6 +184,7 @@ def _holdout(
         x_index=train[first_x_fp] // 2,
         y_index=train[y_fp] // 2,
         metric=claimed.metric,
+        metric_kwargs=_safe_metric_kwargs(metric.get("kwargs")),
         claimed_value=claimed.value,
     )
 

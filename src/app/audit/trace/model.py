@@ -23,6 +23,13 @@ _PRINTED_TOLERANCE = 0.005
 _NUMBER = re.compile(r"(?<![\w.])-?\d+\.\d+(?![\w.])")
 
 
+#: Metric arguments a replay may pass back, so a multiclass `roc_auc_score(..., multi_class=
+#: "ovr")` is recomputed the way the user computed it. Allow-listed, scalar values only, and
+#: checked both where they are recorded (in the sandbox) and where the plan is built (on the
+#: host), because the trace is the untrusted container's output.
+METRIC_KWARGS = ("multi_class", "average", "pos_label")
+
+
 class ClaimedScore(BaseModel):
     value: float
     metric: str

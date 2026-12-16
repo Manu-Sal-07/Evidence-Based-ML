@@ -351,6 +351,16 @@ def _cv_summary(args: tuple, kwargs: dict, result: Any) -> dict[str, Any]:
     }
 
 
+def _metric_kwargs(kwargs: dict[str, Any]) -> dict[str, Any]:
+    from app.audit.trace.model import METRIC_KWARGS  # lazy, like Capture: the kernel stays lean
+
+    return {
+        k: kwargs[k]
+        for k in METRIC_KWARGS
+        if k in kwargs and (kwargs[k] is None or isinstance(kwargs[k], str | int | float | bool))
+    }
+
+
 def _metric_summary(name: str) -> Callable[..., dict[str, Any]]:
     def summarise(args: tuple, kwargs: dict, result: Any) -> dict[str, Any]:
         y_true = kwargs.get("y_true", args[0] if args else None)
@@ -359,7 +369,12 @@ def _metric_summary(name: str) -> Callable[..., dict[str, Any]]:
             value = float(result)
         except (TypeError, ValueError):
             value = None
-        return {"metric": name, "value": value, "y": describe(y_true)}
+        return {
+            "metric": name,
+            "value": value,
+            "y": describe(y_true),
+            "kwargs": _metric_kwargs(kwargs),
+        }
 
     return summarise
 

@@ -162,7 +162,7 @@ def _holdout(items: CaptureItems, plan: ReconstructionPlan, coverage: Coverage) 
         predicted = proba[:, 1] if proba.shape[1] == 2 else proba
     else:
         predicted = final.predict(x_test)
-    return float(metric(y_test, predicted))
+    return float(metric(y_test, predicted, **plan.metric_kwargs))
 
 
 def _cv(items: CaptureItems, plan: ReconstructionPlan, coverage: Coverage) -> float:

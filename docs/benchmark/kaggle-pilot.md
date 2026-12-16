@@ -234,3 +234,29 @@ change the reconstructor's scope (ADR-014), so that is a decision, not a fix.
 
 **Clause 3 count: still 0.** The four s4e3 candidates are pending a download (competition rules
 not yet accepted).
+
+### The four s4e3 candidates (2026-12-16)
+
+| Notebook | Verdict | Why |
+| --- | --- | --- |
+| `ddosad/ps4e3-starter-eda-lgbm-steel-plate-defects` | **TRUSTWORTHY** | Replayed exactly (0.8978). The scaler fitted before the split was measured and CLEARED: drop -0.00004. |
+| `nazimcherpanov/0-8922-steel-plate-defect-prediction` | **TRUSTWORTHY** | Replayed exactly (0.7228). No findings. The claimed number is one target's CV mean (one of seven per-target calls), not the notebook's average across targets. |
+| `kapturovalexander/kapturov-s-solution-of-ps-s4e3` | UNVERIFIABLE | Every validation and tuning cell is commented out. The live code only fits the final models, so there is no score to check. Correct as UNVERIFIABLE. |
+| `mehakiftikhar/ps4e3-steel-defect-prediction-xgboost` | UNVERIFIABLE | The claimed 0.8998 is the mean of seven separate per-target holdout AUCs. edml replays one scored model, not an aggregate of several. |
+
+**Two edml bugs were found and fixed on the way.** The first audit of the two TRUSTWORTHY notebooks
+was UNVERIFIABLE because of them:
+
+- The replay dropped the metric's arguments, so `roc_auc_score(..., multi_class="ovr")` failed on a
+  7-class target. Metric events now record allow-listed scalar arguments (`multi_class`,
+  `average`, `pos_label`). These are filtered again on the host, because the trace is untrusted
+  output, and passed back by the replay and the interventions.
+- With several cross-validation calls, the replay used the first one, while the claimed score was
+  another call's mean. The audit reported a divergence (0.8813 against 0.7228) that was its own
+  mistake. It now replays the call whose mean equals the claimed score. The fidelity check caught
+  the bug as designed, so no wrong verdict was produced.
+
+**These are the first two real notebooks edml has replayed exactly and judged.** Both are
+TRUSTWORTHY, and that is a correct result, not a failure. **Clause 3 count: still 0** verified
+inflations. Of the 11 candidates, 2 are judged, 9 are UNVERIFIABLE (reasons above), and 1 was a
+false INFLATED, since corrected.

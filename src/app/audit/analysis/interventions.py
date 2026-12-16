@@ -134,8 +134,9 @@ def load_setup(items: CaptureItems, plan: ReconstructionPlan) -> Setup:
     def holdout_scorer(model: Any, x: Any, t: Any) -> float:
         if plan.metric in PROBA_METRICS:
             proba = model.predict_proba(x)
-            return float(metric(t, proba[:, 1] if proba.shape[1] == 2 else proba))
-        return float(metric(t, model.predict(x)))
+            scored = proba[:, 1] if proba.shape[1] == 2 else proba
+            return float(metric(t, scored, **plan.metric_kwargs))
+        return float(metric(t, model.predict(x), **plan.metric_kwargs))
 
     return Setup(
         "holdout", raw_x, y, pre_steps, post, final, holdout_scorer,

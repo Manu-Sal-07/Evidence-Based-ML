@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 from collections.abc import Iterator
 from pathlib import Path
+from typing import Any
 
 import pytest
 
@@ -139,3 +140,82 @@ def test_each_planted_data_bug_yields_its_finding_and_nothing_else(name, results
     assert got == ([EXPECTED_DATA_FINDING[name]] if name in EXPECTED_DATA_FINDING else []), (
         "the clean notebook especially must produce no hypothesis"
     )
+
+
+# --- found on real Kaggle notebooks (docs/benchmark/kaggle-pilot.md, 2026-12-16) -------------
+
+MULTICLASS_HOLDOUT = """
+from sklearn.datasets import load_wine
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import roc_auc_score
+from sklearn.model_selection import train_test_split
+
+X, y = load_wine(return_X_y=True)
+X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.3, random_state=0)
+clf = LogisticRegression(max_iter=5000).fit(X_train, y_train)
+auc = roc_auc_score(y_test, clf.predict_proba(X_test), multi_class="ovr", average="macro")
+print(f"AUC: {auc}")
+"""
+
+ONE_CV_PER_TARGET = """
+import numpy as np
+from sklearn.datasets import make_classification
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import cross_val_score
+
+X, y = make_classification(n_samples=400, n_features=6, random_state=0)
+easy = y
+hard = np.where(np.random.default_rng(0).random(len(y)) < 0.35, 1 - y, y)
+for target in (easy, hard):
+    auc = cross_val_score(LogisticRegression(), X, target, scoring="roc_auc", cv=5).mean()
+    print(auc)
+"""
+
+
+def _trace_and_replay(code: str, tmp_path: Path) -> tuple[PipelineTrace, ReconstructionPlan, Any]:
+    script = tmp_path / "nb.py"
+    script.write_text(code, encoding="utf-8")
+    trace = LocalTraceRunner(total_timeout=300).run(script)
+    assert trace.ok and trace.artifact_dir, trace.error
+    plan = build_plan(trace.events, trace.claimed_score)
+    try:
+        return trace, plan, LocalAnalysisRunner(timeout=300).replay(Path(trace.artifact_dir), plan)
+    finally:
+        trace.discard_artifacts()
+
+
+def test_a_multiclass_auc_is_replayed_with_the_users_own_arguments(tmp_path) -> None:
+    # Was: "multi_class must be in ('ovo', 'ovr')", because the replay dropped the kwargs.
+    _, plan, result = _trace_and_replay(MULTICLASS_HOLDOUT, tmp_path)
+
+    assert plan.metric_kwargs == {"multi_class": "ovr", "average": "macro"}
+    assert result.status == "reproduced", result.reason
+
+
+def test_with_several_cv_calls_the_claimed_one_is_replayed(tmp_path) -> None:
+    # Was: the first call replayed against the last call's score, reported as a divergence.
+    trace, plan, result = _trace_and_replay(ONE_CV_PER_TARGET, tmp_path)
+
+    cv_calls = [
+        e for e in trace.events if e.get("depth") == 0 and e.get("call") == "cross_val_score"
+    ]
+    assert len(cv_calls) == 2
+    claimed_call = next(
+        e for e in cv_calls if abs(sum(e["scores"]) / len(e["scores"]) - plan.claimed_value) < 1e-9
+    )
+    assert plan.split_seq == claimed_call["seq"]
+    assert result.status == "reproduced", result.reason
+
+
+def test_metric_arguments_from_the_trace_are_allow_listed_scalars_only() -> None:
+    from app.audit.reconstruct.plan import _safe_metric_kwargs
+
+    hostile = {
+        "multi_class": "ovr",
+        "sample_weight": [1, 2],
+        "__class__": "x",
+        "average": {"nested": 1},
+        "pos_label": 1,
+    }
+    assert _safe_metric_kwargs(hostile) == {"multi_class": "ovr", "pos_label": 1}
+    assert _safe_metric_kwargs("not a dict") == {}
