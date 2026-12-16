@@ -260,3 +260,41 @@ was UNVERIFIABLE because of them:
 TRUSTWORTHY, and that is a correct result, not a failure. **Clause 3 count: still 0** verified
 inflations. Of the 11 candidates, 2 are judged, 9 are UNVERIFIABLE (reasons above), and 1 was a
 false INFLATED, since corrected.
+
+## Final state of the 11 candidates (2026-12-16)
+
+After ADR-024 (fold loops, per-target means), the post-split resampling fix and the ADR-018
+amendment (an untested hypothesis blocks TRUSTWORTHY). Every notebook was audited by the full
+Docker pipeline, unmodified.
+
+| Notebook | Replay | Verdict | Why |
+| --- | --- | --- | --- |
+| `ddosad/ps4e3-starter-eda-lgbm-steel-plate-defects` | exact | **TRUSTWORTHY** | Scaler before the split measured: drop -0.00004, CLEARED. |
+| `nazimcherpanov/0-8922-steel-plate-defect-prediction` | exact | **TRUSTWORTHY** | No hypotheses. The claim is one target's CV mean. |
+| `mehakiftikhar/ps4e3-steel-defect-prediction-xgboost` | exact | **TRUSTWORTHY** | The claim is the mean of 7 per-target holdouts (0.8954). Before ADR-024 a single target's 0.8998 was picked, because it fell within 0.005 of the printed mean. |
+| `mouadberqia/bank-churn-prediction-beginner-friendly-0-88959` | exact (2e-16) | UNVERIFIABLE | Fold-loop mean 0.8907. TF-IDF, PCA and label encoders fitted on all rows could not be tested: the frame was rebuilt, so the lineage was lost. Under the old policy this was TRUSTWORTHY. |
+| `hardikgarg03/bank-churn-random-forest-xgboost-and-lightbgm` | exact | UNVERIFIABLE | SMOTE after the split (correct) is now replayed. Time order measured and CLEARED. Label encoders before the split could not be tested (lineage). |
+| `hardikgarg03/obesity-risk-random-forest-xgboost-96-2-accuracy` | exact | UNVERIFIABLE | `Weight` drop 0.082 needs a person's confirmation (ADR-018, 2026-12-10). It is a legitimate feature: a false INFLATED before that rule. |
+| `moazeldsokyx/pgs4e2-highest-score-lgbm-hyperparameter-tuning` | exact | UNVERIFIABLE | `Weight` drop 0.116 needs confirmation. The same false positive, avoided on a notebook the rule was not written for. |
+| `kapturovalexander/kapturov-s-solution-of-ps-s4e3` | n/a | UNVERIFIABLE | All validation code is commented out. There is no score to check. |
+| `vishnupriyagarige/obesity-risk` | n/a | UNVERIFIABLE | No claimed score identified. Its accuracy comes from Optuna-tuned class thresholds. Out of scope; not investigated further. |
+| `abdmental01/bank-churn-lightgbm-and-catboost-0-8945` | n/a | UNVERIFIABLE | `fit(verbose=)` was removed in LightGBM 4 (version drift). |
+| `aspillai/bank-churn-dataset-classification-lightgbm` | n/a | UNVERIFIABLE | `fit(early_stopping_rounds=)` was removed in LightGBM 4 (version drift). |
+
+**Totals:** 7 of 11 replay their claimed score exactly. 3 are TRUSTWORTHY, 8 UNVERIFIABLE and
+**0 INFLATED**. **Clause 3: 0 verified inflations.**
+
+### What the pilot showed
+
+- **Replay works on real notebooks.** It reached 7 of 11, up from 0 at the start of the pilot.
+  Every gap was in recognising the shape of a notebook's evaluation, and each fix was checked
+  against the 33-case benchmark, which stayed unchanged throughout.
+- **No inflation was found in this sample.** These are public, popular Playground notebooks. Their
+  authors mostly split before resampling, or fitted only label-free transforms early. The two
+  candidate leaks the tool raised (`Weight`, twice) were legitimate features. The verdict policy
+  now routes such findings to a person instead of asserting them.
+- **The remaining blockers are not edml's to remove:** library-version drift (2), notebooks with
+  nothing to check (2), and lineage broken by rebuilding a frame (2). The last is the next
+  engineering target if the pilot continues: tracing column assignments into a frame.
+- This is a sample of 30 notebooks, chosen by a rule fixed beforehand. It does not estimate how
+  often Kaggle notebooks are inflated. It shows that these 11 are not, as far as edml can measure.
