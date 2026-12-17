@@ -126,3 +126,13 @@ staging, once by `_stage_sklearn_data`). Both data directories are now skipped b
 (`container_entry.DATA_DIRNAMES`); the regression test was checked to fail on the old behaviour.
 
 Competition data is not redistributable and is never committed: `realworld/cases/` is ignored.
+
+## Amendment 2026-12-17: Kaggle's working directory
+
+A Kaggle case (one with `.kaggle-input/` beside the notebook) now runs with Kaggle's own working
+directory, `/kaggle/working` (physically `/tmp/kaggle-working`), and `/tmp/input` links to the
+read-only data, so the older `../input/<source>/file.csv` form resolves exactly as it does on
+Kaggle. Before this, 7 of the 16 notebooks in ADR-026's sample 2 failed with FileNotFoundError on
+data they were given. Non-Kaggle cases are unchanged: they keep their staged directory, so a
+sibling file read by relative path still works. The user's code is not touched (ADR-014).
+Test: `test_relative_input_and_working_paths_resolve_as_on_kaggle`, failing before the change.

@@ -45,20 +45,24 @@ def _image_available() -> None:
         pytest.skip("trace image not built")
 
 
-def _notebook(path: Path) -> None:
+def _notebook(path: Path, sources: list[str] = _CELLS) -> None:
     cells = [
         {"cell_type": "code", "execution_count": None, "metadata": {}, "outputs": [], "source": c}
-        for c in _CELLS
+        for c in sources
     ]
     doc = {"cells": cells, "metadata": {}, "nbformat": 4, "nbformat_minor": 5}
     path.write_text(json.dumps(doc), encoding="utf-8")
 
 
-def test_a_kaggle_notebook_reads_input_and_writes_working_unmodified(tmp_path: Path) -> None:
-    data = tmp_path / ".kaggle-input" / "demo-comp"
+def _data(case: Path) -> None:
+    data = case / ".kaggle-input" / "demo-comp"
     data.mkdir(parents=True)
     rows = ["a,b,target"] + [f"{i % 7},{(i * 3) % 5},{int(i % 7 > 3)}" for i in range(200)]
     (data / "train.csv").write_text("\n".join(rows) + "\n", encoding="utf-8")
+
+
+def test_a_kaggle_notebook_reads_input_and_writes_working_unmodified(tmp_path: Path) -> None:
+    _data(tmp_path)
     _notebook(tmp_path / "kaggle.ipynb")
 
     trace = DockerTraceRunner().run(tmp_path / "kaggle.ipynb")
@@ -67,6 +71,28 @@ def test_a_kaggle_notebook_reads_input_and_writes_working_unmodified(tmp_path: P
         assert "wrote ['models', 'submission.csv']" in trace.stdout
         assert trace.claimed_score is not None and trace.claimed_score.metric == "accuracy_score"
         assert any(e.get("call") == "train_test_split" for e in trace.events)
+    finally:
+        trace.discard_artifacts()
+
+
+def test_relative_input_and_working_paths_resolve_as_on_kaggle(tmp_path: Path) -> None:
+    # Older Kaggle notebooks read `../input/<source>/...` from /kaggle/working. Seven of 16 in
+    # ADR-026's sample 2 failed on exactly this before the working directory matched Kaggle's.
+    _data(tmp_path)
+    cells = [
+        _CELLS[0],
+        _CELLS[1].replace("'/kaggle/input/", "'../input/"),
+        _CELLS[2],
+        "import os\npd.DataFrame({'id': [1]}).to_csv('submission.csv', index=False)\n"
+        "print('cwd files:', sorted(os.listdir('/kaggle/working')))",
+    ]
+    _notebook(tmp_path / "old_kaggle.ipynb", cells)
+
+    trace = DockerTraceRunner().run(tmp_path / "old_kaggle.ipynb")
+    try:
+        assert trace.ok, trace.error
+        assert "cwd files: ['submission.csv']" in trace.stdout
+        assert trace.claimed_score is not None
     finally:
         trace.discard_artifacts()
 

@@ -508,14 +508,25 @@ def _estimator_classes() -> list[type]:
     return classes
 
 
+#: Written beside the trace when the capture could not be written, with the reason.
+CAPTURE_ERROR_NAME = "capture_error.txt"
+
+
 def finalize() -> None:
     """Write the capture artifact. Idempotent; also registered with `atexit`,
     so a notebook whose last cell failed still leaves one."""
     capture, _state.capture = _state.capture, None
     if capture is None:
         return
-    with contextlib.suppress(Exception):  # never turn a finished run into a failed one
+    try:
         capture.finalize()
+    except BaseException as exc:  # noqa: BLE001 - never turn a finished run into a failed one
+        # ...but never lose the reason either: without it a missing capture reads as a bare
+        # FileNotFoundError downstream (found on a real notebook, 2026-12-17).
+        with contextlib.suppress(Exception):
+            (capture.directory / CAPTURE_ERROR_NAME).write_text(
+                f"{type(exc).__name__}: {exc}"[:500], encoding="utf-8"
+            )
 
 
 def install(out: str | os.PathLike[str] | None = None, seed_offset: int = 0) -> None:

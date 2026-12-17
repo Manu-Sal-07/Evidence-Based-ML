@@ -126,3 +126,27 @@ def test_a_single_slow_cell_trips_the_cell_timeout(tmp_path: Path) -> None:
 
     assert result.timed_out
     assert time.monotonic() - started < 60
+
+
+_FIT_THEN_HOLD_SHUTDOWN = (
+    "import atexit, time\n"
+    "import numpy as np\n"
+    "from sklearn.linear_model import LogisticRegression\n"
+    "LogisticRegression().fit(np.random.rand(20, 2), [0, 1] * 10)\n"
+    # Registered after the hooks' own handler, so it runs first at exit and holds the kernel
+    # past jupyter_client's shutdown wait: the kernel is killed before atexit reaches ours.
+    "atexit.register(time.sleep, 60)"
+)
+
+
+@pytest.mark.parametrize("fails", [False, True])
+def test_the_capture_is_written_before_the_kernel_shuts_down(tmp_path: Path, fails: bool) -> None:
+    # A real notebook's capture was lost: it was written only by atexit during shutdown.
+    cells = [_FIT_THEN_HOLD_SHUTDOWN] + (["raise ValueError('late')"] if fails else [])
+    nb = _write_notebook(tmp_path / "hold.ipynb", *cells)
+
+    result = run_notebook(nb, tmp_path / "t.jsonl", cell_timeout=60, total_timeout=120)
+
+    assert result.ok is not fails
+    assert (tmp_path / "capture.pkl").is_file()
+    assert (tmp_path / "capture_index.json").is_file()

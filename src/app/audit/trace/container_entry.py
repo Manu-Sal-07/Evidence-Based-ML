@@ -55,6 +55,10 @@ MAX_SKLEARN_DATA_BYTES = 256 * 1024 * 1024
 #: and harmless.
 KAGGLE_INPUT_DIRNAME = ".kaggle-input"
 KAGGLE_WORKING_DIR = Path("/tmp/kaggle-working")  # noqa: S108 - the sandbox's own tmpfs
+#: Kaggle runs a notebook in /kaggle/working, and older notebooks read `../input/<source>/...`.
+#: The working directory is physically KAGGLE_WORKING_DIR, so its `../input` is this path,
+#: linked to the read-only data for Kaggle cases only.
+KAGGLE_RELATIVE_INPUT = KAGGLE_WORKING_DIR.parent / "input"
 #: Data directories beside a notebook that staging must not copy: the OpenML cache is staged by
 #: `_stage_sklearn_data`, and Kaggle data is read in place. Copying them would spend
 #: `MAX_STAGE_BYTES` on data before the notebook itself, and staging stops at the first file
@@ -181,6 +185,23 @@ def _write_result(ok: bool, timed_out: bool, error: str | None, stdout: str) -> 
     )
 
 
+def _kaggle_cwd() -> Path | None:
+    """Kaggle's own working directory, for a Kaggle case only (ADR-022, amended 2026-12-17).
+
+    A Kaggle notebook runs in /kaggle/working; one that reads `../input/<source>/file.csv`
+    then reaches /kaggle/input. Without this, it ran beside its staged copy and failed with
+    FileNotFoundError on data it was given. None for every other case, which keeps its
+    staged directory, so a sibling file read by relative path still works.
+    """
+    data = INPUT_DIR / KAGGLE_INPUT_DIRNAME
+    if not data.is_dir() or not KAGGLE_WORKING_DIR.is_dir():
+        return None
+    with contextlib.suppress(OSError):
+        if not KAGGLE_RELATIVE_INPUT.exists():
+            KAGGLE_RELATIVE_INPUT.symlink_to(data, target_is_directory=True)
+    return KAGGLE_WORKING_DIR
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m app.audit.trace.container_entry")
     parser.add_argument("--target", required=True)
@@ -194,6 +215,7 @@ def main(argv: list[str] | None = None) -> int:
         KAGGLE_WORKING_DIR.mkdir(parents=True, exist_ok=True)
     _stage_sklearn_data()
     target = _stage_input(INPUT_DIR / _safe_name(args.target))
+    cwd = _kaggle_cwd() or target.parent
     trace = OUTPUT_DIR / TRACE_NAME
     if target.suffix == ".ipynb":
         outcome = run_notebook(
@@ -202,6 +224,7 @@ def main(argv: list[str] | None = None) -> int:
             cell_timeout=args.cell_timeout,
             total_timeout=args.total_timeout,
             seed_offset=args.seed_offset,
+            cwd=cwd,
         )
         _write_result(outcome.ok, outcome.timed_out, outcome.error, outcome.stdout)
         return 0
@@ -221,7 +244,7 @@ def main(argv: list[str] | None = None) -> int:
                 capture_output=True,
                 text=True,
                 timeout=args.total_timeout,
-                cwd=target.parent,  # the staged, writable copy when staging worked
+                cwd=cwd,  # Kaggle's working dir, else the staged, writable copy
                 check=False,
             )
         except subprocess.TimeoutExpired as exc:

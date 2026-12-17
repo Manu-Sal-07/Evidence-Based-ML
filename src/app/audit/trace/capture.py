@@ -49,6 +49,10 @@ class Capture:
         self._items: list[tuple[str, str, int, Any]] = []  # (key, kind, seq, payload)
         self._dropped = 0
 
+    @property
+    def directory(self) -> Path:
+        return self._dir
+
     # --- recording (called from hooks, depth-0 calls only) -------------------
 
     def _keep_data(self, seq: int, value: Any, describe: Any) -> str | None:

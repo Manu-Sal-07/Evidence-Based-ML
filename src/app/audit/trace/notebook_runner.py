@@ -22,6 +22,7 @@ Three things make this safe to rely on, all decided in ADR-015, Rule 3:
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import sys
 import threading
 import warnings
@@ -104,6 +105,20 @@ def _collect_stdout(cell: Any) -> str:
     return "".join(chunks)
 
 
+#: Run after the last cell. The capture used to be written only by `atexit` while the kernel
+#: shut down, and jupyter_client kills a kernel that has not exited within a few seconds, so a
+#: large capture was lost with no reason given (a real notebook, 2026-12-17).
+_FINALIZE_SOURCE = "from app.audit.trace import hooks as _edml_hooks\n_edml_hooks.finalize()\n"
+
+
+def _finalize_in_kernel(client: NotebookClient, nb: Any) -> None:
+    cell = nbformat.v4.new_code_cell(_FINALIZE_SOURCE)
+    cell.metadata["tags"] = [HIDDEN_CELL_TAG]
+    nb.cells.append(cell)
+    with contextlib.suppress(Exception):  # atexit remains the fallback
+        client.execute_cell(cell, len(nb.cells) - 1)
+
+
 def run_notebook(
     notebook: Path,
     trace_out: Path,
@@ -111,6 +126,7 @@ def run_notebook(
     cell_timeout: int = 600,
     total_timeout: int = 1800,
     seed_offset: int = 0,
+    cwd: Path | None = None,
 ) -> NotebookRunResult:
     if sys.platform == "win32":
         # zmq needs a selector loop; the default Proactor loop works only via
@@ -131,7 +147,7 @@ def run_notebook(
         timeout=cell_timeout,
         kernel_name="python3",
         allow_errors=False,
-        resources={"metadata": {"path": str(notebook.parent)}},
+        resources={"metadata": {"path": str(cwd or notebook.parent)}},
     )
     result = NotebookRunResult(ok=False)
     watchdog_fired = threading.Event()
@@ -150,12 +166,17 @@ def run_notebook(
             timer = threading.Timer(total_timeout, _on_budget_exhausted)
             timer.daemon = True
             timer.start()
-            for index, cell in enumerate(nb.cells):
-                if cell.cell_type != "code":
-                    continue
-                client.execute_cell(cell, index)
-                result.cells_run += 1
-                result.stdout += _collect_stdout(cell)
+            try:
+                for index, cell in enumerate(nb.cells):
+                    if cell.cell_type != "code":
+                        continue
+                    client.execute_cell(cell, index)
+                    result.cells_run += 1
+                    result.stdout += _collect_stdout(cell)
+            except CellExecutionError:
+                _finalize_in_kernel(client, nb)  # the kernel is alive: keep what was captured
+                raise
+            _finalize_in_kernel(client, nb)
         result.ok = True
     except CellTimeoutError:
         result.timed_out = True

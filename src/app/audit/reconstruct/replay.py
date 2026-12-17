@@ -58,6 +58,14 @@ class CaptureItems:
         return self.get(f"data:{fp}")
 
 
+def _why_missing(directory: Path, exc: Exception) -> str:
+    """The trace's own reason when it could not write the capture, else the exception's type."""
+    note = directory / "capture_error.txt"
+    if isinstance(exc, FileNotFoundError) and note.is_file():
+        return "the trace could not write it: " + note.read_text(encoding="utf-8")[:300]
+    return type(exc).__name__
+
+
 def replay(
     directory: Path,
     plan: ReconstructionPlan,
@@ -78,7 +86,10 @@ def replay(
         items = CaptureItems(directory)
     except Exception as exc:  # noqa: BLE001
         return _unverifiable(
-            plan, tolerance, coverage, f"the capture could not be opened ({type(exc).__name__})"
+            plan,
+            tolerance,
+            coverage,
+            f"the capture could not be opened ({_why_missing(directory, exc)})",
         )
     try:
         score = _score(items, plan, coverage)
