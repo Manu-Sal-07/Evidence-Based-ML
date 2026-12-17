@@ -74,3 +74,31 @@ was seen.
 - If fewer than 3, ADR-023 stands, and this ADR records the second honest attempt.
 - Notebooks and data stay local and uncommitted; references are recorded so the sample can be
   re-pulled.
+
+## Amendment 2026-12-17: sample 1 yielded nothing; sample 2 pre-registered
+
+**Sample 1, as run** (details in `docs/benchmark/kaggle-smote-sample.md`): `--language python`
+is rejected by the API ("Not found"), so the listing ran without it and language was taken from
+each kernel's metadata. `--kernel-type notebook` was accepted but not applied. Of the 100
+listed: 66 R / R Markdown, 34 Python (33 `.py` scripts, mostly 2017–2019). **0 passed the
+pattern check**: where a Python notebook resampled at all, it did so after its first split, or
+with the pre-0.4 `fit_sample` name (13), which the rule does not count and the image's imblearn
+no longer has. No notebook was audited, so nothing below is informed by an audit outcome; it is
+informed only by the listing's mechanics failing.
+
+**Sample 2 (fixed before listing):**
+
+- **Listing:** `kaggle kernels list --dataset <d> --sort-by voteCount --page-size 100 -v`, for
+  `fedesoriano/stroke-prediction-dataset` (5,110 rows, ~5% positive) and
+  `blastchar/telco-customer-churn` (7,043 rows, ~26% positive). Chosen for being small,
+  imbalanced binary-classification datasets with one CSV, where resampling is a common move;
+  not for any knowledge of their notebooks, none of which has been opened. A third,
+  `uciml/pima-indians-diabetes-database`, was dropped because its files are forbidden through
+  the API.
+- **Language:** from each kernel's metadata (`python` only).
+- **Pattern, widened, still static:** (A) a `.fit_resample(` before the first split/CV call, as
+  in sample 1; **or** (B) a `.fit_resample(` followed later by a `cross_val_score(`,
+  `cross_validate(`, `GridSearchCV(`, `RandomizedSearchCV(` or `.split(` call: cross-validating
+  on resampled rows. The audit, not the pattern, decides whether (B) inflates the claimed score.
+- **Then** checks 1–4 and the data check as in sample 1. **Audit** the first 20 that pass,
+  alternating between the two datasets in vote order. Verification rules unchanged.
