@@ -18,7 +18,7 @@ fold-safe encoder does), not a change to the user's own run, which is never alte
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 import numpy as np
@@ -37,6 +37,12 @@ class ColumnChain:
     targets: tuple[np.ndarray | None, ...]  # each step's y, when it was fitted with one
     inp: Any
     columns: tuple[Any, ...]
+    #: Per step: densify its input first (the user wrote `.toarray()` between two steps).
+    dense: tuple[bool, ...] = ()
+    #: Fit with `fit_transform` rather than `fit` then `transform`. Not the same numbers for
+    #: every step (randomized PCA differs by ~1e-2), so the mode that reproduces the user's
+    #: own columns is the one used, and the same mode is used inside the folds.
+    joint: bool = True
 
 
 def resolve(
@@ -53,23 +59,90 @@ def resolve(
     found: list[ColumnChain] = []
     why: list[str] = []
     claimed: set[Any] = set()
+    loaded: list[tuple[tuple[int, ...], ColumnChain]] = []
     for seqs in chains:
         try:
             chain = _load(seqs, items)
-            if chain is None:
-                why.append(f"steps {list(seqs)}: their input was not captured")
-                continue
-            out = _dense(_fit_transform_all(chain, np.arange(_rows(chain.inp)), fresh, 0)[0])
-            columns = _locate(out, frame, claimed)
-        except Exception as exc:  # noqa: BLE001 - user steps can raise anything
-            why.append(f"steps {list(seqs)}: refitting raised {type(exc).__name__}")
+        except Exception as exc:  # noqa: BLE001 - a corrupt or missing item
+            why.append(f"steps {list(seqs)}: could not be loaded ({type(exc).__name__})")
             continue
-        if columns is None:
-            why.append(f"steps {list(seqs)}: their output is not among the model's input columns")
+        if chain is None:
+            why.append(f"steps {list(seqs)}: their input was not captured")
             continue
-        claimed.update(columns)
-        found.append(ColumnChain(chain.steps, chain.targets, chain.inp, tuple(columns)))
+        loaded.append((seqs, chain))
+    used: set[int] = set()
+    for i, (seqs, chain) in enumerate(loaded):
+        if i in used:
+            continue
+        label = list(seqs)
+        while True:
+            try:
+                located = _place(chain, frame, claimed, fresh)
+            except Exception as exc:  # noqa: BLE001 - user steps can raise anything
+                why.append(f"steps {label}: refitting raised {type(exc).__name__}")
+                break
+            if located is not None:
+                claimed.update(located.columns)
+                found.append(located)
+                break
+            # Not in the frame itself: perhaps fed, densified, into a later step (`.toarray()`
+            # between TF-IDF and PCA breaks the fingerprint link the plan used).
+            j = _consumer(chain, loaded, used, i, fresh)
+            if j is None:
+                why.append(f"steps {label}: their output is not among the model's input columns")
+                break
+            used.add(j)
+            later_seqs, later = loaded[j]
+            label += list(later_seqs)
+            chain = ColumnChain(
+                chain.steps + later.steps,
+                chain.targets + later.targets,
+                chain.inp,
+                (),
+                dense=_flags(chain) + (True,) + _flags(later)[1:],
+            )
     return found, why
+
+
+def _flags(chain: ColumnChain) -> tuple[bool, ...]:
+    return chain.dense or (False,) * len(chain.steps)
+
+
+def _place(
+    chain: ColumnChain, frame: pd.DataFrame, taken: set[Any], fresh: Callable[[Any, int], Any]
+) -> ColumnChain | None:
+    """`chain` with the columns it wrote and the fit mode that reproduces them, else None."""
+    rows = np.arange(_rows(chain.inp))
+    for joint in (True, False):
+        candidate = replace(chain, joint=joint)
+        out = _dense(_fit_transform_all(candidate, rows, fresh, 0)[0])
+        columns = _locate(out, frame, taken)
+        if columns is not None:
+            return replace(candidate, columns=tuple(columns))
+    return None
+
+
+def _consumer(
+    chain: ColumnChain,
+    loaded: list[tuple[tuple[int, ...], ColumnChain]],
+    used: set[int],
+    after: int,
+    fresh: Callable[[Any, int], Any],
+) -> int | None:
+    """The later chain whose captured input *is* this chain's output, made dense."""
+    out = _dense(_fit_transform_all(chain, np.arange(_rows(chain.inp)), fresh, 0)[0])
+    for j in range(after + 1, len(loaded)):
+        if j in used:
+            continue
+        inp = loaded[j][1].inp
+        if isinstance(inp, pd.DataFrame | pd.Series) or not hasattr(inp, "shape"):
+            continue
+        dense = _dense(inp)
+        if dense.shape == out.shape and np.allclose(
+            dense.astype(float), out.astype(float), rtol=_RTOL, atol=_ATOL
+        ):
+            return j
+    return None
 
 
 def apply_in_fold(
@@ -111,18 +184,42 @@ def _fit_transform_all(
     """Fit each step on `fit_rows` of its input, then transform *every* row through it."""
     current = chain.inp
     fitted: list[Any] = []
-    for step, target in zip(chain.steps, chain.targets, strict=True):
+    dense = _flags(chain)
+    every = bool(np.array_equal(fit_rows, np.arange(_rows(current))))
+    for step, target, densify in zip(chain.steps, chain.targets, dense, strict=True):
+        if densify:
+            current = _dense(current)
         model = fresh(step, repeat)
         subset = _take(current, fit_rows)
         if _is_label_encoder(model):
             model.fit(np.asarray(subset).ravel())
-        elif target is not None:
-            model.fit(subset, target[fit_rows])
+            current = _transform(model, current)
         else:
-            model.fit(subset)
-        current = _transform(model, current)
+            y = None if target is None else target[fit_rows]
+            if chain.joint:
+                # What a fold-safe notebook writes: fit_transform on the training rows,
+                # transform on the rest.
+                args = (subset,) if y is None else (subset, y)
+                fit_out = model.fit_transform(*args)
+                if every:
+                    current = fit_out
+                else:
+                    current = _overwrite(model.transform(current), fit_rows, fit_out)
+            else:
+                model.fit(*((subset,) if y is None else (subset, y)))
+                current = model.transform(current)
         fitted.append(model)
     return current, fitted
+
+
+def _overwrite(values: Any, rows: np.ndarray, fit_out: Any) -> Any:
+    if hasattr(values, "tolil"):  # sparse: rebuild densely only if needed by the next step
+        values = values.tolil()
+        values[rows] = fit_out
+        return values.tocsr()
+    values = np.array(values, copy=True)
+    values[rows] = np.asarray(fit_out)
+    return values
 
 
 def _transform(model: Any, values: Any) -> Any:

@@ -94,6 +94,60 @@ print("Accuracy:", accuracy_score(y_te, LogisticRegression().fit(X_tr, y_tr).pre
 """
 
 
+# The mouadberqia bank-churn shape: TF-IDF, `.toarray()`, randomized PCA, concatenated as new
+# columns, then a label encoder and a hand-written fold loop. `.toarray()` breaks the fingerprint
+# link, and randomized PCA's fit_transform is not fit().transform() (they differ by ~1e-2).
+TFIDF_PCA = """
+import numpy as np, pandas as pd
+from sklearn.decomposition import PCA
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import roc_auc_score
+from sklearn.model_selection import KFold
+from sklearn.preprocessing import LabelEncoder
+
+rng = np.random.default_rng(0)
+n = 1200
+df = pd.DataFrame({
+    "surname": ["".join(rng.choice(list("abcdefgh"), 5)) for _ in range(n)],
+    "geo": rng.choice(["F", "S", "G"], n),
+    "age": rng.integers(18, 80, n),
+})
+df["exited"] = ((df["age"] > 50) ^ (rng.random(n) < 0.15)).astype(int)
+tfidf = TfidfVectorizer(analyzer="char", ngram_range=(2, 3), max_features=150)
+dense = tfidf.fit_transform(df["surname"]).toarray()
+pcs = PCA(n_components=4, random_state=0).fit_transform(dense)
+df = pd.concat([df, pd.DataFrame(pcs, columns=[f"p{i}" for i in range(4)])], axis="columns")
+df = df.drop(columns="surname")
+df["geo"] = LabelEncoder().fit_transform(df["geo"])
+X, y = df.drop(columns="exited"), df["exited"]
+scores = []
+for tr, va in KFold(n_splits=5, shuffle=True, random_state=0).split(X, y):
+    m = LogisticRegression(max_iter=500).fit(X.iloc[tr], y.iloc[tr])
+    scores.append(roc_auc_score(y.iloc[va], m.predict_proba(X.iloc[va])[:, 1]))
+print("Mean AUC:", round(float(np.mean(scores)), 6))
+"""
+
+# One step reaches the model; another, also fitted on all rows, does not.
+PARTIAL = """
+import numpy as np, pandas as pd
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import accuracy_score
+from sklearn.model_selection import train_test_split
+from sklearn.preprocessing import LabelEncoder, StandardScaler
+
+rng = np.random.default_rng(4)
+n = 800
+df = pd.DataFrame({"geo": rng.choice(["F", "S", "G"], n), "a": rng.normal(size=n)})
+df["y"] = (df["a"] + rng.normal(size=n) > 0).astype(int)
+df["geo"] = LabelEncoder().fit_transform(df["geo"])     # reaches the model
+_ = StandardScaler().fit_transform(df[["a"]] * 3.0)      # fitted on all rows, never used
+X, y = df[["geo", "a"]], df["y"]
+X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.25, random_state=3)
+print("Accuracy:", accuracy_score(y_te, LogisticRegression().fit(X_tr, y_tr).predict(X_te)))
+"""
+
+
 def _audit(code: str, tmp_path: Path):
     notebook = tmp_path / "nb.py"
     notebook.write_text(code, encoding="utf-8")
@@ -146,3 +200,22 @@ def test_an_ambiguous_or_constant_match_identifies_nothing() -> None:
     assert _locate(np.array([[1], [2], [3]]), frame, set()) is None  # a or b?
     assert _locate(np.array([[5], [5], [5]]), frame, set()) is None  # constant
     assert _locate(np.array([[1], [2], [3]]), frame[["a", "c"]], set()) == ["a"]
+
+
+def test_tfidf_densified_into_randomized_pca_is_moved_not_skipped(tmp_path) -> None:
+    # Before the fix only the label encoder moved and the change was exactly 0.0, reported as
+    # "TfidfVectorizer, PCA, LabelEncoder ... CLEARED". Refitting PCA per fold must move the score.
+    result = _audit(TFIDF_PCA, tmp_path)
+
+    finding = _move(result)
+    assert finding.status in (FindingStatus.CLEARED, FindingStatus.SUSPECTED), finding.detail
+    assert finding.measured_drop is not None and finding.measured_drop != 0.0
+
+
+def test_a_partial_move_is_never_reported_as_tested(tmp_path) -> None:
+    result = _audit(PARTIAL, tmp_path)
+
+    finding = _move(result)
+    assert finding.status is FindingStatus.UNVERIFIABLE
+    assert "not every step" in finding.detail.get("reason", "")
+    assert result.verdict is Verdict.UNVERIFIABLE

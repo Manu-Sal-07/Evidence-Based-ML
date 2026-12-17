@@ -287,6 +287,14 @@ def run_repeat(setup: Setup, variant: Variant, repeat: int) -> float:
             x = step.fit_transform(x, y)
 
     in_folds = setup.column_chains if variant.move_transformers else []
+    if variant.move_transformers and setup.column_notes:
+        # A partial move can only under-correct, so it must never clear the whole hypothesis.
+        raise Unsupported(
+            "not every step fitted before the split could be traced into the model's input "
+            "columns, so moving only some of them would not test the hypothesis ("
+            + "; ".join(setup.column_notes)
+            + ")"
+        )
     if in_folds and (variant.dedupe or resampled_outside):
         raise Unsupported(
             "a step assigned into the frame cannot be moved into the folds when rows are "

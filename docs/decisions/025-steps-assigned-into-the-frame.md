@@ -59,3 +59,26 @@ Option 2.
   different input. Neither matches, so both stay UNVERIFIABLE.
 - The reference pipeline (`report/reference.py`) does not yet write these steps into its
   corrected code. Verdicts and corrected scores do not depend on it.
+
+## Amendment 2026-12-17: partial moves, fit mode, densified links
+
+The first version reported a false CLEARED on a real notebook (`docs/benchmark/kaggle-pilot.md`,
+addendum 2026-12-17). Four changes:
+
+- **A partial move is never a test.** If any candidate step cannot be matched, the finding is
+  UNVERIFIABLE and lists every unmatched step with its reason. Moving some steps can only
+  under-correct, so it must not CLEAR the hypothesis. (It could in principle still CONFIRM; not
+  built, because nothing needs it yet.)
+- **Fit mode by value.** Each chain is refitted with `fit_transform` and, failing a match, with
+  `fit` then `transform`; the mode that reproduces the user's columns is kept and used inside the
+  folds (`fit_transform` on the training rows, `transform` on the rest). Randomized PCA differs
+  between the two by ~1e-2.
+- **Densified links.** A chain whose output is not in the frame is joined to a later chain whose
+  captured input equals that output made dense (`.toarray()` between TF-IDF and PCA).
+- **Fewer false candidates.** A step whose output some other traced call consumed (another
+  target's split, another model's fit) is not a candidate: its lineage is known, and had it fed
+  this model it would already be traced as a pre-split step. Without this, the partial-move rule
+  turned a per-target leak from INFLATED into UNVERIFIABLE.
+
+Tests: `test_tfidf_densified_into_randomized_pca_is_moved_not_skipped` and
+`test_a_partial_move_is_never_reported_as_tested`, both failing on the first version.

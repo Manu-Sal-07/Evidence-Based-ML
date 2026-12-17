@@ -272,7 +272,7 @@ Docker pipeline, unmodified.
 | `ddosad/ps4e3-starter-eda-lgbm-steel-plate-defects` | exact | **TRUSTWORTHY** | Scaler before the split measured: drop -0.00004, CLEARED. |
 | `nazimcherpanov/0-8922-steel-plate-defect-prediction` | exact | **TRUSTWORTHY** | No hypotheses. The claim is one target's CV mean. |
 | `mehakiftikhar/ps4e3-steel-defect-prediction-xgboost` | exact | **TRUSTWORTHY** | The claim is the mean of 7 per-target holdouts (0.8954). Before ADR-024 a single target's 0.8998 was picked, because it fell within 0.005 of the printed mean. |
-| `mouadberqia/bank-churn-prediction-beginner-friendly-0-88959` | exact (2e-16) | UNVERIFIABLE | Fold-loop mean 0.8907. TF-IDF, PCA and label encoders fitted on all rows could not be tested: the frame was rebuilt, so the lineage was lost. Under the old policy this was TRUSTWORTHY. After ADR-025 the move is attempted, but the analysis container hit its 900 s limit, so it remains untested. |
+| `mouadberqia/bank-churn-prediction-beginner-friendly-0-88959` | exact (2e-16) | UNVERIFIABLE | Fold-loop mean 0.8907. TF-IDF, PCA and label encoders fitted on all rows could not be tested: the frame was rebuilt, so the lineage was lost. Under the old policy this was TRUSTWORTHY. After ADR-025, and with the analysis limit raised to 3600 s, the TF-IDF and PCA inputs (175,034 × 1,000 dense) are over the capture's 50M-cell budget, so those steps cannot be refitted and it remains untested. |
 | `hardikgarg03/bank-churn-random-forest-xgboost-and-lightbgm` | exact | **TRUSTWORTHY** | SMOTE after the split (correct) is now replayed. Time order measured and CLEARED. Label encoders written into the frame before the split are now traced (ADR-025): refitted per fold, change 0.0000, CLEARED. |
 | `hardikgarg03/obesity-risk-random-forest-xgboost-96-2-accuracy` | exact | UNVERIFIABLE | `Weight` drop 0.082 needs a person's confirmation (ADR-018, 2026-12-10). It is a legitimate feature: a false INFLATED before that rule. |
 | `moazeldsokyx/pgs4e2-highest-score-lgbm-hyperparameter-tuning` | exact | UNVERIFIABLE | `Weight` drop 0.116 needs confirmation. The same false positive, avoided on a notebook the rule was not written for. |
@@ -312,6 +312,35 @@ notebooks blocked by lineage:
   per fold inside a hand-written loop around a voting ensemble ran past the analysis
   container's 900 s limit. It is still **UNVERIFIABLE**, now with a time limit as the reason
   rather than lineage.
+
+### Addendum 2026-12-17: a false CLEARED caught, and the 900 s limit raised
+
+Re-auditing `mouadberqia` with the analysis limit raised to 3600 s (in the audit script only;
+the default stays 900 s) gave **TRUSTWORTHY with a change of exactly 0.0000**. That was wrong.
+A local reproduction of the notebook's shape showed that only the label encoder had been moved
+into the folds (refitting a label encoder per fold reproduces the same codes, hence the zero),
+while TF-IDF and PCA were silently skipped, and the finding still named all three as tested.
+Three faults in ADR-025's first version, all fixed (see ADR-025's amendment):
+
+1. Steps that could not be matched were dropped without a word, so a partial move was reported
+   as a full CLEARED. A partial move can only under-correct; it is now UNVERIFIABLE, with each
+   unmatched step and its reason.
+2. Randomized PCA's `fit_transform` and `fit().transform()` differ (by ~1e-2 here); the refit
+   always used the second and never reproduced the user's columns. The mode that does is used.
+3. `.toarray()` between TF-IDF and PCA broke the fingerprint link. A step whose output is not in
+   the frame is now joined to a later step whose input equals that output made dense.
+
+Re-audited with the fixes:
+
+- `hardikgarg03/bank-churn...`: still **TRUSTWORTHY**, now for a sound reason: every step was
+  matched (label encoders only), and refitting label encoders per fold changes nothing.
+- `mouadberqia/bank-churn...`: **UNVERIFIABLE**. The dense TF-IDF matrix (175,034 × 1,000 =
+  175M cells) is over the capture's 50M-cell budget (`MAX_CELLS`, about 400 MB), so the steps
+  that need it cannot be refitted. This is a deliberate memory limit, not a bug; lifting it would
+  mean capturing ~1.4 GB per run.
+
+Benchmark unchanged (0 differences in 34 files). **Totals: 4 TRUSTWORTHY, 7 UNVERIFIABLE,
+0 INFLATED. Clause 3: still 0 verified inflations.**
 
 The 33-case benchmark was unchanged (0 differences in 34 result files). **Totals: 4 TRUSTWORTHY,
 7 UNVERIFIABLE, 0 INFLATED. Clause 3: still 0 verified inflations.**

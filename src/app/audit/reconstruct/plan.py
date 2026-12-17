@@ -221,6 +221,11 @@ def _no(reason: str) -> ReconstructionPlan:
     return ReconstructionPlan(kind="unverifiable", reasons=(reason,))
 
 
+def _input_fps(event: dict[str, Any]) -> set[str]:
+    described = [event.get(k) for k in ("x", "y", "groups")] + list(event.get("inputs") or [])
+    return {d["fp"] for d in described if isinstance(d, dict) and d.get("fp")}
+
+
 def _column_chains(
     top: list[dict[str, Any]], split: dict[str, Any], pre: tuple[int, ...]
 ) -> tuple[tuple[int, ...], ...]:
@@ -230,11 +235,16 @@ def _column_chains(
     already traced by fingerprint (`pre`). It is a `fit_transform`, or a `fit` followed by a
     `transform` of the same object. Candidates are linked into chains where one's output is
     the next one's input; each chain runs from a step whose input no candidate produced.
+
+    A step whose output some other traced call consumed (another target's split, another
+    model's fit) is not a candidate: its lineage is not lost, it just went elsewhere. Had it
+    fed this model, it would already be in `pre`.
     """
     rows = (split_input(split) or {}).get("rows")
     if not isinstance(rows, int):
         return ()
     nodes: list[tuple[int, str | None, str | None]] = []  # (fit seq, input fp, output fp)
+    node_events: set[int] = set()
     for e in top:
         if e["seq"] >= split["seq"] or (e.get("x") or {}).get("rows") != rows:
             continue
@@ -262,6 +272,9 @@ def _column_chains(
                 fit_seq = fit["seq"]
         if fit_seq is not None:
             nodes.append((fit_seq, (e.get("x") or {}).get("fp"), (e["x_out"] or {}).get("fp")))
+            node_events.add(e["seq"])
+    consumed = {fp for e in top if e["seq"] not in node_events for fp in _input_fps(e)}
+    nodes = [n for n in nodes if not (n[2] and n[2] in consumed)]
     produced = {out for _, _, out in nodes if out}
     chains: list[tuple[int, ...]] = []
 
