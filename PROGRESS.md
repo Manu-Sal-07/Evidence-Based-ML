@@ -3379,3 +3379,44 @@ actually finish. The count stands at 8 self-contained real notebooks, not 12. Ca
 the same session rather than left to stand, because the first version of this entry (now
 corrected) and ADR-022's first status line both said "verified end to end" on the strength of
 one extracted score, without checking whether the rest of the notebook could ever run.
+
+---
+
+## After the gate (2026-12-10 → 2026-12-17) — the Kaggle pilot
+
+ADR-023 failed the week-6 gate on clause 3 (0 verified inflations on real notebooks). At Sri's
+direction, clause 3 was then given a second, pre-registered chance on Kaggle notebooks
+(`docs/benchmark/kaggle-pilot.md`, sampling rule fixed before any notebook was pulled). Each
+change below was driven by a real notebook and checked against the 33-case benchmark, which
+never changed (0 differences in every rerun).
+
+- **Trace image:** LightGBM, XGBoost, Optuna, CatBoost, jinja2; Kaggle's `/kaggle/input`
+  layout, so notebooks run unmodified. The analysis container runs with `--workdir /tmp`
+  (CatBoost writes `catboost_info/`).
+- **Verdict policy:** a score drop alone can no longer CONFIRM a dropped column — it needs a
+  person (ADR-018, 2026-12-10; it rejected a real false INFLATED on `Weight`, twice). Any
+  UNVERIFIABLE finding now blocks TRUSTWORTHY (ADR-018, 2026-12-16).
+- **Reconstruction:** the claimed CV call (not the first), metric kwargs (`multi_class`,
+  `average`, `pos_label`) captured and allow-listed, hand-written fold loops and per-target
+  means (ADR-024), post-split resampling replayed.
+- **Steps assigned into the frame (ADR-025):** `df[c] = enc.fit_transform(df[c])` loses
+  fingerprint lineage; the sandbox now links such steps to the model's columns by value.
+  Its first version produced a **false CLEARED** on a real notebook (only the label encoder of
+  TF-IDF → `.toarray()` → randomized PCA + encoders moved; change exactly 0.0000). Fixed the
+  next day: a partial move is UNVERIFIABLE, the refit uses whichever of `fit_transform` /
+  `fit`+`transform` reproduces the user's columns, densified links are followed, and steps
+  whose output went to another traced call are not candidates.
+
+**Result, 11 Kaggle candidates:** 7 replay their claimed score exactly; 4 TRUSTWORTHY,
+7 UNVERIFIABLE, **0 INFLATED**. Clause 3 is still unmet, so ADR-023 stands. The remaining
+blockers are library-version drift (2), nothing to check (2), `Weight` needing a person (2) and
+the capture's 50M-cell budget (1).
+
+Commands (each regression):
+
+```
+uv run pytest tests/unit -q                                   # 683 passed
+uv run pytest tests/acceptance/test_audit_golden.py -q        # 23 passed
+uv run pytest tests/integration/test_docker_*.py -q           # 22 passed (needs Docker)
+uv run python -m benchmark.run edml --label edml-new --fresh  # diff against results/edml
+```
