@@ -11,6 +11,9 @@
 # "Same notebook, same image, same numbers" is the reproducibility claim the
 # audit rests on, so every version here is exact.
 numpy==2.0.2
+# scipy and ipython arrive transitively; pinned at the versions the image already resolved
+# (2026-12-17), because the Dockerfile now names them so the legacy pins can reach them.
+scipy==1.18.1
 pandas==2.3.3
 scikit-learn==1.9.1
 imbalanced-learn==0.14.2
@@ -20,6 +23,7 @@ pydantic==2.13.5
 nbclient==0.11.0
 nbformat==5.11.1
 ipykernel==7.4.0
+ipython==9.19.1
 psutil==7.2.2
 ipywidgets==8.1.8
 # Gradient boosting, because real tabular notebooks are built on it: the Kaggle pilot
@@ -41,3 +45,6 @@ catboost==1.2.10
 # jinja2: pandas imports it lazily for `DataFrame.style`, so no import check sees it; one of
 # the five Kaggle candidates failed on it (pgs4e2-highest-score-lgbm).
 jinja2==3.1.6
+# plotly arrives with catboost; pinned to the last 5.x because 6+ removed figure_factory's
+# create_annotated_heatmap, which real notebooks call (2 of ADR-026's sample 2, 2026-12-17).
+plotly==5.24.1

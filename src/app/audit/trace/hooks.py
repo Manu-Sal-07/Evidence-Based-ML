@@ -31,6 +31,7 @@ import atexit
 import contextlib
 import functools
 import hashlib
+import importlib
 import inspect
 import itertools
 import json
@@ -505,7 +506,38 @@ def _estimator_classes() -> list[type]:
         from imblearn.utils.testing import all_estimators as imb_all  # type: ignore[import-untyped]
 
         classes.extend(cls for _, cls in imb_all())
+    # ...and never ONLY that: `imblearn.utils.testing` is a test helper, and in imbalanced-learn
+    # 0.10 it imports pytest at module level, so without pytest installed the line above raises,
+    # the suppress swallows it, and not one sampler is traced. Found on a real notebook
+    # (2026-12-17): `RandomOverSampler().fit_resample` on every row before the split came back
+    # TRUSTWORTHY, because the leak was invisible. The public modules need no test dependency.
+    from sklearn.base import BaseEstimator
+
+    for modname in _IMBLEARN_MODULES:
+        with contextlib.suppress(ImportError):  # imblearn absent: nothing to trace
+            module = importlib.import_module(modname)
+            classes.extend(
+                cls
+                for _, cls in inspect.getmembers(module, inspect.isclass)
+                # Abstract bases are excluded: concrete samplers reach them through the MRO
+                # anyway, and patching `SamplerMixin` as well would log every resample twice
+                # (`BaseSampler.fit_resample` calls up to it).
+                if cls.__module__.startswith("imblearn.")
+                and not inspect.isabstract(cls)
+                and issubclass(cls, BaseEstimator)  # not helpers such as ArraysTransformer
+            )
     return classes
+
+
+#: Where imbalanced-learn's public estimators live (stable since 0.4).
+_IMBLEARN_MODULES = (
+    "imblearn.base",
+    "imblearn.over_sampling",
+    "imblearn.under_sampling",
+    "imblearn.combine",
+    "imblearn.ensemble",
+    "imblearn.pipeline",
+)
 
 
 #: Written beside the trace when the capture could not be written, with the reason.

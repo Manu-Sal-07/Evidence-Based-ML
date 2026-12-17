@@ -77,23 +77,16 @@ def test_running_on_the_host_needs_two_explicit_settings_not_one() -> None:
     assert runners({"EDML_MCP_RUNNER": "local", "EDML_MCP_ALLOW_LOCAL": "1"}) == (None, None)
 
 
-def test_the_default_runner_is_the_container(monkeypatch) -> None:
-    seen: list[str] = []
+def test_the_default_runner_is_the_container() -> None:
+    from app.audit.environments import DEFAULT_IMAGES, DockerEnvironments
 
-    class T:
-        def __init__(self) -> None:
-            seen.append("trace")
+    tracer, analyst = runners({})
 
-    class A:
-        def __init__(self) -> None:
-            seen.append("analysis")
-
-    monkeypatch.setattr("app.audit.trace.docker_runner.DockerTraceRunner", T)
-    monkeypatch.setattr("app.audit.analysis.runner.DockerAnalysisRunner", A)
-
-    runners({})
-
-    assert seen == ["trace", "analysis"]
+    # One object in both roles, so the analysis runs in the image the trace ran in (ADR-027),
+    # and the current image is always the first one tried.
+    assert isinstance(tracer, DockerEnvironments)
+    assert analyst is tracer
+    assert DEFAULT_IMAGES[0] == "evidence-driven-ml-trace:dev"
 
 
 def _result() -> AuditResult:

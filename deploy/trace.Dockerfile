@@ -10,7 +10,15 @@
 # server's minimal training image. Versions are pinned to what the local runner
 # is tested against, because "same notebook, same image, same numbers" is the
 # reproducibility claim the audit rests on.
-FROM python:3.12-slim
+# One Dockerfile, two images (ADR-027). The defaults build the current image; the legacy
+# image -- Kaggle's 2021-2023 library era, for notebooks that call APIs since removed -- is
+# the same file with PYTHON_VERSION=3.11 and REQUIREMENTS=deploy/trace-requirements-legacy.txt.
+# The layers below name packages WITHOUT versions: the pin file, passed as a constraint to
+# every layer, is the only place a version is written, so the two images cannot drift apart
+# in anything but their pins.
+ARG PYTHON_VERSION=3.12
+FROM python:${PYTHON_VERSION}-slim
+ARG REQUIREMENTS=deploy/trace-requirements.txt
 
 # The OpenMP runtime, for LightGBM. Its wheel links against the system libgomp.so.1 and,
 # unlike XGBoost's and scikit-learn's wheels, does not bundle one, and python:3.12-slim
@@ -44,7 +52,7 @@ RUN apt-get update \
 #
 # Heaviest group first: it is the one that fails, and putting it first means the
 # cheap groups are not redone each time it does.
-COPY deploy/trace-requirements.txt /tmp/requirements.txt
+COPY ${REQUIREMENTS} /tmp/requirements.txt
 # Wheels vendored on the host, and an EMPTY directory is a supported state: `install-pinned`
 # below uses them only when they are there, so an empty /wheels builds exactly as it did
 # before this line existed. No build flag and no second Dockerfile, because a conditional
@@ -70,19 +78,19 @@ ENV PIP_CONSTRAINT=/tmp/requirements.txt \
 # --chmod, because a Windows checkout does not carry the execute bit.
 COPY --chmod=0755 deploy/install-pinned /usr/local/bin/install-pinned
 RUN --mount=type=cache,target=/root/.cache/pip \
-      install-pinned "numpy==2.0.2" "pandas==2.3.3"
+      install-pinned "numpy" "scipy" "pandas"
 RUN --mount=type=cache,target=/root/.cache/pip \
-      install-pinned "scikit-learn==1.9.1" "imbalanced-learn==0.14.2"
+      install-pinned "scikit-learn" "imbalanced-learn"
 RUN --mount=type=cache,target=/root/.cache/pip \
-      install-pinned "matplotlib==3.10.7" "seaborn==0.13.2"
+      install-pinned "matplotlib" "seaborn"
 RUN --mount=type=cache,target=/root/.cache/pip \
-      install-pinned "pydantic==2.13.5" "nbclient==0.11.0" "nbformat==5.11.1" \
-                  "ipykernel==7.4.0" "psutil==7.2.2" "ipywidgets==8.1.8"
+      install-pinned "pydantic" "nbclient" "nbformat" \
+                  "ipykernel" "ipython" "psutil" "ipywidgets"
 RUN --mount=type=cache,target=/root/.cache/pip \
-      install-pinned "lightgbm==4.7.0" "xgboost-cpu==3.4.1" "optuna==5.1.0"
+      install-pinned "lightgbm" "xgboost-cpu" "optuna"
 # Own layer: CatBoost's wheel alone is ~96 MB, so a pin change elsewhere must not re-pull it.
 RUN --mount=type=cache,target=/root/.cache/pip \
-      install-pinned "catboost==1.2.10" "jinja2==3.1.6"
+      install-pinned "catboost" "jinja2"
 # PIP_CONSTRAINT points at a build-time path; unset it so it cannot confuse anything
 # that shells out to pip at run time (nothing should, but the file is not in the image).
 ENV PIP_CONSTRAINT=""
@@ -144,6 +152,13 @@ RUN python -c "import numpy as np, lightgbm, xgboost; X = np.random.default_rng(
 RUN python -c "import optuna; optuna.logging.set_verbosity(optuna.logging.WARNING); s = optuna.create_study(sampler=optuna.samplers.TPESampler(seed=0)); s.optimize(lambda t: (t.suggest_float('x', -1, 1)) ** 2, n_trials=3); print('optuna ok', len(s.trials))"
 RUN python -c "import numpy as np, catboost; X = np.random.default_rng(0).normal(size=(64, 3)); y = (X[:, 0] > 0).astype(int); m = catboost.CatBoostClassifier(iterations=5, verbose=0, allow_writing_files=False).fit(X, y); print('catboost ok', m.predict(X[:2]).tolist())"
 RUN python -c "import pandas as pd; pd.DataFrame({'a': [1]}).style.to_html(); print('jinja2 ok')"
+# Fail the build if the hooks would trace less here than they claim. Every library lookup in
+# hooks.install() is wrapped in a suppress, which is right for a library the notebook never
+# imports and silent for one whose discovery broke: imbalanced-learn 0.10's estimator listing
+# imports pytest, and in the legacy image no sampler was traced at all, so an oversample before
+# the split came back TRUSTWORTHY (2026-12-17). One leak-carrying method per library, checked
+# in the image it ships in, whichever pin file built it.
+RUN python -c "from app.audit.trace import hooks; hooks.install(); import sklearn.model_selection as ms; from sklearn.linear_model import LogisticRegression; from imblearn.over_sampling import RandomOverSampler, SMOTE; from imblearn.base import BaseSampler; import lightgbm, xgboost, catboost; checks = {'train_test_split': ms.train_test_split, 'fit_resample': BaseSampler.fit_resample, 'LogisticRegression.fit': LogisticRegression.fit, 'LGBMClassifier.fit': lightgbm.LGBMClassifier.fit, 'XGBClassifier.fit': xgboost.XGBClassifier.fit, 'CatBoostClassifier.fit': catboost.CatBoostClassifier.fit}; missing = [k for k, f in checks.items() if not getattr(f, hooks._MARK, False)]; assert not missing, missing; print('hooks ok', sorted(checks))"
 
 # Kaggle's layout, without rewriting the notebook (ADR-014; ADR-022, amended): a Kaggle notebook
 # reads /kaggle/input/<source>/file.csv and writes /kaggle/working by absolute path. The links

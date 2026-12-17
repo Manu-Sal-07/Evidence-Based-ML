@@ -48,20 +48,23 @@ _REALWORLD_CELL_TIMEOUT = 1800
 
 
 def _runners() -> dict[str, Any]:
-    """Docker runners only. Imported late so `--help` works without Docker installed."""
-    from app.audit.analysis.runner import DockerAnalysisRunner
-    from app.audit.trace.docker_runner import DockerTraceRunner, TraceLimits
+    """Docker runners only. Imported late so `--help` works without Docker installed.
 
-    return {
-        "trace_runner": DockerTraceRunner(
-            limits=TraceLimits(
-                memory_mb=_REALWORLD_MEMORY_MB,
-                total_timeout=_REALWORLD_TOTAL_TIMEOUT,
-                cell_timeout=_REALWORLD_CELL_TIMEOUT,
-            )
+    A fresh `DockerEnvironments` per case: it remembers the image the first trace chose
+    (ADR-027), and that choice belongs to one notebook.
+    """
+    from app.audit.environments import DockerEnvironments
+    from app.audit.trace.docker_runner import TraceLimits
+
+    environments = DockerEnvironments(
+        limits=TraceLimits(
+            memory_mb=_REALWORLD_MEMORY_MB,
+            total_timeout=_REALWORLD_TOTAL_TIMEOUT,
+            cell_timeout=_REALWORLD_CELL_TIMEOUT,
         ),
-        "analysis_runner": DockerAnalysisRunner(memory_mb=_REALWORLD_MEMORY_MB),
-    }
+        analysis_memory_mb=_REALWORLD_MEMORY_MB,
+    )
+    return {"trace_runner": environments, "analysis_runner": environments}
 
 
 def audit_one(case: NotebookCase, *, repeats: int) -> dict[str, Any]:

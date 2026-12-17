@@ -46,10 +46,11 @@ def _root() -> None:
 def _runners(docker: bool) -> tuple[TraceRunner | None, AnalysisRunner | None]:
     if not docker:
         return None, None
-    from app.audit.analysis.runner import DockerAnalysisRunner
-    from app.audit.trace.docker_runner import DockerTraceRunner
+    from app.audit.environments import DockerEnvironments
 
-    return DockerTraceRunner(), DockerAnalysisRunner()
+    # One object, both roles: the analysis must run in the image the trace ran in (ADR-027).
+    environments = DockerEnvironments()
+    return environments, environments
 
 
 @app.command()

@@ -193,3 +193,36 @@ def test_the_fit_before_split_fixture_shows_full_data_fits_preceding_the_split(
 
     assert [e["cls"] for e in early] == ["StandardScaler", "SelectKBest"]
     assert all(e["x"]["rows"] == 300 for e in early)
+
+
+def test_samplers_are_traced_when_imblearns_test_helper_cannot_import(tmp_path: Path) -> None:
+    """imbalanced-learn 0.10's `utils.testing` imports pytest at module level; without pytest
+    (as in a trace image) the hooks once traced no sampler at all, and an oversample before the
+    split read as TRUSTWORTHY. Simulated here by making that module unimportable."""
+    script = tmp_path / "s.py"
+    script.write_text(
+        textwrap.dedent(
+            """
+            from imblearn.over_sampling import RandomOverSampler
+            from sklearn.datasets import make_classification
+            from sklearn.model_selection import train_test_split
+            X, y = make_classification(n_samples=200, weights=[0.9], random_state=0)
+            Xs, ys = RandomOverSampler(random_state=0).fit_resample(X, y)
+            train_test_split(Xs, ys, random_state=0)
+            """
+        ),
+        encoding="utf-8",
+    )
+    out = tmp_path / "trace.jsonl"
+    boot = (
+        "import runpy, sys; sys.modules['imblearn.utils.testing'] = None; "
+        f"sys.argv = ['script_runner', '--out', {str(out)!r}, {str(script)!r}]; "
+        "runpy.run_module('app.audit.trace.script_runner', run_name='__main__')"
+    )
+    done = subprocess.run(
+        [sys.executable, "-c", boot], capture_output=True, text=True, timeout=180, check=False
+    )
+
+    assert done.returncode == 0, done.stderr[-2000:]
+    resample = [e for e in _events(out) if e["call"] == "fit_resample"]
+    assert [e["cls"] for e in resample] == ["RandomOverSampler"]

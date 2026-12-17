@@ -62,10 +62,9 @@ def audit_magic(shell: Any, line: str = "") -> Any:
     path, docker = _parse(line)
     tracer = analyst = None
     if docker:
-        from app.audit.analysis.runner import DockerAnalysisRunner
-        from app.audit.trace.docker_runner import DockerTraceRunner
+        from app.audit.environments import DockerEnvironments
 
-        tracer, analyst = DockerTraceRunner(), DockerAnalysisRunner()
+        tracer = analyst = DockerEnvironments()  # one image for both roles (ADR-027)
     with tempfile.TemporaryDirectory(prefix="edml-magic-") as scratch:
         if path is None:
             cells = list(shell.user_ns.get("In", []))[1:]  # In[0] is empty

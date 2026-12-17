@@ -95,6 +95,10 @@ class PipelineTrace(BaseModel):
     #: wrote none (killed, or hooks never installed).
     artifact_dir: str | None = None
     capture: CaptureIndex | None = None
+    #: Set only when the run fell back to another trace image (ADR-027): which one, and why.
+    #: The judge copies it into the report's notes, so the reader always knows the result came
+    #: from an older library stack and not the current one.
+    environment_note: str | None = None
 
     def discard_artifacts(self) -> None:
         """Delete the run's working directory. The caller owns it: a trace is

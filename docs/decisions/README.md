@@ -35,3 +35,4 @@ A decision without a documented trigger for reconsidering it becomes dogma.
 | [024](024-fold-loops-and-per-target-means.md) | Replay hand-written fold loops and per-target means | Accepted · widens 014 |
 | [025](025-steps-assigned-into-the-frame.md) | Steps assigned into the frame are linked by value, in the sandbox | Accepted · extends 014, 018 |
 | [026](026-clause-3-on-a-pre-screened-sample.md) | Clause 3 retried on a sample pre-screened for a leak pattern | Accepted · revisits 023 |
+| [027](027-an-older-trace-image-for-notebooks-of-their-day.md) | An older trace image, used only for notebooks that cannot run in the current one | Accepted · extends 014, 017 |

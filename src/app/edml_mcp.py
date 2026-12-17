@@ -98,10 +98,10 @@ def to_reply(result: AuditResult) -> dict[str, Any]:
 def runners(env: dict[str, str]) -> tuple[Any, Any]:
     kind = env.get("EDML_MCP_RUNNER", "docker")
     if kind == "docker":
-        from app.audit.analysis.runner import DockerAnalysisRunner
-        from app.audit.trace.docker_runner import DockerTraceRunner
+        from app.audit.environments import DockerEnvironments
 
-        return DockerTraceRunner(), DockerAnalysisRunner()
+        environments = DockerEnvironments()  # one image for both roles (ADR-027)
+        return environments, environments
     if kind == "local" and env.get("EDML_MCP_ALLOW_LOCAL") == "1":
         return None, None
     raise Refused(

@@ -283,10 +283,13 @@ def build_audit_graph(
                     claimed_score=claimed,
                     corrected_score=None,
                     findings=[],
-                    notes=[f"the notebook did not run to completion: {error}"],
+                    notes=[f"the notebook did not run to completion: {error}"]
+                    + ([t.environment_note] if t and t.environment_note else []),
                 )
             }
         notes = list(state.notes)
+        if t.environment_note:
+            notes.append(t.environment_note)
         pending = sorted(
             {c for f in state.findings for c in f.detail.get("needs_confirmation", [])}
         )
