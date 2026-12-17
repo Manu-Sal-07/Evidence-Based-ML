@@ -3420,3 +3420,43 @@ uv run pytest tests/acceptance/test_audit_golden.py -q        # 23 passed
 uv run pytest tests/integration/test_docker_*.py -q           # 22 passed (needs Docker)
 uv run python -m benchmark.run edml --label edml-new --fresh  # diff against results/edml
 ```
+
+---
+
+## Clause 3 retried (2026-12-17) — ADR-026, ADR-027, ADR-028: the gate passes, with its bias stated
+
+**Outcome.** ADR-026's pre-registered second sample (top-voted notebooks on the stroke and telco
+churn datasets, pre-screened for resampling before the split) gave **3 verified INFLATED, 1
+TRUSTWORTHY, 12 UNVERIFIABLE** out of 16. Clause 3 is met; ADR-028 records it, and ADR-023's
+clause-3 failure is superseded. Selection bias and post-seen fixes are stated in ADR-028's first
+paragraph and in `docs/benchmark/kaggle-smote-sample.md`.
+
+**Built and fixed on the way (each tested in Docker, benchmark 0 diffs in 34 files):**
+
+- `60e7d29` Kaggle notebooks that read `../input/<slug>/` run from `/tmp/kaggle-working` with
+  `/tmp/input` linked (7 of 16 failed on it). The capture is written by a hidden final cell
+  while the kernel is alive, not only by `atexit`, which Jupyter could kill mid-write (one
+  notebook lost its capture); a capture that cannot be written leaves `capture_error.txt`.
+- `66ec626` ADR-027: a legacy trace image (Python 3.11, scikit-learn 1.1.3, seaborn 0.11.2)
+  from the same Dockerfile, used by `DockerEnvironments` only when a notebook does not run to
+  completion in the current one; 10 of 16 had failed on removed library APIs. Found while
+  building it: in that image the hooks traced **no sampler**, because imblearn 0.10's estimator
+  listing imports pytest and the failure was suppressed; a notebook oversampling every row came
+  back TRUSTWORTHY. Fixed in the hooks, and the image build now fails unless one leak-carrying
+  method per library is wrapped (verified to fail with the old hooks). plotly pinned to 5.x.
+
+**Commands.**
+
+```sh
+docker build -f deploy/trace.Dockerfile -t evidence-driven-ml-trace:dev .
+docker build -f deploy/trace.Dockerfile -t evidence-driven-ml-trace:legacy \
+  --build-arg PYTHON_VERSION=3.11 --build-arg REQUIREMENTS=deploy/trace-requirements-legacy.txt .
+uv run pytest tests/unit -q                                  # 692 passed, 4 skipped
+uv run pytest tests/acceptance/test_audit_golden.py -q       # 23 passed
+uv run pytest tests/integration/test_docker_*.py -q          # 28 passed (both images)
+uv run python -m benchmark.run edml --label edml-new --fresh # 0 diffs vs benchmark/results/edml
+```
+
+**Open.** The next destination is Sri's decision (CLAUDE.md §12). If the audit continues, the
+backlog is measured: ADR-028's 12 UNVERIFIABLE reasons, and nitinchoudhary012's
+`ColumnTransformer` fitted on every row that the audit did not report (undiagnosed).

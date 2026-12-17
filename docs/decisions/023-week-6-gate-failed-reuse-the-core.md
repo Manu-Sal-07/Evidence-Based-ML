@@ -1,6 +1,6 @@
 # ADR-023 — The week-6 gate failed: clause 3 is unmet, reuse the core
 
-**Status:** Accepted · 2026-12-10 · Resolves the gate named in `02 transition MVP plan.md`'s
+**Status:** Accepted · 2026-12-10 · **Clause 3 superseded by ADR-028 (2026-12-17): met on a pre-screened sample; the gate passes.** · Resolves the gate named in `02 transition MVP plan.md`'s
 Summary and ADR-013's "Revisit when," superseding neither — both already named exactly this
 outcome as a live possibility, not a hoped-against one.
 

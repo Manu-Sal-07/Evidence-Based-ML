@@ -36,3 +36,4 @@ A decision without a documented trigger for reconsidering it becomes dogma.
 | [025](025-steps-assigned-into-the-frame.md) | Steps assigned into the frame are linked by value, in the sandbox | Accepted · extends 014, 018 |
 | [026](026-clause-3-on-a-pre-screened-sample.md) | Clause 3 retried on a sample pre-screened for a leak pattern | Accepted · revisits 023 |
 | [027](027-an-older-trace-image-for-notebooks-of-their-day.md) | An older trace image, used only for notebooks that cannot run in the current one | Accepted · extends 014, 017 |
+| [028](028-clause-3-met-on-a-pre-screened-sample.md) | Clause 3 met on a sample pre-screened for the leak; the gate passes | Accepted · supersedes 023 (clause 3 only) |
