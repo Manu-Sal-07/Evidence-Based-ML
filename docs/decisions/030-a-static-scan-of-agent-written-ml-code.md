@@ -109,3 +109,26 @@ any GitHub search ran:
   never fire in a file that imported the function and did not use it.
 
 Both are covered by `tests/realworld/test_leak_patterns.py`.
+
+## Amendment 2026-12-19, after the first collection attempt and before any result: keywords
+
+The first run made about 145 commit lookups in group A and collected **zero** qualifying files.
+A probe of 40 group-A commits per keyword, printing counts only (no leak or practice result
+was looked at), showed why. Generic words match mostly non-ML work, such as dbt "models" and
+app data models; library names match ML code:
+
+| Keyword | Commits | Added `.py`/`.ipynb` | Qualifying |
+|---|---|---|---|
+| `model` | 40 | 10 | 0 |
+| `classifier` | 40 | 22 | 0 |
+| `sklearn` | 40 | 59 | 9 |
+| `scikit-learn` | 40 | 50 | 3 |
+| `xgboost` | 40 | 171 | 22 |
+
+The keywords become, for every group: `sklearn`, `scikit-learn`, `xgboost`, `lightgbm`,
+`catboost`, `smote`, `train_test_split`, `random forest`. Everything else stays as above.
+
+**Cost of the change:** the sample is now commits whose message names a library, which leans
+toward people who describe their changes, and `smote` leans toward imbalanced problems, the
+setting of RESAMPLE_BEFORE_SPLIT. Both biases apply to all three groups alike, so the A-vs-B
+comparison stays like-for-like. Absolute rates are a property of this sample, not of GitHub.

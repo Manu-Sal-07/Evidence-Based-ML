@@ -38,7 +38,10 @@ MARKERS = (
     "openhands",
     "Co-authored-by: Codex",
 )
-KEYWORDS = ("model", "train", "classifier", "notebook", "pipeline", "predict")
+KEYWORDS = (
+    "sklearn", "scikit-learn", "xgboost", "lightgbm",
+    "catboost", "smote", "train_test_split", "random forest",
+)  # fmt: skip
 TARGET = 300
 PER_REPO = 3
 SKIP_PATH = ("venv/", "site-packages/", "/tests/", "tests/", "test_", "_test.py")
