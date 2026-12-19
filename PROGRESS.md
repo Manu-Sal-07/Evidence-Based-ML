@@ -3460,3 +3460,25 @@ uv run python -m benchmark.run edml --label edml-new --fresh # 0 diffs vs benchm
 **Open.** The next destination is Sri's decision (CLAUDE.md §12). If the audit continues, the
 backlog is measured: ADR-028's 12 UNVERIFIABLE reasons, and nitinchoudhary012's
 `ColumnTransformer` fitted on every row that the audit did not report (undiagnosed).
+
+---
+
+## 2026-12-19 — the preprocessing miss fixed; a fresh sample of recent notebooks (ADR-029)
+
+- `a4ca244` A transformer fitted on every row **before an oversampler** was dropped from the
+  hypotheses and the plan, because "every row" meant the split's row count and the oversampler
+  changes it (`full_data_rows`, shared by `inspect/structural.py` and `reconstruct/plan.py`).
+  nitinchoudhary012 re-audited: that move is CLEARED (−0.0015), the resampling stays CONFIRMED.
+- `ed27136` ADR-029 pre-registered before listing: recent notebooks (last run since 2026-09-20)
+  on the stroke and telco datasets, same screen as sample 2, **frozen code** (`a4ca244`).
+- Sample 3 (`docs/benchmark/kaggle-recent-sample.md`): 270 recent notebooks listed, **1 in 269
+  resamples before splitting**, 104 use class weights instead; 145 read Kaggle's new
+  `/kaggle/input/datasets/<owner>/<slug>/` paths. One notebook audited; on frozen code it was
+  UNVERIFIABLE because of an edml bug.
+- `3980195` That bug: under the hooks, parallel work (`StackingClassifier(n_jobs=-1)`, any scorer
+  built from a metric) failed with "Could not pickle the task", because each module held its own
+  wrapper and pickle fell back to by-value. One shared wrapper per function now. After the fix the
+  notebook is INFLATED (0.9089 → 0.8369, drop 0.073, CI [0.063, 0.083]), reported separately from
+  the frozen verdict.
+
+Regression at `3980195`: unit 695, golden 23, Docker 29 (both images), benchmark 0 diffs in 34.
