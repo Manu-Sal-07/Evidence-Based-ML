@@ -197,3 +197,54 @@ def test_a_properly_nested_search_is_not_flagged(tmp_path: Path) -> None:
         """,
     )
     assert structural_hypotheses(trace) == []
+
+
+_TRANSFORM_THEN_OVERSAMPLE = """
+    import numpy as np
+    from imblearn.over_sampling import RandomOverSampler
+    from sklearn.linear_model import LogisticRegression
+    from sklearn.metrics import accuracy_score
+    from sklearn.model_selection import train_test_split
+    from sklearn.preprocessing import StandardScaler
+    rng = np.random.RandomState(0)
+    X, y = rng.rand(200, 3), (rng.rand(200) < 0.15).astype(int)
+    {scale}
+    Xs, ys = RandomOverSampler(random_state=0).fit_resample(Xp, y)
+    Xtr, Xte, ytr, yte = train_test_split(Xs, ys, random_state=0)
+    m = LogisticRegression().fit(Xtr, ytr)
+    print("Accuracy:", accuracy_score(yte, m.predict(Xte)))
+    """
+
+
+def test_a_transformer_on_every_row_before_an_oversampler_is_found(tmp_path: Path) -> None:
+    """The oversampler changes the row count, so the scaler saw 200 rows and the split saw more.
+    Comparing with the split's row count alone once dropped the scaler without a word, on a real
+    notebook whose ColumnTransformer was fitted on every row before RandomOverSampler."""
+    from app.audit.reconstruct.plan import build_plan
+
+    trace = _trace(
+        tmp_path, _TRANSFORM_THEN_OVERSAMPLE.format(scale="Xp = StandardScaler().fit_transform(X)")
+    )
+    found = {h.kind: h for h in structural_hypotheses(trace)}
+
+    fit = found["FIT_BEFORE_SPLIT"]
+    assert fit.detail["steps"] == ["StandardScaler"]
+    assert fit.detail["rows"] == 200  # the rows it saw, not the oversampled count
+    assert fit.lineage == "fingerprint"
+    assert "RESAMPLE_BEFORE_SPLIT" in found
+    plan = build_plan(trace.events, trace.claimed_score)
+    calls = {e["seq"]: e.get("cls") for e in trace.events}
+    assert [calls[s] for s in plan.pre_split_seqs] == ["StandardScaler", "RandomOverSampler"]
+
+
+def test_a_transformer_on_some_rows_before_an_oversampler_is_still_not_all_rows(
+    tmp_path: Path,
+) -> None:
+    """Widening "every row" to include the oversampler's input must not widen it further: a
+    scaler fitted on 150 of the 200 rows matches neither count."""
+    trace = _trace(
+        tmp_path,
+        _TRANSFORM_THEN_OVERSAMPLE.format(scale="StandardScaler().fit_transform(X[:150]); Xp = X"),
+    )
+
+    assert "FIT_BEFORE_SPLIT" not in {h.kind for h in structural_hypotheses(trace)}

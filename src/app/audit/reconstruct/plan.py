@@ -23,7 +23,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.audit.inspect.structural import ancestors, first_split, split_input
+from app.audit.inspect.structural import ancestors, first_split, full_data_rows, split_input
 from app.audit.trace.model import (
     METRIC_KWARGS,
     ClaimedScore,
@@ -240,13 +240,13 @@ def _column_chains(
     model's fit) is not a candidate: its lineage is not lost, it just went elsewhere. Had it
     fed this model, it would already be in `pre`.
     """
-    rows = (split_input(split) or {}).get("rows")
-    if not isinstance(rows, int):
+    full = full_data_rows(top, split)
+    if not full:
         return ()
     nodes: list[tuple[int, str | None, str | None]] = []  # (fit seq, input fp, output fp)
     node_events: set[int] = set()
     for e in top:
-        if e["seq"] >= split["seq"] or (e.get("x") or {}).get("rows") != rows:
+        if e["seq"] >= split["seq"] or (e.get("x") or {}).get("rows") not in full:
             continue
         if e.get("module", "").startswith("imblearn") or "x_out" not in e:
             continue
@@ -266,7 +266,7 @@ def _column_chains(
             )
             if (
                 fit is not None
-                and (fit.get("x") or {}).get("rows") == rows
+                and (fit.get("x") or {}).get("rows") in full
                 and fit["seq"] not in pre
             ):
                 fit_seq = fit["seq"]
@@ -294,14 +294,15 @@ def _column_chains(
 def _pre_split_seqs(top: list[dict[str, Any]], split: dict[str, Any]) -> tuple[int, ...]:
     data = split_input(split) or {}
     anc = ancestors(top, data.get("fp"))
+    full = full_data_rows(top, split)
     return tuple(
         e["seq"]
         for e in top
         if e["seq"] < split["seq"]
         and e.get("call") in ("fit_transform", "fit_resample")
         and (e.get("x_out") or {}).get("fp") in anc
-        # A sampler changes the row count by design; a transformer must not.
-        and (e.get("call") == "fit_resample" or (e.get("x") or {}).get("rows") == data.get("rows"))
+        # A sampler changes the row count by design; a transformer must see every row.
+        and (e.get("call") == "fit_resample" or (e.get("x") or {}).get("rows") in full)
     )
 
 

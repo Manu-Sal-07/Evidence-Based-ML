@@ -52,9 +52,10 @@ The sample also produced two corrections that matter more than the count:
   imblearn test helper imported pytest; the failure was suppressed), and nitinchoudhary012 came
   back TRUSTWORTHY. The image build now fails if the hooks do not wrap one leak-carrying method
   per library (ADR-027).
-- **A known under-report.** nitinchoudhary012 also fits a `ColumnTransformer` on every row before
-  its oversampler, which the audit did not flag. Its corrected score is therefore an upper bound.
-  Open, not yet diagnosed.
+- **An under-report, since fixed.** nitinchoudhary012 also fits a `ColumnTransformer` on every
+  row before its oversampler, which the audit first did not flag (a row-count check confused by
+  the oversampler). Fixed 2026-12-19; re-audited, that move is CLEARED (drop −0.0015), so the
+  corrected score stands.
 
 ## Decision
 
@@ -72,5 +73,5 @@ gate makes "continue the audit product" one of the options rather than the defau
   0.039–0.063, each with a confidence interval excluding zero.*
 - It cannot claim prevalence, and it cannot claim coverage of other leak kinds on real notebooks
   from this sample.
-- The 12 UNVERIFIABLE reasons above, and the ColumnTransformer under-report, are the measured
+- The 12 UNVERIFIABLE reasons above are the measured
   backlog if the audit product continues.

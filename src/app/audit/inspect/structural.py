@@ -77,6 +77,28 @@ def ancestors(top: list[dict[str, Any]], target_fp: str | None) -> set[str]:
     return seen
 
 
+def full_data_rows(top: list[dict[str, Any]], split: dict[str, Any]) -> set[int]:
+    """Row counts that mean "every row" for a step before this split.
+
+    The split's own input, and the input of every resampler on its lineage: a resampler changes
+    the row count by design, so a transformer fitted on every row *before* an oversampler sees
+    fewer rows than the split does. Comparing only with the split's input once dropped such a
+    transformer from the plan without a word (a real notebook, 2026-12-19: a ColumnTransformer
+    on every row, then RandomOverSampler, then the split). A transformer fitted on some other
+    row count, such as one partition of an earlier split, still matches neither.
+    """
+    data = split_input(split) or {}
+    anc = ancestors(top, data.get("fp"))
+    rows = {data.get("rows")} | {
+        (e.get("x") or {}).get("rows")
+        for e in top
+        if e["seq"] < split["seq"]
+        and e.get("call") == "fit_resample"
+        and (e.get("x_out") or {}).get("fp") in anc
+    }
+    return {r for r in rows if isinstance(r, int)}
+
+
 # --- the checks -----------------------------------------------------------------
 
 
@@ -85,6 +107,7 @@ def _fits_before_split(top: list[dict[str, Any]], split: dict[str, Any]) -> list
     if data is None:
         return []
     total_rows = data.get("rows")
+    full = full_data_rows(top, split)
     fed_split = ancestors(top, data.get("fp"))
     steps: list[dict[str, Any]] = []
     for event in top:
@@ -94,7 +117,7 @@ def _fits_before_split(top: list[dict[str, Any]], split: dict[str, Any]) -> list
             continue
         if event.get("module", "").startswith("imblearn"):
             continue  # resamplers have their own check
-        if (event.get("x") or {}).get("rows") != total_rows:
+        if (event.get("x") or {}).get("rows") not in full:
             continue  # fitted on a subset: not "all rows"
         steps.append(event)
     if not steps:
@@ -102,12 +125,12 @@ def _fits_before_split(top: list[dict[str, Any]], split: dict[str, Any]) -> list
 
     traced = [e for e in steps if (e["x_out"] or {}).get("fp") in fed_split]
     chosen, lineage = (traced, "fingerprint") if traced else (steps, "row-count")
-    hypotheses = [_hypothesis("FIT_BEFORE_SPLIT", chosen, split, total_rows, lineage)]
+    # The rows the steps saw, which before an oversampler are fewer than the split's.
+    rows = max((e.get("x") or {}).get("rows") or 0 for e in chosen) or total_rows
+    hypotheses = [_hypothesis("FIT_BEFORE_SPLIT", chosen, split, rows, lineage)]
     selectors = [e for e in chosen if e.get("module", "").startswith("sklearn.feature_selection")]
     if selectors:
-        hypotheses.append(
-            _hypothesis("SELECTION_BEFORE_SPLIT", selectors, split, total_rows, lineage)
-        )
+        hypotheses.append(_hypothesis("SELECTION_BEFORE_SPLIT", selectors, split, rows, lineage))
     return hypotheses
 
 

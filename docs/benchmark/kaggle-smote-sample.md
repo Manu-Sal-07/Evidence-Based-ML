@@ -92,9 +92,10 @@ All three pass.
   (nitinchoudhary012's oversampler, sprakshith's forest), so their printed claim moves between
   runs (0.9592 / 0.9630 / 0.9616; 0.9410 / 0.9393). The drop does not: 0.0449 / 0.0471 and
   0.0390 / 0.0394 across independent audits.
-- **nitinchoudhary012's corrected score is an upper bound.** It also fits a `ColumnTransformer`
-  (imputer, scaler, one-hot) on every row before the oversampler, which the audit did not report
-  (not yet diagnosed; the likeliest cause is ADR-025's rule that a step whose output another
-  traced call consumed is not offered as a candidate, here the resampler). That step is
-  unsupervised and can only add inflation, so the confirmed drop stands; the gap is recorded as
-  an open coverage issue, not fixed inside the sample.
+- **nitinchoudhary012's ColumnTransformer: missed, then fixed and measured.** It also fits a
+  `ColumnTransformer` (imputer, scaler, one-hot) on every row before the oversampler, which the
+  audit at first did not report: it compared each transformer's row count with the split's, and
+  the oversampler in between changes that count. Fixed 2026-12-19 (`full_data_rows` in
+  `inspect/structural.py`, tested). Re-audited: the transformer move is **CLEARED** (drop
+  −0.0015) and the resampling stays CONFIRMED (drop 0.0463), so the corrected score above was
+  not overstated. This re-audit came after the table was fixed and does not replace it.
