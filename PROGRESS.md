@@ -3482,3 +3482,19 @@ backlog is measured: ADR-028's 12 UNVERIFIABLE reasons, and nitinchoudhary012's
   the frozen verdict.
 
 Regression at `3980195`: unit 695, golden 23, Docker 29 (both images), benchmark 0 diffs in 34.
+
+## 2026-12-20 — agent-written ML code on GitHub, a static scan (ADR-030)
+
+- `2ac644b` pre-registration; `dad656c` scanner (`realworld/leak_patterns.py`); `4ede4f5`
+  collector (`realworld/agent_scan.py`, via the `gh` CLI, nothing committed but repo/sha/path).
+- `b196011` amended the keywords before any result: generic words ("model", "classifier") found
+  0 qualifying files in about 145 commits; library names find ML code.
+- `847bc06` `tests/realworld/test_audit_memory.py` had been failing since ADR-027 (limits moved
+  inside `DockerEnvironments`); `tests/realworld` was outside the regression set. Now it is in.
+- `7029464` the collector waits out GitHub's hourly limit instead of failing after about 10 min.
+- Result (`docs/benchmark/agent-code-scan.md`): 300 files per group. Only RESAMPLE (0.91) and
+  UNSUPERVISED_STEP (0.75) cleared the 0.7 precision bar. Hand-verified, agent 4/300 vs recent
+  human 3/300 for transformer-before-split, 0 vs 0 for resampling; pre-ChatGPT code worse on
+  both. The raw 4.0% vs 1.0% (p = 0.033) was a scanner artifact: precision on agent flags was
+  4/12, because agents write scalers inside classes and Pipelines.
+

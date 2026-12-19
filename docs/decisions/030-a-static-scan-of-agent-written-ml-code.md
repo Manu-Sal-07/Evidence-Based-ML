@@ -2,6 +2,9 @@
 
 **Status:** Accepted · 2026-12-19 · Pre-registered: written and committed before any GitHub search
 was run. Results are appended to `docs/benchmark/agent-code-scan.md` only after the scan.
+**Result (2026-12-20):** no agent excess. Hand-verified, 4/300 agent files vs 3/300 recent human
+files fit a transformer before the split; 0 vs 0 resample before it. See
+[agent-code-scan.md](../benchmark/agent-code-scan.md).
 
 ## Context
 
