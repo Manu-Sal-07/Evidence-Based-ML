@@ -128,3 +128,33 @@ def test_a_notebook_that_exhausts_memory_is_reported_not_hung(tmp_path: Path) ->
     trace = DockerTraceRunner(limits=TraceLimits(memory_mb=256, total_timeout=120)).run(target)
 
     assert not trace.ok
+
+
+def test_parallel_work_runs_in_the_container_under_the_hooks(tmp_path: Path) -> None:
+    """`StackingClassifier(n_jobs=-1)` ships `cross_val_predict` to joblib's worker processes, and
+    a scorer built from a metric ships the metric. Under the hooks both once failed to pickle
+    ("Could not pickle the task"), which ended a real notebook's audit (2026-12-19). In the
+    container the workers are separate processes under the same limits, read-only rootfs and
+    no network, so this is checked here and not only locally."""
+    nb = _notebook(
+        tmp_path / "parallel.ipynb",
+        "from sklearn.datasets import make_classification\n"
+        "from sklearn.ensemble import StackingClassifier\n"
+        "from sklearn.linear_model import LogisticRegression\n"
+        "from sklearn.metrics import f1_score, make_scorer\n"
+        "from sklearn.model_selection import GridSearchCV\n"
+        "from sklearn.tree import DecisionTreeClassifier\n"
+        "X, y = make_classification(n_samples=300, random_state=0)",
+        "StackingClassifier(estimators=[('t', DecisionTreeClassifier(random_state=0))],\n"
+        "    final_estimator=LogisticRegression(), cv=3, n_jobs=-1).fit(X, y)",
+        "GridSearchCV(DecisionTreeClassifier(random_state=0), {'max_depth': [2, 3]},\n"
+        "    scoring=make_scorer(f1_score), cv=3, n_jobs=-1).fit(X, y)\n"
+        "print('PARALLEL OK')",
+    )
+
+    trace = DockerTraceRunner().run(nb)
+    try:
+        assert trace.ok, trace.error
+        assert "PARALLEL OK" in trace.stdout
+    finally:
+        trace.discard_artifacts()

@@ -36,6 +36,7 @@ import inspect
 import itertools
 import json
 import os
+import sys
 import threading
 import time
 from collections.abc import Callable
@@ -465,6 +466,34 @@ def _patch_attr(
     setattr(owner, name, _traced(label, inner, summarise))
 
 
+def _patch_function(
+    modules: tuple[Any, ...],
+    name: str,
+    summarise: Callable[..., dict[str, Any]],
+    shift: str | None = None,
+) -> None:
+    """Wrap a module-level function ONCE and install that one wrapper everywhere it is exported.
+
+    joblib sends functions to worker processes by pickling them, and pickle stores a function by
+    reference (module + name) only when looking that name up in its home module returns the very
+    same object; otherwise cloudpickle pickles it by value, closure and all, and the hooks'
+    thread-local state cannot be pickled. With one wrapper per module, `cross_val_predict` sent by
+    `StackingClassifier(n_jobs=-1)` failed exactly that way on a real notebook (2026-12-19), and so
+    would any scorer built from a metric. One shared wrapper, also installed in the function's home
+    module (`functools.wraps` gives it that module and name), pickles by reference; a worker, which
+    never installed the hooks, unpickles the original function.
+    """
+    original = getattr(modules[0], name, None)
+    if original is None or not inspect.isfunction(original) or getattr(original, _MARK, False):
+        return
+    inner = _seed_shifted(original, shift) if shift and _state.seed_offset else original
+    wrapper = _traced(name, inner, summarise)
+    home = sys.modules.get(original.__module__)
+    for module in (*modules, *([home] if home is not None else [])):
+        if getattr(module, name, None) is original:
+            setattr(module, name, wrapper)
+
+
 #: Only classes from these libraries are patched. Walking the MRO reaches
 #: mixins (`TransformerMixin.fit_transform`), which is needed, but must stop
 #: short of `object` and of anything the user or a third party defined.
@@ -586,20 +615,13 @@ def install(out: str | os.PathLike[str] | None = None, seed_offset: int = 0) -> 
     import sklearn.model_selection as sk_model_selection
     from sklearn.model_selection import _split as sk_split
 
-    for func in ("train_test_split",):
-        for module in (sk_model_selection, sk_split):
-            _patch_attr(module, func, func, _split_summary, "kwarg")
+    _patch_function((sk_model_selection, sk_split), "train_test_split", _split_summary, "kwarg")
     for func in ("cross_val_score", "cross_validate", "cross_val_predict"):
-        for module in (
-            sk_model_selection,
-            __import__("sklearn.model_selection._validation", fromlist=[func]),
-        ):
-            _patch_attr(module, func, func, _cv_summary)
+        _patch_function((sk_model_selection,), func, _cv_summary)
 
     for name in METRIC_NAMES:
-        summarise = _metric_summary(name)
         if hasattr(sk_metrics, name):
-            _patch_attr(sk_metrics, name, name, summarise)
+            _patch_function((sk_metrics,), name, _metric_summary(name))
 
     for cls in _estimator_classes():
         for method in ESTIMATOR_METHODS:

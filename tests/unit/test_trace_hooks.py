@@ -226,3 +226,44 @@ def test_samplers_are_traced_when_imblearns_test_helper_cannot_import(tmp_path: 
     assert done.returncode == 0, done.stderr[-2000:]
     resample = [e for e in _events(out) if e["call"] == "fit_resample"]
     assert [e["cls"] for e in resample] == ["RandomOverSampler"]
+
+
+def test_parallel_work_that_ships_a_traced_function_to_workers_still_runs(tmp_path: Path) -> None:
+    """joblib pickles the functions it sends to worker processes, by reference when the name
+    resolves to the same object. The hooks once gave each module its own wrapper, so
+    `cross_val_predict` (sent by StackingClassifier) and a scorer built from `f1_score` were
+    pickled by value instead, closures and thread-local state included, and failed with
+    "Could not pickle the task" on a real notebook (2026-12-19)."""
+    script = tmp_path / "s.py"
+    script.write_text(
+        textwrap.dedent(
+            """
+            from sklearn.datasets import make_classification
+            from sklearn.ensemble import StackingClassifier
+            from sklearn.linear_model import LogisticRegression
+            from sklearn.metrics import f1_score, make_scorer
+            from sklearn.model_selection import GridSearchCV
+            from sklearn.tree import DecisionTreeClassifier
+            X, y = make_classification(n_samples=300, random_state=0)
+            StackingClassifier(
+                estimators=[("t", DecisionTreeClassifier(random_state=0))],
+                final_estimator=LogisticRegression(), cv=3, n_jobs=2,
+            ).fit(X, y)
+            GridSearchCV(
+                DecisionTreeClassifier(random_state=0), {"max_depth": [2, 3]},
+                scoring=make_scorer(f1_score), cv=3, n_jobs=2,
+            ).fit(X, y)
+            print("PARALLEL OK")
+            """
+        ),
+        encoding="utf-8",
+    )
+    out = tmp_path / "trace.jsonl"
+
+    done = _run_traced(script, out)
+
+    assert done.returncode == 0, done.stderr[-2000:]
+    assert "PARALLEL OK" in done.stdout
+    calls = [e["call"] for e in _events(out)]
+    # Traced in the parent: the work the workers do is untraced, which nothing downstream needs.
+    assert "fit" in calls
