@@ -94,3 +94,18 @@ mixes "agent" with "four years of changing practice" and is reported as such.
   sample can be re-pulled.
 - If group A shows a clear excess of a pattern, the agent experiment (plain prompts, real datasets
   with natural traps, full edml audits) is designed around it. If not, that is reported as plainly.
+
+## Amendment 2026-12-19, before any search: what counts as the first split
+
+Writing the scanner's tests showed the rule above was wrong in two places, both fixed before
+any GitHub search ran:
+
+- **`.split(` counts only on a splitter-like receiver** (`kf`, `skf`, `cv`, or a name containing
+  `fold` or `split`), not on "any `.split(` that is not a string's". The string exclusion
+  missed `'a,b'.split(',')`, so a string split early in a file became "the split" and hid what
+  came before the real one. Sample 2's pre-screen had the same flaw.
+- **NO_HOLDOUT looks for split and cross-validation calls, not names.** Matching names counted
+  `from sklearn.model_selection import train_test_split` as a holdout, so the pattern could
+  never fire in a file that imported the function and did not use it.
+
+Both are covered by `tests/realworld/test_leak_patterns.py`.
