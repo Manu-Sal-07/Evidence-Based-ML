@@ -66,7 +66,7 @@ GROUPS = {
 
 def gh(path: str) -> Any:
     """One API call through `gh`. Waits out a rate limit instead of failing."""
-    for attempt in range(6):
+    for _ in range(14):  # 14 x 5 min outlasts the hourly core limit's reset
         done = subprocess.run(  # noqa: S603 - fixed argv, no shell
             ["gh", "api", "-H", "Accept: application/vnd.github+json", path],  # noqa: S607
             capture_output=True,
@@ -77,7 +77,7 @@ def gh(path: str) -> Any:
         if done.returncode == 0:
             return json.loads(done.stdout)
         if "rate limit" in (done.stderr + done.stdout).lower():
-            time.sleep(30 * (attempt + 1))
+            time.sleep(300)
             continue
         raise RuntimeError(f"gh api {path}: {done.stderr.strip()[:300]}")
     raise RuntimeError(f"gh api {path}: still rate limited")
