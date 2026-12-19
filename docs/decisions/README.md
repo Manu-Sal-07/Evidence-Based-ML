@@ -38,3 +38,4 @@ A decision without a documented trigger for reconsidering it becomes dogma.
 | [027](027-an-older-trace-image-for-notebooks-of-their-day.md) | An older trace image, used only for notebooks that cannot run in the current one | Accepted · extends 014, 017 |
 | [028](028-clause-3-met-on-a-pre-screened-sample.md) | Clause 3 met on a sample pre-screened for the leak; the gate passes | Accepted · supersedes 023 (clause 3 only) |
 | [029](029-a-fresh-sample-of-recent-notebooks-with-frozen-code.md) | A fresh sample of recent notebooks, audited with frozen code | Accepted · pre-registered replication of 026 |
+| [030](030-a-static-scan-of-agent-written-ml-code.md) | A static scan of agent-written ML code on GitHub, against human-written code | Accepted · pre-registered |
