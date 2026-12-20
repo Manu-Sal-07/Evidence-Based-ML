@@ -46,6 +46,10 @@ def alembic_config(postgres_url, monkeypatch):
     # settings at the container is all that's needed. Env vars outrank the
     # developer's .env in pydantic-settings, so this is deterministic.
     monkeypatch.setenv("DATABASE_URL", postgres_url)
+    # The rest of Settings' required fields: a developer's .env supplies them locally, CI has none.
+    monkeypatch.setenv("JWT_SECRET", "integration-test-signing-key-at-least-32-chars")
+    monkeypatch.setenv("S3_ACCESS_KEY", "minioadmin")
+    monkeypatch.setenv("S3_SECRET_KEY", "minioadmin")
     get_settings.cache_clear()
     try:
         yield Config(str(ALEMBIC_INI))

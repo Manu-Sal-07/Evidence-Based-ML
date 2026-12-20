@@ -14,7 +14,9 @@ and nothing is unpickled (ADR-015, Rule 1).
 from __future__ import annotations
 
 import json
+import os
 import shutil
+import stat
 import subprocess
 import tempfile
 import time
@@ -36,6 +38,23 @@ DEFAULT_IMAGE = "evidence-driven-ml-trace:dev"
 #: Anything bigger is a notebook trying to exhaust the parent, not a trace.
 MAX_RESULT_BYTES = 2_000_000
 MAX_TRACE_BYTES = 100_000_000
+
+
+def unreadable_by_sandbox(folder: Path, target: Path) -> str | None:
+    """Why uid 65534 could not read the mounted folder or the target, or None.
+
+    The container runs as nobody, so on a Linux host the folder needs o+rx and the target o+r.
+    Docker Desktop on Windows and macOS does not enforce host modes, which is why this went
+    unseen until CI ran on Linux: a 0700 folder there failed as a PermissionError inside the
+    container, reported as UNVERIFIABLE. Say it before starting the container instead.
+    """
+    if os.name != "posix":
+        return None
+    if folder.stat().st_mode & (stat.S_IROTH | stat.S_IXOTH) != (stat.S_IROTH | stat.S_IXOTH):
+        return f"the sandbox runs as uid 65534 and cannot read {folder}: run chmod o+rx on it"
+    if not target.stat().st_mode & stat.S_IROTH:
+        return f"the sandbox runs as uid 65534 and cannot read {target}: run chmod o+r on it"
+    return None
 
 
 @dataclass(frozen=True)
@@ -86,6 +105,8 @@ class DockerTraceRunner:
         # The container runs as uid 65534 and must be able to write here.
         out.chmod(0o777)
         source, target_arg = target.parent, target.name
+        if self._root is None and (reason := unreadable_by_sandbox(source, target)):
+            return self._refused(out_dir, reason, started)
         snap: Path | None = None
         if self._root is not None:
             if self._root not in target.parents:

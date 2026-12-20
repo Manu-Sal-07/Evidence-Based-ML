@@ -138,6 +138,12 @@ jobs:
         # Dockerfile's own build-time import check is what catches it.
         run: docker build -f deploy/trace.Dockerfile -t evidence-driven-ml-trace:dev .
 
+      - name: Build the legacy audit trace image (ADR-027)
+        run: >-
+          docker build -f deploy/trace.Dockerfile -t evidence-driven-ml-trace:legacy
+          --build-arg PYTHON_VERSION=3.11
+          --build-arg REQUIREMENTS=deploy/trace-requirements-legacy.txt .
+
       - name: pytest (integration)
         # testcontainers talks to the Docker daemon that ubuntu-latest
         # runners already provide — no `services:` block needed, since each
