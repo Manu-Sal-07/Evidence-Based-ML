@@ -82,12 +82,14 @@ default**, and with `--llm` it only writes prose.
 
 ## ⚡ Quickstart
 
-You need Python 3.12 and Docker.
+You need Python 3.12 and Docker. Install into a virtual environment, so edml's pinned packages
+don't clash with your other projects.
 
 ```sh
 git clone https://github.com/Manu-Sal-07/Evidence-Based-ML.git
 cd Evidence-Based-ML
-pip install .
+python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
+pip install .                                        # or, much faster: uv pip install .
 
 edml setup                               # builds the two sandbox images locally (one time)
 edml audit path/to/notebook.ipynb --docker
