@@ -23,8 +23,8 @@ jobs:
         with:
           enable-cache: true
 
-      - name: Install dependencies (incl. dev group)
-        run: uv sync --locked --all-groups
+      - name: Install dependencies (incl. dev group and extras, so mypy sees `mcp`)
+        run: uv sync --locked --all-groups --all-extras
 
       - name: ruff check
         run: uv run ruff check .

@@ -55,15 +55,26 @@ def migrated_postgres_url(postgres_url: str) -> str:
     the migrations never produced, and the migrations are what actually runs
     in production.
     """
-    previous = os.environ.get("DATABASE_URL")
-    os.environ["DATABASE_URL"] = postgres_url
+    # env.py builds the full Settings, so every required field needs a value. Locally a developer's
+    # .env supplied the secrets; CI has no .env, and every migrated test errored at setup there.
+    values = {
+        "DATABASE_URL": postgres_url,
+        "JWT_SECRET": JWT_SECRET,
+        "S3_ACCESS_KEY": "minioadmin",
+        "S3_SECRET_KEY": "minioadmin",
+    }
+    previous = {key: os.environ.get(key) for key in values}
+    os.environ.update(values)
     get_settings.cache_clear()
-    command.upgrade(Config(str(ALEMBIC_INI)), "head")
-    if previous is None:
-        del os.environ["DATABASE_URL"]
-    else:
-        os.environ["DATABASE_URL"] = previous
-    get_settings.cache_clear()
+    try:
+        command.upgrade(Config(str(ALEMBIC_INI)), "head")
+    finally:
+        for key, value in previous.items():
+            if value is None:
+                del os.environ[key]
+            else:
+                os.environ[key] = value
+        get_settings.cache_clear()
     return postgres_url
 
 
