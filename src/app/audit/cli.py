@@ -248,6 +248,43 @@ def _summary(result: AuditResult, out: Path) -> None:
     typer.echo(f"Report written to {out.resolve()}")
 
 
+@app.command()
+def setup(
+    legacy: Annotated[
+        bool, typer.Option("--legacy/--no-legacy", help="Also build the 2021-23 era image")
+    ] = True,
+    wheels: Annotated[
+        Path | None,
+        typer.Option(
+            "--wheels",
+            exists=True,
+            file_okay=False,
+            help="Folder of Linux wheels, for a machine whose containers cannot reach PyPI",
+        ),
+    ] = None,
+) -> None:
+    """Build the sandbox images `--docker` runs in, from this installation of edml."""
+    import shutil
+    import subprocess
+    import tempfile
+
+    from app.audit.images import build_commands, build_context
+
+    if shutil.which("docker") is None:
+        typer.echo(
+            "error: edml setup needs Docker, and the `docker` command was not found", err=True
+        )
+        raise typer.Exit(AUDIT_ERROR_EXIT)
+    with tempfile.TemporaryDirectory(prefix="edml-build-") as scratch:
+        context = build_context(Path(scratch) / "context", wheels)
+        for command in build_commands(context, legacy=legacy):
+            typer.echo(f"building {command[command.index('-t') + 1]} ...", err=True)
+            if subprocess.run(command, check=False).returncode != 0:  # noqa: S603 - fixed argv
+                typer.echo("error: the image build failed (see the output above)", err=True)
+                raise typer.Exit(AUDIT_ERROR_EXIT)
+    typer.echo("sandbox images ready: edml audit <notebook or folder> --docker")
+
+
 def main() -> None:
     app()
 

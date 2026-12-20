@@ -7,7 +7,7 @@ being worked on now. Each one names where it came from.
 
 ## Serving (the current focus, in order)
 
-1. **Installable edml.** `pip install` / `uv tool install`, a `edml` entry point that works outside
+1. **Installable edml.** DONE 2026-12-20 (ADR-036, `edml setup`). Originally: `pip install` / `uv tool install`, a `edml` entry point that works outside
    this repository, and a check that the trace images are present with a clear message when not.
 2. **README walkthrough.** `edml audit FOLDER --docker` on a real repository, with the verified
    cases as worked examples:

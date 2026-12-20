@@ -100,6 +100,14 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["src/app"]
 
+# `edml setup` builds the sandbox images from the installed package (app/audit/images.py), so
+# the wheel carries the build files; `deploy/` stays their single source.
+[tool.hatch.build.targets.wheel.force-include]
+"deploy/trace.Dockerfile" = "app/audit/_image/trace.Dockerfile"
+"deploy/trace-requirements.txt" = "app/audit/_image/trace-requirements.txt"
+"deploy/trace-requirements-legacy.txt" = "app/audit/_image/trace-requirements-legacy.txt"
+"deploy/install-pinned" = "app/audit/_image/install-pinned"
+
 # --- ruff: lint + format in one tool -----------------------------------------
 [tool.ruff]
 target-version = "py312"
