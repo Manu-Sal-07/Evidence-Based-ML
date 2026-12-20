@@ -9,7 +9,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from realworld.github_audit import data_paths, resolve, screen  # noqa: E402
+from realworld.github_audit import data_paths, local_modules, resolve, screen  # noqa: E402
 
 OK = """
 import pandas as pd
@@ -52,16 +52,46 @@ def test_paths_resolve_only_inside_the_files_directory(file, data, expected) -> 
 
 
 def test_an_eligible_file_lists_its_data() -> None:
-    pairs, why = screen({"path": "nb/x.ipynb"}, OK)
+    pairs, _, why = screen({"path": "nb/x.ipynb"}, OK)
     assert why is None
     assert pairs == [("data/train.csv", "nb/data/train.csv")]
 
 
 def test_data_above_the_file_is_excluded_with_its_reason() -> None:
-    _, why = screen({"path": "nb/x.ipynb"}, OK.replace("data/train.csv", "../train.csv"))
+    _, _, why = screen({"path": "nb/x.ipynb"}, OK.replace("data/train.csv", "../train.csv"))
     assert why == "data outside the file's directory"
 
 
 def test_no_held_out_evaluation_is_excluded() -> None:
-    _, why = screen({"path": "x.py"}, "import pandas as pd\ndf = pd.read_csv('a.csv')\n")
+    _, _, why = screen({"path": "x.py"}, "import pandas as pd\ndf = pd.read_csv('a.csv')\n")
     assert why == "no held-out evaluation to correct"
+
+
+TREE = {"nb/x.ipynb": 1, "nb/helpers.py": 1, "nb/pkg/__init__.py": 1, "nb/pkg/a.py": 1,
+        "src/model.py": 1, "nb/pkg/data.csv": 1}  # fmt: skip
+
+
+def test_a_sibling_module_and_package_are_copied_beside_the_code() -> None:
+    files, why = local_modules("nb/x.ipynb", ["helpers", "pkg"], TREE)
+    assert why is None
+    assert sorted(files) == [
+        ("helpers.py", "nb/helpers.py"),
+        ("pkg/__init__.py", "nb/pkg/__init__.py"),
+        ("pkg/a.py", "nb/pkg/a.py"),
+    ]
+
+
+def test_repository_code_above_the_file_cannot_be_mounted() -> None:
+    assert (
+        local_modules("nb/x.ipynb", ["src"], TREE)[1]
+        == "repository code outside the file's directory"
+    )
+
+
+def test_a_name_not_in_the_repository_is_a_missing_library() -> None:
+    assert local_modules("nb/x.ipynb", ["shap"], TREE)[1] == "library not in the image: shap"
+
+
+def test_a_file_at_the_root_copies_its_package() -> None:
+    files, why = local_modules("x.py", ["src"], {"x.py": 1, "src/model.py": 1})
+    assert why is None and files == [("src/model.py", "src/model.py")]

@@ -46,7 +46,9 @@ PROBE = (
     "names |= {e for d in dirs for e in os.listdir(d) if os.path.isdir(os.path.join(d, e))};"
     "names |= {e[:-3] for d in dirs for e in os.listdir(d) if e.endswith('.py')};"
     "print(json.dumps(sorted(n for n in names if n.isidentifier() "
-    "and not n.startswith('_') and not n.endswith('.dist-info'))))"
+    # `__future__` is the one dunder module an import statement names; dropping every `_` name
+    # reported it as missing and excluded ~75 GitHub files (ADR-032 amendment).
+    "and (not n.startswith('_') or n == '__future__') and not n.endswith('.dist-info'))))"
 )
 IMAGE = "evidence-driven-ml-trace:dev"
 

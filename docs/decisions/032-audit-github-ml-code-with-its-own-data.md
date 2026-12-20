@@ -63,3 +63,19 @@ B. With tens of cases per group it is descriptive, not a test.
   share is large, a mount change is the next decision for Sri, with its own ADR.
 - Running agent-written code here is not ADR-003's concern. These are users' committed files,
   audited exactly as `edml audit` treats any user's code (ADR-016), inside the same sandbox.
+
+## Amendment 2026-12-20, after the first build and before any audit
+
+The first build made only 23 cases (A 3, B 6, C 14). Two of its exclusion reasons were errors in
+the harness, not facts about the code. No audit had run.
+
+- **`__future__` was reported as a missing library.** The image probe in `realworld/available.py`
+  dropped every module name starting with `_`, so `from __future__ import annotations` excluded
+  about 75 files, most of them in group A. The probe now keeps `__future__`, and the listing has
+  been regenerated.
+- **The repository's own modules were counted as missing libraries** (`src`, `config`, `utils`).
+  Rule 3 is about libraries. A module found in the repository *inside the file's directory* is
+  now copied beside the code. One found above that directory is excluded as "repository code
+  outside the file's directory", for the same mount reason as data.
+- Eligibility, including the repository-tree checks, is now decided **before** the random draw,
+  so a drawn case is no longer lost afterwards to a check that could have run first.

@@ -69,24 +69,60 @@ def resolve(file_path: str, data_path: str) -> str | None:
     return posixpath.normpath(posixpath.join(posixpath.dirname(file_path), rel))
 
 
-def screen(row: dict[str, Any], code: str) -> tuple[list[tuple[str, str]], str | None]:
-    """(local relative path, repository path) pairs to fetch, or why the file is excluded."""
+def screen(row: dict[str, Any], code: str) -> tuple[list[tuple[str, str]], list[str], str | None]:
+    """(local path, repository path) data pairs, imports the image lacks, or why excluded.
+
+    An import the image lacks may be the repository's own code, which only its tree can tell,
+    so it is returned for `check` rather than judged here."""
     if NEEDS_NETWORK.search(code):
-        return [], "needs the network"
-    if missing := sorted(missing_from_image(code)):
-        return [], "library not in the image: " + ", ".join(missing[:3])
+        return [], [], "needs the network"
     if not (SPLITS.search(code) and SUPERVISED_METRIC.search(code)):
-        return [], "no held-out evaluation to correct"
+        return [], [], "no held-out evaluation to correct"
     paths, why = data_paths(code)
     if why:
-        return [], why
+        return [], [], why
     pairs = []
     for p in paths:
         repo_path = resolve(row["path"], p)
         if repo_path is None:
-            return [], "data outside the file's directory"
+            return [], [], "data outside the file's directory"
         pairs.append((posixpath.normpath(p.replace("\\", "/")), repo_path))
-    return pairs, None
+    return pairs, sorted(missing_from_image(code)), None
+
+
+def local_modules(
+    file_path: str, names: list[str], tree: dict[str, int]
+) -> tuple[list[tuple[str, str]], str | None]:
+    """The repository's own modules among `names`, as files to copy beside the code. A name
+    that is not in the repository is a missing library; one outside the file's directory
+    cannot be mounted (ADR-005)."""
+    here = posixpath.dirname(file_path)
+    files: list[tuple[str, str]] = []
+    for name in names:
+        module = posixpath.join(here, f"{name}.py")
+        package = posixpath.join(here, name) + "/"
+        found = [p for p in tree if p == module or (p.startswith(package) and p.endswith(".py"))]
+        if found:
+            files += [(posixpath.relpath(p, here or "."), p) for p in found]
+        elif any(p == f"{name}.py" or p.endswith(f"/{name}.py") or f"{name}/" in p for p in tree):
+            return [], "repository code outside the file's directory"
+        else:
+            return [], f"library not in the image: {name}"
+    return files, None
+
+
+def check(record: dict[str, Any], tree: dict[str, int]) -> str | None:
+    """Everything the case needs exists and fits. Sets `record["files"]`."""
+    if any(repo_path not in tree for _, repo_path in record["data"]):
+        return "data file not in the repository"
+    modules, why = local_modules(record["path"], record["missing"], tree)
+    if why:
+        return why
+    sizes = [tree[repo_path] for _, repo_path in record["data"]]
+    if max(sizes) > MAX_FILE or sum(sizes) > MAX_TOTAL:
+        return "data too large"
+    record["files"] = record["data"] + modules
+    return None
 
 
 def _tree(repo: str, sha: str) -> dict[str, int]:
@@ -107,53 +143,50 @@ def case_id(row: dict[str, Any]) -> str:
 def build() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     records, eligible = [], {g: [] for g in "ABC"}
+    trees: dict[tuple[str, str], dict[str, int] | None] = {}
     for group in "ABC":
         for row in rows_of(group)[:300]:
             code = code_of(cached(row).read_text(encoding="utf-8"),
                            notebook=row["path"].endswith(".ipynb"))  # fmt: skip
-            pairs, why = screen(row, code)
             record = {k: row[k] for k in ("group", "repo", "sha", "path")} | {"id": case_id(row)}
+            records.append(record)
+            record["data"], record["missing"], why = screen(row, code)
             if why is None:
-                record["data"] = pairs
+                key = (row["repo"], row["sha"])
+                if key not in trees:
+                    try:
+                        trees[key] = _tree(*key)
+                    except RuntimeError:
+                        trees[key] = None
+                tree = trees[key]
+                why = "repository tree unavailable" if tree is None else check(record, tree)
+            if why is None:
                 eligible[group].append(record)
             else:
                 record["excluded"] = why
-            records.append(record)
     rng = random.Random(32)  # noqa: S311 - a reproducible draw, not a secret
     for items in eligible.values():
         if len(items) > PER_GROUP:
+            drawn = {id(r) for r in rng.sample(items, PER_GROUP)}
             for r in items:
-                r["excluded"] = "not drawn"
-            for r in rng.sample(items, PER_GROUP):
-                del r["excluded"]
+                if id(r) not in drawn:
+                    r["excluded"] = "not drawn"
     for record in records:
-        if "excluded" not in record:
-            why = _lay_out(record)
-            if why:
-                record["excluded"] = why
+        if "excluded" not in record and (why := _lay_out(record)):
+            record["excluded"] = why
     (OUT / "cases.json").write_text(json.dumps(records, indent=1), encoding="utf-8")
     for group in "ABC":
         counts = Counter(r.get("excluded", "BUILT") for r in records if r["group"] == group)
-        print(group, dict(counts.most_common()))
+        print(group, dict(counts.most_common(12)))
 
 
 def _lay_out(record: dict[str, Any]) -> str | None:
-    """Fetch the data at its relative paths beside the file. Returns a reason on failure."""
-    try:
-        sizes = _tree(record["repo"], record["sha"])
-    except RuntimeError:
-        return "repository tree unavailable"
-    missing = [repo_path for _, repo_path in record["data"] if repo_path not in sizes]
-    if missing:
-        return "data file not in the repository"
-    needed = {repo_path: sizes[repo_path] for _, repo_path in record["data"]}
-    if max(needed.values()) > MAX_FILE or sum(needed.values()) > MAX_TOTAL:
-        return "data too large"
+    """Download the code, its data and its local modules at their relative paths."""
     folder = CASES / record["id"]
     folder.mkdir(parents=True, exist_ok=True)
     suffix = ".ipynb" if record["path"].endswith(".ipynb") else ".py"
     (folder / f"notebook{suffix}").write_bytes(cached(record).read_bytes())
-    for local, repo_path in record["data"]:
+    for local, repo_path in record["files"]:
         blob = _raw(record["repo"], record["sha"], repo_path)
         if blob.startswith(b"version https://git-lfs"):
             return "data stored in Git LFS"

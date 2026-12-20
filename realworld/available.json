@@ -3,6 +3,7 @@
  "modules": [
   "IPython",
   "PIL",
+  "__future__",
   "abc",
   "aifc",
   "alembic",
@@ -115,6 +116,7 @@
   "jupyter",
   "jupyter_client",
   "jupyter_core",
+  "jupyterlab_plotly",
   "jupyterlab_widgets",
   "keyword",
   "kiwisolver",
@@ -247,6 +249,7 @@
   "tarfile",
   "telnetlib",
   "tempfile",
+  "tenacity",
   "termios",
   "textwrap",
   "this",
