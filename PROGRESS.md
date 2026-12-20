@@ -3543,3 +3543,27 @@ Regression at `3980195`: unit 695, golden 23, Docker 29 (both images), benchmark
   C 4 → 4; INFLATED A 1, B 1 (both previously verified); 19 TRUSTWORTHY all verified.
 - Follow-ups: a repository's own `app` package collides with edml's (1); argparse-required entry
   points (3); network missed by the screen (5); `tabulate`/`openpyxl`/`fastparquet` (3).
+
+## 2026-12-20 — Serving: the follow-ups, three install bugs, and `edml setup` (ADR-036)
+
+Focus moved from benchmarking to serving (Sri's choice). What is set aside is in `docs/backlog.md`.
+
+- `e600b3b`: the ADR-035 follow-ups.
+  - Entry points that need command-line arguments are ranked last and never run.
+  - `tabulate`, `openpyxl` and `fastparquet` are pinned in both images.
+  - `trace/repository_app.py` merges a repository's own `app` package with edml's (repository
+    folder first on `__path__`, its `__init__` run lazily, `app.audit` never merged), both in
+    user code and in the analysis worker.
+- `263c753`: three bugs found by installing edml in a fresh venv and auditing from outside the
+  repository.
+  - Staging walked a project's `.venv` and stalled for 10+ minutes; it now prunes the snapshot's
+    `DENY_DIRS`, and the audit takes 28 s.
+  - The audit graph's checkpointer now allows exactly edml's state types, so the terminal no
+    longer shows a dozen serializer warnings.
+  - `--docker` without Docker or the image now fails up front with the build command, instead
+    of producing an UNVERIFIABLE verdict that blamed the notebook.
+- `cf78ffd`: `edml setup` (ADR-036). The wheel force-includes the Dockerfile, pins and installer
+  from `deploy/`, and the command builds both images from the installed package; `--wheels DIR`
+  covers offline machines. Verified in a fresh venv with both images untagged.
+- Regression: 901 + 23 + 37 passed. One Docker test is known to be flaky (backlog), and the
+  benchmark is identical.
