@@ -29,8 +29,11 @@ ROOT = Path(__file__).resolve().parents[2]
 DOCKERFILE = ROOT / "deploy" / "trace.Dockerfile"
 REQUIREMENTS = ROOT / "deploy" / "trace-requirements.txt"
 
-#: A quoted exact pin as the Dockerfile writes it: "pandas==2.3.3".
-PINNED = re.compile(r'"([A-Za-z0-9._-]+)==([^"]+)"')
+#: A quoted package as the Dockerfile writes it. Usually a bare name ("pandas"): one
+#: Dockerfile builds both images (ADR-027), so the version comes from whichever
+#: constraint file the build passes in. An exact pin ("pandas==2.3.3") is still matched,
+#: so one that disagrees with the constraint file is caught.
+PINNED = re.compile(r'"([A-Za-z][A-Za-z0-9._-]*)(?:==([^"]+))?"')
 #: An install line. `install-pinned` is the wrapper that makes vendored wheels
 #: authoritative (deploy/install-pinned); a bare `pip install` would skip that and is
 #: therefore also matched, so adding one cannot escape these checks.
@@ -49,15 +52,15 @@ def constraints() -> dict[str, str]:
     return pins
 
 
-def dockerfile_pins() -> dict[str, str]:
+def dockerfile_pins() -> dict[str, str | None]:
     """Pins named in `pip install` lines, which may span continuations."""
     text = DOCKERFILE.read_text(encoding="utf-8").replace("\\\n", " ")
-    found: dict[str, str] = {}
+    found: dict[str, str | None] = {}
     for line in text.splitlines():
         if not INSTALL.search(line):
             continue
         for name, version in PINNED.findall(line):
-            found[name.lower()] = version
+            found[name.lower()] = version or None
     return found
 
 
@@ -75,15 +78,27 @@ def test_installed_versions_match_the_constraint_file() -> None:
     mismatched = {
         name: (version, pins[name])
         for name, version in dockerfile_pins().items()
-        if name in pins and pins[name] != version
+        if version is not None and name in pins and pins[name] != version
     }
     assert not mismatched, f"Dockerfile vs constraint file disagree: {mismatched}"
+
+
+#: Pinned only so a layer that pulls them in as a dependency gets a fixed version. Each
+#: arrives with the package named beside it; nothing else may sit in the constraint file
+#: without an install line.
+TRANSITIVE = {
+    "plotly": "catboost",
+    "et-xmlfile": "openpyxl",
+    "cramjam": "fastparquet",
+    "fsspec": "fastparquet",
+}
 
 
 def test_every_constrained_package_is_actually_installed() -> None:
     """A pin nobody installs is a lie about what the image contains."""
     installed = dockerfile_pins()
-    unused = sorted(set(constraints()) - set(installed))
+    assert set(TRANSITIVE.values()) <= set(installed), "a transitive pin lost its parent"
+    unused = sorted(set(constraints()) - set(installed) - set(TRANSITIVE))
     assert not unused, (
         f"pinned in trace-requirements.txt but installed by no layer: {unused}. "
         "Either install them or drop the pin; a constraint alone installs nothing."
