@@ -81,3 +81,22 @@ in ADR-034.
   verdict.
 - Training only reachable from a web endpoint stays out of reach. Calling it would mean edml
   invents the call (arguments, order), which ADR-014 forbids. Sri chose not to do that for now.
+
+## Result (2026-12-20, edml `4464559`, run to completion with no mid-run fix)
+
+Full tables are in `docs/benchmark/caller-audit.md`.
+
+- **Entry points.** A 105 of 220 repositories have one (ADR-034's rule found 64), B 136 of 225
+  (105), C 145 of 219 (147).
+- **How they train.** Agent entry points mostly train through a function call (79 of 105) and
+  reach several files (78). 2019–22 code mostly fits at top level (129 of 145).
+- **Verdicts, 40 per group.** INFLATED: A 1, B 1, C 0. TRUSTWORTHY: A 4, B 11, C 4. Audited
+  repositories that reached a verdict, compared with ADR-034: A 3 → 5, B 7 → 12, C 4 → 4.
+- **No new inflation.** Both INFLATED cases had already been verified (hotel bookings, heart.csv).
+  All 19 TRUSTWORTHY verdicts are verified correct.
+- **"No claimed score" fell** from A 9 / B 3 / C 1 to 2 / 2 / 2.
+- **Follow-ups, recorded and not fixed:**
+  - 1 repository's own `app.ml` collides with edml's `app` package;
+  - 3 entry points need command-line arguments;
+  - 5 use the network in ways the screen missed;
+  - 3 need optional libraries the image lacks (`tabulate`, `openpyxl`, `fastparquet`).

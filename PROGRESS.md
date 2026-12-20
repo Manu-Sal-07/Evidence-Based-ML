@@ -3529,3 +3529,17 @@ Regression at `3980195`: unit 695, golden 23, Docker 29 (both images), benchmark
 - Result, 40 per group: verified INFLATED A 1, B 0, C 0, which is duplicate hotel bookings
   (0.852→0.781). 13 TRUSTWORTHY, all verified. 68% of agent-marked repositories hold no
   runnable pipeline (B 51%, C 26%). `docs/benchmark/entry-audit.md`.
+
+## 2026-12-20 — ADR-035: follow the caller, so models trained inside functions are audited
+
+- Why "no claimed score" in agent repositories: 7 of 11 entry points were library modules that
+  run nothing; 3 printed only `classification_report`; 2 have no sklearn metric.
+- `f3611a9`: `classification_report`'s accuracy row is a claim (recorded as `accuracy_score`;
+  nothing claimed when weighted, label-restricted or multilabel). Regression: 875 + 23 + 35;
+  benchmark identical.
+- `4464559`: `app/audit/entry_points.py` does static caller-following with `ast`, and
+  `edml audit FOLDER --docker` uses it. ADR-035 was pre-registered before the re-screen.
+- Result: agent repositories with an entry point 64 → 105 of 220; auditable A 3 → 5, B 7 → 12,
+  C 4 → 4; INFLATED A 1, B 1 (both previously verified); 19 TRUSTWORTHY all verified.
+- Follow-ups: a repository's own `app` package collides with edml's (1); argparse-required entry
+  points (3); network missed by the screen (5); `tabulate`/`openpyxl`/`fastparquet` (3).
