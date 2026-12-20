@@ -388,6 +388,33 @@ def _metric_summary(name: str) -> Callable[..., dict[str, Any]]:
     return summarise
 
 
+def _report_summary(args: tuple, kwargs: dict, result: Any) -> dict[str, Any]:
+    """`classification_report`'s accuracy row is `accuracy_score(y_true, y_pred)`, so it is
+    recorded as that: a report is often the only score a script prints (3 of 11 "no claimed
+    score" cases in ADR-034). Computed here with numpy, never through the hooked metric, so no
+    second event is emitted. Nothing is claimed when the report's accuracy is not plain
+    accuracy: weighted, restricted to some labels, or multilabel (no accuracy row there).
+    """
+    import numpy as np
+
+    y_true = kwargs.get("y_true", args[0] if args else None)
+    y_pred = kwargs.get("y_pred", args[1] if len(args) > 1 else None)
+    value: float | None = None
+    plain = kwargs.get("sample_weight") is None and kwargs.get("labels") is None
+    if plain and y_true is not None and y_pred is not None:
+        with contextlib.suppress(Exception):  # a hook must never break the user's run
+            t, p = np.asarray(y_true), np.asarray(y_pred)
+            if t.ndim == 1 and t.shape == p.shape and len(t):
+                value = float(np.mean(t == p))
+    return {
+        "metric": "accuracy_score",
+        "value": value,
+        "y": describe(y_true),
+        "kwargs": {},
+        "via": "classification_report",
+    }
+
+
 # --- seed variation (the one deliberate exception to "observe only") ----------
 #
 # The stability rerun asks "is the claimed score a lucky seed?". Answering it
@@ -622,6 +649,8 @@ def install(out: str | os.PathLike[str] | None = None, seed_offset: int = 0) -> 
     for name in METRIC_NAMES:
         if hasattr(sk_metrics, name):
             _patch_function((sk_metrics,), name, _metric_summary(name))
+    if hasattr(sk_metrics, "classification_report"):
+        _patch_function((sk_metrics,), "classification_report", _report_summary)
 
     for cls in _estimator_classes():
         for method in ESTIMATOR_METHODS:
