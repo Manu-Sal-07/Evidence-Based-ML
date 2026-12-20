@@ -2,12 +2,14 @@
 
     uv run python -m realworld.agent_scan            # all three groups
     uv run python -m realworld.agent_scan --group A  # one group
+    uv run python -m realworld.agent_scan --cache    # download the collected files once (ADR-031)
+    uv run python -m realworld.agent_scan --rescan   # rescan the cached files with today's patterns
 
 Uses the `gh` CLI for every API call, so the token stays with `gh` and never passes through this
 code. Writes `realworld/results/agent_scan/<group>.jsonl`, one row per qualifying file: repository,
-commit, path, which marker matched, and the scan. File contents are read into memory and never
-written to disk, and nothing here is committed (`realworld/results/` is ignored), so no third-party
-code is redistributed; the rows are enough to re-pull the sample.
+commit, path, which marker matched, and the scan. File contents are cached under the ignored
+`results/agent_scan/code/` so a new pattern rescans without re-downloading; nothing here is
+committed, so no third-party code is redistributed, and the rows are enough to re-pull the sample.
 """
 
 from __future__ import annotations
@@ -19,7 +21,9 @@ import time
 import urllib.parse
 import urllib.request
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
+from hashlib import sha256
 from pathlib import Path
 from typing import Any
 
@@ -162,6 +166,8 @@ def collect(group: Group) -> list[dict[str, Any]]:
                     "leaks": sorted(found.leaks), "practices": sorted(found.practices),
                     "evidence": found.evidence,
                 }  # fmt: skip
+                cached(row).parent.mkdir(parents=True, exist_ok=True)
+                cached(row).write_text(raw, encoding="utf-8")
                 rows.append(row)
                 handle.write(json.dumps(row) + "\n")
                 handle.flush()
@@ -169,12 +175,64 @@ def collect(group: Group) -> list[dict[str, Any]]:
     return rows
 
 
+def cached(row: dict[str, Any]) -> Path:
+    key = sha256(f"{row['repo']}/{row['sha']}/{row['path']}".encode()).hexdigest()[:16]
+    return OUT / "code" / row["group"] / key
+
+
+def rows_of(group: str) -> list[dict[str, Any]]:
+    with (OUT / f"{group}.jsonl").open(encoding="utf-8") as handle:
+        return [json.loads(line) for line in handle]
+
+
+def cache(group: str) -> int:
+    """Download every collected file once. raw.githubusercontent.com is not the rate-limited API,
+    so this runs in parallel."""
+    todo = [r for r in rows_of(group) if not cached(r).exists()]
+
+    def one(row: dict[str, Any]) -> bool:
+        url = "https://raw.githubusercontent.com/{}/{}/{}".format(
+            row["repo"], row["sha"], urllib.parse.quote(row["path"])
+        )
+        raw = fetch(url)
+        if raw is None:
+            return False
+        cached(row).parent.mkdir(parents=True, exist_ok=True)
+        cached(row).write_text(raw, encoding="utf-8")
+        return True
+
+    with ThreadPoolExecutor(16) as pool:
+        got = sum(pool.map(one, todo))
+    print(f"group {group}: cached {got} of {len(todo)} missing files")
+    return got
+
+
+def rescan(group: str) -> None:
+    """Rescan the cached files with the current patterns, rewriting each row's scan."""
+    rows = rows_of(group)
+    for row in rows:
+        raw = cached(row).read_text(encoding="utf-8")
+        found = scan(code_of(raw, notebook=row["path"].endswith(".ipynb")))
+        row.update(leaks=sorted(found.leaks), practices=sorted(found.practices),
+                   evidence=found.evidence)  # fmt: skip
+    with (OUT / f"{group}.jsonl").open("w", encoding="utf-8") as handle:
+        handle.writelines(json.dumps(row) + "\n" for row in rows)
+    print(f"group {group}: rescanned {len(rows)} files")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--group", choices=sorted(GROUPS), action="append")
+    parser.add_argument("--cache", action="store_true", help="download collected files once")
+    parser.add_argument("--rescan", action="store_true", help="rescan cached files")
     args = parser.parse_args()
     for name in args.group or sorted(GROUPS):
-        collect(GROUPS[name])
+        if args.cache:
+            cache(name)
+        elif args.rescan:
+            rescan(name)
+        else:
+            collect(GROUPS[name])
     return 0
 
 

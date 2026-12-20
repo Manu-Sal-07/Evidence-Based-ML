@@ -1,4 +1,4 @@
-"""Static leak patterns in ML source code (ADR-030). Reads text; executes nothing.
+"""Static leak patterns in ML source code (ADR-030, ADR-031). Reads text; executes nothing.
 
 A regex reads text, not meaning, so every pattern here is a *suspicion*, and ADR-030 measures each
 one's precision by hand before its rate is interpreted. Positions matter more than presence: most
@@ -54,6 +54,71 @@ _TEST_IN_TRAINING = re.compile(
     re.IGNORECASE,
 )
 
+# --- ADR-031 ---------------------------------------------------------------------------------
+_FIT_ON_TEST = re.compile(
+    r"\.(?:fit|fit_transform|fit_resample|partial_fit)\s*\(\s*\w*test\w*", re.IGNORECASE
+)
+_DATES = re.compile(r"\bto_datetime\s*\(|\bparse_dates\s*=|\.dt\.\w+")
+#: A shuffled split: `train_test_split` without `shuffle=False`, or a `KFold(shuffle=True)`.
+_TTS_CALL = re.compile(r"\btrain_test_split\s*\((?:[^()]|\([^()]*\))*\)")
+_SHUFFLED_KFOLD = re.compile(r"\bKFold\s*\([^)]*shuffle\s*=\s*True")
+_NO_SHUFFLE = re.compile(r"shuffle\s*=\s*False")
+_TIME_SPLIT = re.compile(r"\bTimeSeriesSplit\b")
+#: A validation partition by name; `val` alone would match `eval_set`, `interval`, `value`.
+_VALIDATION_NAME = re.compile(
+    r"\b\w*_(?:val|valid|validation|dev|holdout)\b|\b(?:val|valid|validation|dev|holdout)_\w+",
+    re.IGNORECASE,
+)
+_FOR = re.compile(r"^(?P<indent>[ \t]*)for\b.*:\s*$", re.MULTILINE)
+_BEST_COMPARE = re.compile(r"(?:[<>]=?\s*\w*best\w*|\w*best\w*\s*[<>]=?|\bmax\s*\()", re.IGNORECASE)
+_TEST_NAME = re.compile(r"\b\w*test\w*", re.IGNORECASE)
+_CURVE_ON_TEST = re.compile(
+    r"\b(?:precision_recall_curve|roc_curve)\s*\(\s*\w*test\w*", re.IGNORECASE
+)
+_ARG_PICK = re.compile(r"\barg(?:max|min)\s*\(")
+
+
+def _loop_bodies(code: str):
+    """(start offset, body text) of every `for` loop, by indentation."""
+    lines = code.splitlines(keepends=True)
+    offsets = [0]
+    for line in lines:
+        offsets.append(offsets[-1] + len(line))
+    for i, line in enumerate(lines):
+        head = _FOR.match(line)
+        if head is None:
+            continue
+        indent = len(head.group("indent").expandtabs())
+        body = []
+        for nxt in lines[i + 1 :]:
+            if nxt.strip() and len(nxt) - len(nxt.lstrip()) <= indent:
+                break
+            body.append(nxt)
+        yield offsets[i], "".join(body)
+
+
+def _selects_on_test(code: str) -> int | None:
+    if _VALIDATION_NAME.search(code):
+        return None
+    for at, body in _loop_bodies(code):
+        scored = any(
+            SUPERVISED_METRIC.search(ln) and _TEST_NAME.search(ln) for ln in body.splitlines()
+        )
+        if scored and _BEST_COMPARE.search(body):
+            return at
+    return None
+
+
+def _random_split_on_time(code: str) -> int | None:
+    if not _DATES.search(code) or _TIME_SPLIT.search(code):
+        return None
+    for call in _TTS_CALL.finditer(code):
+        if not _NO_SHUFFLE.search(call.group(0)):
+            return call.start()
+    match = _SHUFFLED_KFOLD.search(code)
+    return match.start() if match else None
+
+
 _PRACTICES = {
     "pipeline": re.compile(r"\bPipeline\s*\(|\bmake_pipeline\s*\("),
     "imblearn_pipeline": re.compile(r"imblearn\.pipeline|from\s+imblearn\.pipeline\s+import"),
@@ -71,6 +136,10 @@ LEAKS = (
     "UNSUPERVISED_STEP_BEFORE_SPLIT",
     "TEST_SET_IN_TRAINING",
     "NO_HOLDOUT",
+    "FIT_ON_TEST",
+    "RANDOM_SPLIT_ON_TIME_DATA",
+    "SELECT_ON_TEST",
+    "THRESHOLD_ON_TEST",
 )
 
 
@@ -119,5 +188,14 @@ def scan(code: str) -> Scan:
     if not _ANY_HOLDOUT.search(code):
         metric = SUPERVISED_METRIC.search(code)
         leaks["NO_HOLDOUT"] = metric.start() if metric else 0
+    if (match := _FIT_ON_TEST.search(code)) is not None:
+        leaks["FIT_ON_TEST"] = match.start()
+    if (at := _random_split_on_time(code)) is not None:
+        leaks["RANDOM_SPLIT_ON_TIME_DATA"] = at
+    if (at := _selects_on_test(code)) is not None:
+        leaks["SELECT_ON_TEST"] = at
+    curve = _CURVE_ON_TEST.search(code)
+    if curve is not None and _ARG_PICK.search(code, curve.end()):
+        leaks["THRESHOLD_ON_TEST"] = curve.start()
     practices = frozenset(name for name, rx in _PRACTICES.items() if rx.search(code))
     return Scan(qualifies=True, leaks=frozenset(leaks), practices=practices, evidence=leaks)

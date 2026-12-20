@@ -160,3 +160,131 @@ def test_comments_and_markdown_are_not_code() -> None:
     }
     found = scan(code_of(json.dumps(nb), notebook=True))
     assert found.qualifies and found.leaks == frozenset()
+
+
+# --- ADR-031: the leaks a textbook scan misses -------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "scaler.fit_transform(X_test)",
+        "model.fit(X_test, y_test)",
+        "sm.fit_resample(x_test, y_test)",
+    ],
+)
+def test_fitting_on_the_test_set_is_found(line: str) -> None:
+    found = _scan(
+        f"X_train, X_test, y_train, y_test = train_test_split(X, y)\n{line}\n"
+        "m = LogisticRegression().fit(X_train, y_train)\n"
+        "print(accuracy_score(y_test, m.predict(X_test)))"
+    )
+    assert "FIT_ON_TEST" in found.leaks
+
+
+def test_transforming_the_test_set_is_not_fitting_on_it() -> None:
+    found = _scan(
+        """
+        X_train, X_test, y_train, y_test = train_test_split(X, y)
+        X_train = scaler.fit_transform(X_train)
+        X_test = scaler.transform(X_test)
+        m = LogisticRegression().fit(X_train, y_train)
+        print(accuracy_score(y_test, m.predict(X_test)))
+        """
+    )
+    assert "FIT_ON_TEST" not in found.leaks
+
+
+def test_a_random_split_on_dated_data_is_found() -> None:
+    found = _scan(
+        """
+        df['date'] = pd.to_datetime(df['date'])
+        X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2)
+        m = LogisticRegression().fit(X_train, y_train)
+        print(accuracy_score(y_test, m.predict(X_test)))
+        """
+    )
+    assert "RANDOM_SPLIT_ON_TIME_DATA" in found.leaks
+
+
+@pytest.mark.parametrize(
+    "split",
+    [
+        "train_test_split(X, y, shuffle=False)",
+        "TimeSeriesSplit(n_splits=5)",
+    ],
+)
+def test_an_ordered_split_on_dated_data_is_not_flagged(split: str) -> None:
+    found = _scan(
+        f"df['d'] = pd.to_datetime(df['d'])\nsplits = {split}\n"
+        "m = LogisticRegression().fit(X, y)\nprint(accuracy_score(y, m.predict(X)))"
+    )
+    assert "RANDOM_SPLIT_ON_TIME_DATA" not in found.leaks
+
+
+def test_a_random_split_without_dates_is_not_time_data() -> None:
+    found = _scan(
+        "X_train, X_test, y_train, y_test = train_test_split(X, y)\n"
+        "m = LogisticRegression().fit(X_train, y_train)\n"
+        "print(accuracy_score(y_test, m.predict(X_test)))"
+    )
+    assert "RANDOM_SPLIT_ON_TIME_DATA" not in found.leaks
+
+
+SELECT = """
+X_train, X_test, y_train, y_test = train_test_split(X, y)
+best_score, best_model = 0, None
+for model in models:
+    model.fit(X_train, y_train)
+    score = accuracy_score(y_test, model.predict(X_test))
+    if score > best_score:
+        best_score, best_model = score, model
+print(best_score)
+"""
+
+
+def test_choosing_the_model_by_its_test_score_is_found() -> None:
+    assert "SELECT_ON_TEST" in _scan(SELECT).leaks
+
+
+def test_choosing_on_a_validation_set_is_not_selection_on_test() -> None:
+    body = SELECT.replace("X_test", "X_val").replace("y_test", "y_val")
+    assert "SELECT_ON_TEST" not in _scan(body).leaks
+
+
+def test_a_loop_that_only_reports_test_scores_is_not_selection() -> None:
+    body = """
+    X_train, X_test, y_train, y_test = train_test_split(X, y)
+    for model in models:
+        model.fit(X_train, y_train)
+        print(accuracy_score(y_test, model.predict(X_test)))
+    """
+    assert "SELECT_ON_TEST" not in _scan(body).leaks
+
+
+def test_a_threshold_tuned_on_the_test_set_is_found() -> None:
+    found = _scan(
+        """
+        from sklearn.metrics import precision_recall_curve
+        X_train, X_test, y_train, y_test = train_test_split(X, y)
+        m = LogisticRegression().fit(X_train, y_train)
+        p, r, t = precision_recall_curve(y_test, m.predict_proba(X_test)[:, 1])
+        best = t[np.argmax(2 * p * r / (p + r))]
+        print(accuracy_score(y_test, m.predict_proba(X_test)[:, 1] > best))
+        """
+    )
+    assert "THRESHOLD_ON_TEST" in found.leaks
+
+
+def test_a_curve_drawn_on_the_test_set_is_not_threshold_tuning() -> None:
+    found = _scan(
+        """
+        from sklearn.metrics import roc_curve
+        X_train, X_test, y_train, y_test = train_test_split(X, y)
+        m = LogisticRegression().fit(X_train, y_train)
+        fpr, tpr, _ = roc_curve(y_test, m.predict_proba(X_test)[:, 1])
+        plt.plot(fpr, tpr)
+        print(accuracy_score(y_test, m.predict(X_test)))
+        """
+    )
+    assert "THRESHOLD_ON_TEST" not in found.leaks
