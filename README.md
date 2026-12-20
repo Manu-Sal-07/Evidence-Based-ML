@@ -1,370 +1,289 @@
-# Evidence-Driven ML
+<div align="center">
 
-**`edml audit your_notebook.ipynb` — find out whether your model's score is real, with proof.**
+<pre>
+███████╗██████╗ ███╗   ███╗██╗
+██╔════╝██╔══██╗████╗ ████║██║
+█████╗  ██║  ██║██╔████╔██║██║
+██╔══╝  ██║  ██║██║╚██╔╝██║██║
+███████╗██████╔╝██║ ╚═╝ ██║███████╗
+╚══════╝╚═════╝ ╚═╝     ╚═╝╚══════╝
+evidence-driven machine learning
+</pre>
+
+### Your model scored 0.85. Should anyone believe it?
+
+**edml reruns your own ML pipeline with each suspected leak removed, and tells you what the score really is.**
+
+[![CI](https://github.com/Manu-Sal-07/Evidence-Based-ML/actions/workflows/ci.yml/badge.svg)](https://github.com/Manu-Sal-07/Evidence-Based-ML/actions/workflows/ci.yml)
+![Python](https://img.shields.io/badge/python-3.12-3776AB?logo=python&logoColor=white)
+![License](https://img.shields.io/badge/license-MIT-green)
+![Sandbox](https://img.shields.io/badge/sandbox-network%3Dnone-critical?logo=docker&logoColor=white)
+![LLM](https://img.shields.io/badge/LLM-never%20decides-blueviolet)
+
+[**Quickstart**](#-quickstart) · [**How it works**](#-how-it-works) · [**Proof**](#-proof-not-promises) · [**Security**](#-built-to-run-code-you-did-not-write) · [**Docs**](#-documentation)
+
+</div>
 
 ---
 
-## What this is
-
-A command-line auditor for machine-learning notebooks. You point it at the
-notebook you already wrote. It runs your pipeline once under instrumentation,
-works out how you split, transformed and scored, then **reruns your pipeline
-with each suspected problem fixed** and reports the measured change in your
-score.
-
-Not a linter. Not a model trainer. An auditor.
-
-```
-$ edml audit fit_before_split.ipynb
+```console
+$ edml audit cns_nc/ --docker
+auditing 01_phanloai/python/doi_chieu_sklearn.py (fits at top level; ...)
 
 Verdict: INFLATED
-Claimed 0.7985 -> corrected 0.6013
-  [CONFIRMED] MOVE_TRANSFORMERS_INTO_FOLDS (drop +0.198)
-Report written to .../edml_report.html
+Claimed 0.852 -> corrected 0.781            # ROC AUC
+  [CONFIRMED] DEDUPLICATE_THEN_SPLIT (drop +0.072, 95% CI 0.065–0.079)
+  [SUSPECTED] GROUP_SPLIT
 ```
+<sub>Output trimmed, with scores at the precision the case record keeps.</sub>
 
-That notebook fitted its scaler on all the rows before splitting. The audit
-did not *warn* about it — it moved the transformers inside the folds, reran
-the pipeline, and measured the 0.198 the mistake was worth.
-
-## The goal
-
-**Other tools flag possible leakage. This one proves it, by rerunning your
-pipeline with the leak removed and measuring the drop.**
-
-That is the whole thesis. A warning costs the reader nothing to ignore, and
-most leakage warnings are ignored, because a static check cannot tell a real
-leak from a strong feature. A measured number — *your* 0.80 is a 0.60 — is an
-argument that survives contact with a sceptical reviewer, and it is exactly
-what the tool is built to produce.
-
-The broader project goal, under that: **a system that helps decide whether an
-ML result should be trusted**, in which the parts that *decide* anything are
-ordinary, readable, tested Python — never a language model.
-
-## Who it is for
-
-Anyone who has to believe, or disbelieve, a number in a notebook: the person
-who trained the model and wants to know before their lead does, the reviewer
-of a take-home or a thesis, a CI job that should fail a pull request whose
-validation score just became impossible.
+> That is a real repository from GitHub. Its data held 32,246 rows that were identical in all 35
+> columns, so a random split put the same booking in train *and* test (43.9% of validation rows were
+> copies). edml didn't just *warn* about it: it deduplicated, **reran the author's own pipeline**,
+> and measured the 0.072 the mistake was worth.
 
 ---
 
-## The one idea
+## ✦ Why edml exists
+
+Every data-validation tool can say *"this might be leakage."* Almost nobody acts on it, because a
+static check can't tell a real leak from a strong feature.
+
+edml produces something harder to ignore: **a measured number.** *Your 0.85 is a 0.78, and here is
+the experiment that shows it.*
+
+<table>
+<tr>
+<td width="33%" valign="top">
+
+### 🔬 It measures
+Each suspected problem becomes an experiment. The fix is applied, the pipeline is rerun with paired
+repeated cross-validation, and the drop comes with a confidence interval.
+
+</td>
+<td width="33%" valign="top">
+
+### 🧱 It never rewrites your code
+Your pipeline runs once, under hooks. edml captures the real objects and replays them through its
+own fixed executor, and it proves the replay matches your score to within 0.005 before trusting it.
+
+</td>
+<td width="33%" valign="top">
+
+### ⚖️ No LLM ever decides
+Every verdict is a pure, tested Python function of measured findings. A language model is **off by
+default**, and with `--llm` it only writes prose.
+
+</td>
+</tr>
+</table>
+
+---
+
+## ⚡ Quickstart
+
+You need Python 3.12 and Docker.
+
+```sh
+git clone https://github.com/Manu-Sal-07/Evidence-Based-ML.git
+cd Evidence-Based-ML
+pip install .
+
+edml setup                               # builds the two sandbox images locally (one time)
+edml audit path/to/notebook.ipynb --docker
+edml audit path/to/repository/ --docker  # or a whole repo: edml finds the file that trains
+```
+
+<details>
+<summary><b>Flags, exit codes and other front ends</b></summary>
+
+<br>
+
+| Flag | What it does |
+|---|---|
+| `--docker` | run everything in sandboxes. **Use it for any code you didn't write.** |
+| `--out DIR` | where the report goes (`edml_report.html`, `.md`, `.json`, `edml_fixed_pipeline.py`) |
+| `--json` | print the result as JSON and write no files |
+| `--repeats N` | paired repeats per experiment (default 10) |
+| `--llm` / `--llm-budget` | add model-written explanations (prose only), under a hard token budget |
+| `--no-ask` | never prompt; take the inferred metadata |
+
+**Exit codes, so CI can block a merge:** `0` trustworthy · `1` inflated · `2` unverifiable · `3` audit error
+
+```sh
+%load_ext app.audit.magic    # inside Jupyter, then run: %audit
+edml-mcp                     # an MCP server exposing audit_pipeline(path) to agents
+```
+
+**Using a model (optional).** There is no default provider, so `--llm` with nothing configured
+**fails loudly** rather than inventing output. The fully open-source path is
+[Ollama](https://ollama.com): `EDML_LLM_PROVIDER=ollama edml audit nb.ipynb --llm`.
+
+</details>
+
+---
+
+## 🧭 How it works
+
+```mermaid
+flowchart LR
+    A["📓 Your notebook<br/>or repository"] --> T
+    subgraph S["🔒 Sandbox · no network · read-only · non-root"]
+        T["1 · Trace<br/>run once under hooks"]
+        I["4 · Intervene<br/>rerun with each fix"]
+    end
+    T --> R["2 · Reconstruct<br/>replay must match<br/>your score ±0.005"]
+    R --> N["3 · Inspect<br/>deterministic checks<br/>→ hypotheses"]
+    N --> I
+    I --> J["5 · Judge<br/>pure verdict policy"]
+    J --> V{"TRUSTWORTHY<br/>INFLATED<br/>UNVERIFIABLE"}
+```
+
+| Stage | What happens |
+|---|---|
+| **1 · Trace** | Hooks wrap every split, fit, transform, resample and metric call in scikit-learn, imbalanced-learn, XGBoost, LightGBM and CatBoost. Each call is logged with row counts, columns and a data fingerprint. |
+| **2 · Reconstruct** | A canonical pipeline is rebuilt from the trace and replayed **unchanged**. If it can't reproduce your score within 0.005, the audit says **UNVERIFIABLE** instead of guessing. |
+| **3 · Inspect** | Deterministic checks: transformer fitted before the split, resampling before the split, the same entity in train and test, time order violated, duplicates across the split, a column recorded after the outcome. |
+| **4 · Intervene** | Each hypothesis maps to one allow-listed fix, written as a declarative spec and **never generated code**. Every fix is measured with paired repeated CV and an exact paired t-test. |
+| **5 · Judge** | A fixed policy marks each finding `CONFIRMED`, `SUSPECTED` or `CLEARED`, then labels the score and computes a corrected estimate. |
+
+**Whole repositories, too.** Point edml at a folder and it follows the imports and function calls to
+find the file whose code actually reaches a `.fit`, even when the training happens three function
+calls deep inside a package.
+
+---
+
+## 📊 Proof, not promises
+
+### On a labelled benchmark
+33 cases (25 with a planted bug, 8 deliberately clean), scored against known true scores:
+
+| | **edml** | Frontier LLM alone | Deepchecks |
+|---|:---:|:---:|:---:|
+| Finds the planted bug | **93%** | **93%** | 37% |
+| Confirmed findings that are real | **100%** | 89% | 31% |
+| False alarms on clean cases | **0 / 8** | **0 / 8** | 7 / 8 |
+| Median error of the corrected score | **0.017** | 0.139 | no estimate |
+
+edml's corrected score is **8× closer to the truth** than a frontier model reading the same
+notebook. The model does confirm more bugs, though: it spots columns recorded after the outcome,
+which edml leaves as `SUSPECTED`. Deepchecks is a data-validation suite rather than a pipeline
+auditor, so most of these bugs are outside what it was built to see.
+[Full results](docs/benchmark/results.md)
+
+### In the wild
+
+| Source | What edml verified |
+|---|---|
+| 🏨 GitHub · hotel bookings | **0.852 → 0.781**: duplicate bookings across a random split |
+| ❤️ GitHub · heart.csv | **1.00 → 0.81**: 1,025 rows, about 302 unique, so 98.5% of test rows were copies |
+| 🏆 Kaggle · resampling sample | **3 inflated notebooks**, drops of 0.063, 0.047 and 0.039, each with a CI that excludes zero |
+| ✅ Audits marked TRUSTWORTHY | **19 of 19 correct** on hand verification |
+
+<sub>The Kaggle sample was pre-screened for resampling before the split, so it shows edml verifying
+real inflation, not how common inflation is. Every sample was pre-registered in an ADR before it was
+run. [Kaggle](docs/benchmark/kaggle-smote-sample.md) · [GitHub](docs/benchmark/caller-audit.md)</sub>
+
+### Do AI coding agents write leakier ML code?
+We checked by scanning and auditing agent-written and human-written GitHub repositories. **They
+don't, for textbook leaks:** agent code leaked no more often than recent human code. It did hold
+**no runnable pipeline at all far more often (68% vs 51%)**, which makes it harder to audit.
+[The study](docs/benchmark/agent-code-scan.md)
+
+---
+
+## 🛡 Built to run code you didn't write
+
+Auditing code means **running** it, and edml's capture files contain pickles, which run code when
+loaded. So the rules are strict:
+
+- 🐳 **One container per stage**, with `--network=none`, `--cap-drop=ALL`, a read-only root
+  filesystem, a non-root user, and memory, CPU and PID limits.
+- 📦 **Captures are unpickled only inside the sandbox**, never in your process. Only JSON comes back.
+- 🧾 **No traceback from your code is ever printed** (it's untrusted text), and every column name in a
+  report is escaped. Tests inject `<script>` and check.
+- 📋 Every threat and its test: [`threat-model.md`](docs/security/threat-model.md).
+
+> Without `--docker`, the notebook runs as a local subprocess with a timeout: a convenience for your
+> own code, **not** a security boundary.
+
+---
+
+## 🧠 The rule the whole system follows
 
 ```
 The LLM proposes, reasons and explains.
 Deterministic code calculates, validates and decides.
-Security code enforces.
-Sandboxes constrain.
-Humans approve.
-The Skeptic challenges.
-Evidence supports.
+Security code enforces.  Sandboxes constrain.
+Humans approve.  The Skeptic challenges.  Evidence supports.
 ```
 
-An LLM never enforces or decides anything here — not a verdict, not a limit,
-not a permission. It suggests which column *name* looks like it was recorded
-after the outcome, and it writes the prose explanation. Every verdict is a
-pure function of measured `Finding` objects. The LLM is **off unless you pass
-`--llm`**, and without it the audit is deterministic end to end.
+Twelve `import-linter` contracts enforce the architecture in CI, because *a dependency rule that
+isn't tested is just a comment.*
+
+<details>
+<summary><b>🏗 What's inside the repository</b></summary>
+
+<br>
+
+```
+src/app/audit/      the auditor (by CI contract, it imports no database)
+  trace/            hooks, the notebook and script runners, the sandbox entry point
+  reconstruct/      canonical pipeline + fidelity replay
+  inspect/          deterministic checks → hypotheses
+  analysis/         the fixed executor: replay and interventions
+  judge/            verdict policy and corrected score
+  report/           HTML / Markdown / JSON / a fixed reference pipeline
+  entry_points.py   finds the file that trains, in a whole repository
+src/app/domain/     pure domain model, with no external imports (enforced)
+src/app/sandbox/    the isolation boundary
+benchmark/          33 labelled cases, three systems, a pure scorer
+```
+
+**The platform underneath.** Before edml, this was a full server-side system, and it still passes
+its tests: FastAPI, Postgres, a `SELECT … FOR UPDATE SKIP LOCKED` job queue with leases, a
+LangGraph investigation graph that pauses across processes for human approval, argon2id auth with
+refresh-token reuse detection, Docker-sandboxed training, Prometheus and Grafana, and a React
+frontend. Under load it held p95 **27 ms** at 100 users and collapsed at 250 on the database pool,
+which **falsified the project's own written prediction**. See [`PROGRESS.md`](PROGRESS.md).
+
+</details>
 
 ---
 
-## How it works — capture and reconstruct
-
-**We never rewrite your code.** Rewriting arbitrary notebook code with AST
-edits or an LLM breaks on the first unusual notebook, and an LLM-written
-rewrite cannot be trusted to have changed only one thing. Instead we capture
-the real objects at runtime and rerun them through **our own fixed executor**.
-
-```
-Your code runs ONCE; every rerun after that uses our executor
-
- [1 Trace]*  ->  [2 Reconstruct]  ->  [3 Inspect]  ->  [4 Intervene]*  ->  [5 Judge]
-  your code,      canonical form,     code, data and    allow-listed       deterministic
-  under hooks     replayed to         evaluation        fixes only,        verdict policy
-  that log every  prove fidelity      checks ->         paired repeated    + corrected
-  fit/split/score within 0.005        hypotheses        CV                 score
-        |                                                                       |
-        v                                                                       v
-   PipelineTrace (JSON) + capture artifact                 edml_report.html / .md
-   * = runs in a sandbox; the artifact is                  edml_result.json + exit code
-       unpickled ONLY there                                edml_fixed_pipeline.py
-```
-
-1. **Trace.** Hooks wrap `train_test_split`, the CV splitters,
-   `cross_val_score`, the search CVs, every estimator's `fit`/`transform`/
-   `predict` (from `sklearn.utils.all_estimators()`, plus the xgboost and
-   lightgbm wrappers), imblearn's `fit_resample` and the metric functions.
-   Each call is logged with row counts, column names and a data fingerprint.
-2. **Reconstruct.** Build a canonical pipeline from the trace and **replay it
-   unchanged**. If the replay does not reproduce your claimed score within
-   0.005, structural findings are reported `UNVERIFIABLE` rather than guessed
-   at. The report always states how much of the pipeline was reconstructed.
-3. **Inspect.** Deterministic checks on the trace and the captured frame —
-   transformer fitted before the split, resampling before the split, entity
-   in both train and test, time ordering violated, duplicate rows across the
-   split, target copy, identifier column, no baseline, unstable across seeds.
-   Each emits a `Hypothesis` bound to one allow-listed intervention.
-4. **Intervene.** Each hypothesis becomes an `InterventionSpec` — a
-   declarative document, `extra="forbid"`, chosen from an allow-list, never
-   generated code. Runs use paired repeated CV, so each change comes with a
-   confidence interval from a hand-rolled exact paired t-test.
-5. **Judge.** A deterministic policy labels each finding `CONFIRMED`,
-   `SUSPECTED` or `CLEARED`, labels the claimed score `TRUSTWORTHY`,
-   `INFLATED` or `UNVERIFIABLE`, and computes a corrected estimate by
-   applying the confirmed fixes in a fixed order.
-
-**The honest limit:** feature engineering written in plain pandas before the
-first sklearn `fit` (a rolling mean over the whole dataset, say) is already
-baked into the captured frame, so its *structure* cannot be intervened on.
-Those findings stay `SUSPECTED` unless a data-level intervention confirms them.
-
----
-
-## What it catches, measured
-
-A benchmark of **33 labelled cases** — 25 with a planted bug, 8 clean on
-purpose — scored by a pure scorer against a truth file (ADR-020):
-
-| | edml | Deepchecks 0.19.1 |
-|---|---|---|
-| Detection recall | **0.926** | 0.370 |
-| Confirmed precision | **1.000** | 0.313 |
-| False alarms on the 8 clean cases | **0 of 8** | 7 of 8 |
-| Gave a corrected score at all | **25 of 25** | 0 of 25 |
-| Median error vs. the known true score | **0.008** | 0.266 |
-| Cases that errored | 0 | 0 |
-| Median wall-clock per case | 28 s | 39 s |
-
-Read that fifth row precisely: when a system offers no corrected score, the
-scorer scores the **claimed** number instead (`benchmark/score.py`, the
-`estimate if estimate is not None else t.claimed_score` fallback). So 0.266
-is not Deepchecks' estimation error — it is how much inflation you are still
-carrying after it has run, because it never produces a corrected figure. The
-0.008 is a real estimation error, measured against a known true score.
-
-Per family, edml: `FIT_BEFORE_SPLIT` 4/4, `RESAMPLE_BEFORE_SPLIT` 4/4,
-`TIME_ORDER_VIOLATED` 4/4, `DUPLICATES_ACROSS_SPLIT` 3/3,
-`ENTITY_OVERLAP` 3/4, `POST_OUTCOME_COLUMN` 3/4. CI fails if any of these
-regress. `benchmark/baseline.json`, reproduced by `benchmark/run.py`.
-
-**Read the Deepchecks column fairly.** It is a data-validation suite, not a
-pipeline auditor, so most of what this benchmark plants is outside what it
-set out to do: it inspects the dataset it is handed and cannot see that a
-scaler was fitted before the split, because that is a fact about the *code*,
-not the frame. The 7-of-8 false-alarm rate is the same story from the other
-side — it flags a strong feature on a clean case because, with no
-intervention to run, flagging is all it can do. That gap *is* the thesis of
-this project, which is why the comparison is here; it is not a claim that
-Deepchecks is badly built.
-
-The third system — **a frontier model alone**, given the notebook and asked
-to find the bug — is built but has no committed numbers yet. The week-6 gate
-turns on it, so it is deliberately not previewed here.
-
-One honest note about the harness: it mis-scores *silently* when the
-Deepchecks interpreter path is wrong. Every case records as an error, the
-scorer counts an error as a miss, and the result is a complete-looking score
-file in which Deepchecks appears to have missed everything. The first run of
-this table was exactly that, at a fake recall of 0.037. `error_rate` is the
-only field that tells the two apart — check it before reading anything else.
-
----
-
-## Quickstart
-
-Python 3.12 and [uv](https://docs.astral.sh/uv/). **No** Docker, Postgres or
-Redis needed for an audit.
-
-```sh
-git clone https://github.com/Manu-Sal-07/Evidence-Based-ML.git
-cd evidence-driven-ml
-uv sync
-uv run edml audit path/to/your_notebook.ipynb
-```
-
-Or build the wheel and install it into the environment the notebook itself
-runs in — which is the point, because then your own package versions are the
-ones under audit:
-
-```sh
-uv build --wheel
-pip install dist/edml-*.whl
-edml audit your_notebook.ipynb
-```
-
-Not yet on PyPI.
-
-### Useful flags
+## 🗺 Status
 
 | | |
 |---|---|
-| `--docker` | run the notebook and the capture analysis in containers. **Use this for code you did not write.** |
-| `--out DIR` | where the report files go |
-| `--json` | print the result as JSON, write no files |
-| `--repeats N` | paired repeats per intervention (default 10) |
-| `--llm` / `--llm-budget` | add model-written explanations (prose only) under a hard token budget |
-| `--no-ask` | never prompt; take the inferred metadata |
+| ✅ | The audit engine, the CLI, the Jupyter magic and the MCP server |
+| ✅ | Whole-repository audits that follow the caller to the code that trains |
+| ✅ | `edml setup`: builds the sandbox images on your machine and publishes nothing |
+| ✅ | Measured against a frontier LLM and Deepchecks; validated on Kaggle and GitHub |
+| 🔜 | A fast duplicate-row pre-check · a PyPI release |
 
-### Exit codes, so CI can block
-
-`0` trustworthy · `1` inflated · `2` unverifiable · `3` audit error.
-
-### Other front ends
-
-```sh
-%load_ext app.audit.magic      # in Jupyter, then:  %audit  (audits the cells you have run)
-edml-mcp                       # MCP server exposing audit_pipeline(path)
-```
-
-### Giving it a model (optional)
-
-There is no default provider: `--llm` without `EDML_LLM_PROVIDER` **fails
-loudly** rather than inventing output. The fully open-source path is
-[Ollama](https://ollama.com):
-
-```sh
-ollama pull llama3.2
-EDML_LLM_PROVIDER=ollama edml audit nb.ipynb --llm
-```
-
-Any OpenAI-compatible provider works too and is much faster —
-[ADR-012](docs/decisions/012-llm-provider-adapters.md) says why Ollama is
-nonetheless the reference path.
+What's next and what's set aside: [`docs/backlog.md`](docs/backlog.md).
 
 ---
 
-## Trust model — read this before auditing someone else's notebook
-
-Auditing code means **running** it, and the capture artifact contains pickled
-objects. A pickle produced by hostile code executes code when it is loaded.
-So the rule is absolute: **the capture artifact is unpickled only inside a
-sandbox**, never in the CLI's own process. Only JSON metrics come back out.
-
-Trust is therefore per mode ([ADR-015](docs/decisions/015-trust-model-per-mode.md)):
-
-- **Local mode (default).** Your notebook runs as a subprocess with a
-  timeout. That is a convenience, **not a security boundary** — process-level
-  isolation is weak on Windows (no rlimits, no network namespace). The stated
-  model is "you are auditing your own code on your own machine, with the same
-  trust as running the notebook yourself."
-- **`--docker`.** One container per stage: `--network=none`,
-  `--cap-drop=ALL`, read-only rootfs, non-root, memory/cpu/pid limits.
-  **Required for code you did not write.**
-
-Two more rules that hold in both modes: no traceback from user code or an
-unpickled object is ever printed (it is untrusted text — the report says what
-failed in one line), and every column name reaching a report is escaped —
-HTML through Jinja autoescape plus a `default-src 'none'` CSP, Markdown
-through `md_escape`. Tests inject `<script>` and friends.
-
----
-
-## Reading the code
-
-```
-src/app/audit/        the auditor. Imports no database, by CI contract.
-  trace/              hooks, the bootstrap, the notebook runner
-  reconstruct/        canonical pipeline + fidelity replay
-  inspect/            deterministic checks -> Hypothesis
-  analysis/           the fixed executor: replay, interventions, describe
-  judge/              verdict policy, corrected score
-  report/             md / html / json / edml_fixed_pipeline.py
-  graph/              LangGraph nodes; NODE_KINDS labels each LLM or DETERMINISTIC
-  llm/                token budget, prose-only explanation
-src/app/domain/       pure: imports nothing external, enforced in CI
-src/app/ml/           profiling, leakage detectors, pure statistics
-src/app/sandbox/      the isolation boundary
-benchmark/            33 labelled cases, three systems, a pure scorer
-```
-
-Twelve `import-linter` contracts hold these boundaries in CI. *A dependency
-rule that isn't tested is a comment.*
-
----
-
-## The platform underneath
-
-Before the pivot this was a full server-side system, and it still works and
-still passes its tests: FastAPI + Postgres + Redis + MinIO, a
-`SELECT ... FOR UPDATE SKIP LOCKED` job queue with leases and a reaper, a
-LangGraph investigation graph that **pauses across processes** for human
-approval, argon2id auth with refresh-token reuse detection, Docker-sandboxed
-training, an evidence/claims graph, the Skeptic and its verdict policy,
-Prometheus + Grafana, and a React frontend. Phases 0–15 in
-[`PROGRESS.md`](PROGRESS.md).
-
-It is **deliberately not wired to the auditor yet.** The audit core must not
-depend on a database, and the server path is frozen until the decision gate
-([ADR-013](docs/decisions/013-audit-the-users-pipeline.md)).
-
-Two things the platform measured, kept here because the project's rule is
-that no claim ships without a measurement:
-
-- **Leakage detectors** — recall 1.000, precision 0.857 on a 12-dataset
-  labelled suite that is half clean on purpose. CI fails if either drops.
-- **Read API under load** — p95 **27 ms** at 100 concurrent users; **collapse
-  at 250**, because the 10-connection database pool saturates. This
-  *falsified a prediction the project had written down* — ADR-011 said the
-  threadpool would bind first, added "including if we turn out to be wrong,"
-  and was wrong. Writing the prediction down is what made it findable.
-  [`docs/deploy/load-test-results.md`](docs/deploy/load-test-results.md).
-
----
-
-## Status
-
-**Transition MVP, week 5 of 6.** Built: the five stages, the CLI, the Jupyter
-magic, the MCP server, the reference-pipeline generator, the audit graph with
-its prose-only LLM node and token budget, a wheel verified in a clean venv on
-Windows and a clean `python:3.12-slim` container on Linux, and the 33-case
-benchmark. Remaining: the comparison systems' final numbers and the write-up
-on public notebooks.
-
-**A decision gate at the end of week 6** decides whether this continues:
-*continue if the benchmark beats the frontier-model baseline on confirmed
-findings and at least three real public notebooks show a verified inflation.*
-Otherwise the reusable core moves to the next idea. The gate is written down
-in advance, with its criteria, precisely so that it cannot be argued away
-afterwards.
-
-Plan: [`02 transition MVP plan.md`](02%20transition%20MVP%20plan.md).
-
----
-
-## Documentation
+## 📚 Documentation
 
 | | |
 |---|---|
-| [`02 transition MVP plan.md`](02%20transition%20MVP%20plan.md) | **current plan** — the pivot, week by week, gates, benchmark |
+| [`docs/decisions/`](docs/decisions/) | 36 architecture decision records, each with its reason and a "revisit when" |
+| [`docs/benchmark/`](docs/benchmark/) | every measurement, alongside the ADR that pre-registered it |
+| [`docs/security/threat-model.md`](docs/security/threat-model.md) | trust boundaries, STRIDE, and the test that covers each mitigation |
+| [`docs/architecture/`](docs/architecture/) | the high-level design, data model and DDL |
 | [`PROGRESS.md`](PROGRESS.md) | what was built each session, and what broke |
-| [`docs/decisions/`](docs/decisions/) | ADRs 001–020, each with a "revisit when" |
-| [`docs/security/threat-model.md`](docs/security/threat-model.md) | trust boundaries, STRIDE, and the test each mitigation names |
-| [`docs/architecture/`](docs/architecture/) | HLD, data model, DDL |
-| [`docs/learning/`](docs/learning/) | notes written while building |
-| [`CONTEXT.md`](CONTEXT.md) | the original specification |
-| [`00 scope and plan.md`](00%20scope%20and%20plan.md) | what was cut from it, and why |
-| [`01 roadmap.md`](01%20roadmap.md) | the platform's verified gaps — superseded until the gate |
+
+**Not built, on purpose:** Kubernetes, Kafka, microservices, a vector database, AutoML, a model
+registry, LLM-generated code. Each was considered, and each has a recorded reason.
 
 ---
 
-## Not built, on purpose
+<div align="center">
 
-Kubernetes, Kafka, microservices, a service mesh, multi-region, a vector
-database, AutoML, a model registry, deep learning, LLM-generated code. Each
-was considered and each has a recorded reason. The rule: *what requirement
-does this solve today?* — "it might be useful later" is a no.
+**MIT licensed** · Redis 7.4+ is source-available rather than OSI open source, and an audit doesn't need it ([Valkey](https://valkey.io) is a drop-in replacement)
 
----
+<sub>Built to answer one question honestly: <i>should this ML result be trusted?</i></sub>
 
-## Licensing note
-
-MIT (see [LICENSE](LICENSE)). The stack is open source with one exception
-worth naming rather than glossing: **Redis 7.4+ is RSALv2/SSPL —
-source-available, not OSI-approved open source.** [Valkey](https://valkey.io)
-(BSD-3) is a drop-in replacement, and `redis:8-alpine` is AGPL-3.0.
-Everything else — PostgreSQL, MinIO, Prometheus, Grafana, Caddy, Ollama,
-scikit-learn, Locust — is OSI open source. Redis is not needed to run an
-audit.
+</div>
