@@ -96,3 +96,78 @@ def test_root_mount_is_still_read_only_and_offline(tmp_path: Path) -> None:
     for label in ("network", "write-input", "write-etc"):
         assert f"{label} BLOCKED" in trace.stdout, trace.stdout
     assert not (root / "pwned.txt").exists()
+
+
+# --- ADR-034 found these: a repository's own `app/`, and its own estimator classes ----------
+
+_TRAIN = (
+    "import pandas as pd\n"
+    "from sklearn.model_selection import train_test_split\n"
+    "from sklearn.metrics import accuracy_score\n"
+    "from {module} import Wrapped\n"
+    "df = pd.read_csv('data/cls.csv')\n"
+    "X, y = df[['a', 'b']], df['y']\n"
+    "X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.3, random_state=0)\n"
+    "m = Wrapped().fit(X_tr, y_tr)\n"
+    "print('ACC', accuracy_score(y_te, m.predict(X_te)))\n"
+)
+_WRAPPED = (
+    "from sklearn.base import BaseEstimator, ClassifierMixin\n"
+    "from sklearn.linear_model import LogisticRegression\n"
+    "class Wrapped(BaseEstimator, ClassifierMixin):\n"
+    "    def fit(self, X, y):\n"
+    "        self.m_ = LogisticRegression().fit(X, y)\n"
+    "        self.classes_ = self.m_.classes_\n"
+    "        return self\n"
+    "    def predict(self, X):\n"
+    "        return self.m_.predict(X)\n"
+)
+
+
+def _classification_repo(tmp_path: Path) -> Path:
+    import numpy as np
+
+    root = _repo(tmp_path)
+    rng = np.random.default_rng(0)
+    a, b = rng.normal(size=300), rng.normal(size=300)
+    rows = "\n".join(f"{x:.4f},{z:.4f},{int(x + 0.5 * z > 0)}" for x, z in zip(a, b, strict=True))
+    (root / "data" / "cls.csv").write_text("a,b,y\n" + rows + "\n", encoding="utf-8")
+    (root / "src" / "models.py").write_text(_WRAPPED, encoding="utf-8")
+    return root
+
+
+def test_a_repository_with_its_own_app_package_still_traces(tmp_path: Path) -> None:
+    root = _repo(tmp_path)
+    (root / "app").mkdir()
+    (root / "app" / "__init__.py").write_text("", encoding="utf-8")  # e.g. a Flask app
+    (root / "train.py").write_text("print('SCRIPT RAN')\n", encoding="utf-8")
+    nb = nbformat.v4.new_notebook()
+    nb.cells = [nbformat.v4.new_code_cell("print('NOTEBOOK RAN')")]
+    nbformat.write(nb, str(root / "eda.ipynb"))
+    runner = DockerTraceRunner(root=root, limits=TraceLimits(total_timeout=120))
+
+    script, notebook = runner.run(root / "train.py"), runner.run(root / "eda.ipynb")
+
+    assert script.ok, script.error
+    assert "SCRIPT RAN" in script.stdout
+    assert notebook.ok, notebook.error
+    assert "NOTEBOOK RAN" in notebook.stdout
+
+
+@pytest.mark.parametrize(
+    ("entry", "module"), [("train.py", "src.models"), ("src/train.py", "models")]
+)
+def test_a_repository_defined_estimator_is_replayed(
+    tmp_path: Path, entry: str, module: str
+) -> None:
+    from app.audit.api import run_audit
+    from app.audit.environments import DockerEnvironments
+
+    root = _classification_repo(tmp_path)
+    script = root / entry
+    script.write_text(_TRAIN.format(module=module), encoding="utf-8")
+    environments = DockerEnvironments(limits=TraceLimits(total_timeout=180), root=root)
+
+    result = run_audit(script, repeats=2, trace_runner=environments, analysis_runner=environments)
+
+    assert result.replay.status == "reproduced", result.replay.reason

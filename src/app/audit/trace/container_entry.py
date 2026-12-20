@@ -263,6 +263,7 @@ def main(argv: list[str] | None = None) -> int:
             done = subprocess.run(  # noqa: S603 - running the user's script is the purpose
                 [
                     sys.executable,
+                    "-P",  # cwd is the repository: its own `app/` must not shadow edml's
                     "-m",
                     "app.audit.trace.script_runner",
                     "--out",

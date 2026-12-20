@@ -94,3 +94,69 @@ def test_the_cli_needs_docker_for_root(tmp_path: Path) -> None:
         app, ["audit", str(root / "notebooks" / "eda.ipynb"), "--root", str(root)]
     )
     assert result.exit_code != 0 and "--root needs --docker" in result.output
+
+
+# --- the analysis container imports the repository's classes (ADR-034 found the gap) -------
+
+
+def test_the_analysis_container_gets_the_code_read_only_after_app(tmp_path: Path) -> None:
+    from app.audit.analysis.runner import DockerAnalysisRunner
+
+    runner = DockerAnalysisRunner(root=tmp_path)
+    runner.code_dirs = ("src",)
+    cmd = runner._command("n", tmp_path, tmp_path, "replay", tmp_path / "code")
+
+    assert f"type=bind,source={tmp_path / 'code'},target=/repo,readonly" in cmd
+    assert "PYTHONPATH=/app:/repo:/repo/src" in cmd
+    assert cmd.index("--env") < cmd.index("--entrypoint")
+
+
+def test_without_a_root_the_analysis_container_is_unchanged(tmp_path: Path) -> None:
+    from app.audit.analysis.runner import DockerAnalysisRunner
+
+    cmd = DockerAnalysisRunner()._command("n", tmp_path, tmp_path, "replay")
+
+    assert not any("/repo" in part for part in cmd)
+
+
+def test_the_code_snapshot_holds_only_python_and_never_secrets(tmp_path: Path) -> None:
+    from app.audit.trace.snapshot import snapshot
+
+    root = tmp_path / "r"
+    (root / "src").mkdir(parents=True)
+    (root / "src" / "m.py").write_text("x = 1", encoding="utf-8")
+    (root / "data.csv").write_text("a\n1", encoding="utf-8")
+    (root / "secret_keys.py").write_text("K = 1", encoding="utf-8")
+
+    snapshot(root, tmp_path / "out", code_only=True)
+
+    kept = sorted(
+        p.relative_to(tmp_path / "out").as_posix() for p in (tmp_path / "out").rglob("*.*")
+    )
+    assert kept == ["src/m.py"]
+
+
+def test_the_environment_tells_the_analyst_the_targets_folder(tmp_path: Path) -> None:
+    from app.audit.analysis.runner import DockerAnalysisRunner
+    from app.audit.environments import DockerEnvironments
+
+    analyst = DockerAnalysisRunner(root=tmp_path)
+
+    class _Tracer:
+        def run(self, target: Path, seed_offset: int = 0) -> object:
+            return type("T", (), {"ok": True, "timed_out": False})()
+
+    env = DockerEnvironments(root=tmp_path, tracers=[_Tracer()], analysts=[analyst])  # type: ignore[list-item]
+    (tmp_path / "src").mkdir()
+    env.run(tmp_path / "src" / "train.py")
+
+    assert analyst.code_dirs == ("src",)
+
+
+def test_the_kernel_imports_edml_with_the_notebook_folder_off_the_path() -> None:
+    from app.audit.trace.notebook_runner import _setup_cell_source
+
+    source = _setup_cell_source(Path("/output/trace.json"))
+
+    assert source.index("_edml_sys.path[:] = [p for p") < source.index("from app.audit.trace")
+    assert source.rstrip().endswith("del _edml_sys, _edml_path")

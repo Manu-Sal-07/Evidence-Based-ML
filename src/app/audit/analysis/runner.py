@@ -32,6 +32,7 @@ from app.audit.analysis.models import (
 )
 from app.audit.reconstruct.plan import ReconstructionPlan
 from app.audit.trace.notebook_runner import kill_process_tree
+from app.audit.trace.snapshot import SnapshotTooLarge, snapshot
 
 Op = Literal["replay", "intervene", "describe"]
 
@@ -197,14 +198,31 @@ class DockerAnalysisRunner:
         cpus: float = 2.0,
         pids_limit: int = 256,
         timeout: int = 900,
+        root: Path | None = None,
     ) -> None:
+        self._root = root
+        #: Folders, relative to `root`, the trace had on sys.path besides the root itself (the
+        #: target's own folder). Set by `DockerEnvironments` when it runs a trace.
+        self.code_dirs: tuple[str, ...] = ()
         self._image = image
         self._memory_mb = memory_mb
         self._cpus = cpus
         self._pids_limit = pids_limit
         self._timeout = timeout
 
-    def _command(self, name: str, artifact_dir: Path, out: Path, op: Op = "replay") -> list[str]:
+    def _command(
+        self, name: str, artifact_dir: Path, out: Path, op: Op = "replay", repo: Path | None = None
+    ) -> list[str]:
+        # ADR-033: a capture may hold an instance of a class the repository defines, and
+        # unpickling it imports that class, so the repository's code (never its data) is
+        # mounted read-only, after the image's own /app on the path.
+        code = []
+        if repo is not None:
+            dirs = ["/repo", *(f"/repo/{d}" for d in self.code_dirs if d not in ("", "."))]
+            code = [
+                "--mount", f"type=bind,source={repo},target=/repo,readonly",
+                "--env", "PYTHONPATH=" + ":".join(["/app", *dirs]),
+            ]  # fmt: skip
         return [
             "docker", "run", "--rm", "--name", name,
             "--network=none", "--read-only", "--user", "65534:65534",
@@ -217,6 +235,7 @@ class DockerAnalysisRunner:
             "--workdir", "/tmp",  # noqa: S108
             "--mount", f"type=bind,source={artifact_dir},target=/input,readonly",
             "--mount", f"type=bind,source={out},target=/output",
+            *code,
             "--entrypoint", "python", self._image,
             "-m", "app.audit.analysis.worker", "--op", op,
             "--dir", "/input", "--request", "/output/request.json", "--out", "/output/result.json",
@@ -227,25 +246,37 @@ class DockerAnalysisRunner:
         out.chmod(0o777)  # the container's uid 65534 must write result.json here
         (out / "request.json").write_text(request_json, encoding="utf-8")
         name = f"edml-analysis-{uuid.uuid4().hex[:12]}"
+        repo = None
+        if self._root is not None:
+            repo = Path(tempfile.mkdtemp(prefix="edml-code-")) / "repo"
+            try:
+                snapshot(self._root, repo, code_only=True)
+            except SnapshotTooLarge as exc:
+                shutil.rmtree(repo.parent, ignore_errors=True)
+                return None, f"the repository's code could not be mounted: {exc}"
         try:
-            done = subprocess.run(  # noqa: S603 - fixed argv, no shell
-                self._command(name, artifact_dir.resolve(), out, op),
-                capture_output=True,
-                text=True,
-                timeout=self._timeout,
-                check=False,
-            )
-        except subprocess.TimeoutExpired:
-            subprocess.run(["docker", "rm", "-f", name], capture_output=True, check=False)  # noqa: S603, S607
-            return None, f"the analysis container exceeded {self._timeout}s"
-        except FileNotFoundError:
-            return None, "the `docker` command was not found"
-        if done.returncode != 0 or not (out / "result.json").exists():
-            if done.returncode == 137:
-                return None, "the analysis container ran out of memory"
-            last = done.stderr.strip().splitlines()[-1] if done.stderr.strip() else "no output"
-            return None, f"the analysis container failed: {last[:200]}"
-        return out / "result.json", None
+            try:
+                done = subprocess.run(  # noqa: S603 - fixed argv, no shell
+                    self._command(name, artifact_dir.resolve(), out, op, repo),
+                    capture_output=True,
+                    text=True,
+                    timeout=self._timeout,
+                    check=False,
+                )
+            except subprocess.TimeoutExpired:
+                subprocess.run(["docker", "rm", "-f", name], capture_output=True, check=False)  # noqa: S603, S607
+                return None, f"the analysis container exceeded {self._timeout}s"
+            except FileNotFoundError:
+                return None, "the `docker` command was not found"
+            if done.returncode != 0 or not (out / "result.json").exists():
+                if done.returncode == 137:
+                    return None, "the analysis container ran out of memory"
+                last = done.stderr.strip().splitlines()[-1] if done.stderr.strip() else "no output"
+                return None, f"the analysis container failed: {last[:200]}"
+            return out / "result.json", None
+        finally:
+            if repo is not None:
+                shutil.rmtree(repo.parent, ignore_errors=True)
 
     def replay(
         self,

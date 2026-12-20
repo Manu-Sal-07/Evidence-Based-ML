@@ -75,8 +75,12 @@ class DockerEnvironments:
         )
         self._analysts = tuple(
             analysts
-            or [DockerAnalysisRunner(image=i, memory_mb=analysis_memory_mb) for i in self._images]
+            or [
+                DockerAnalysisRunner(image=i, memory_mb=analysis_memory_mb, root=root)
+                for i in self._images
+            ]
         )
+        self._root = root
         self._chosen: int | None = None
 
     @property
@@ -87,6 +91,12 @@ class DockerEnvironments:
     # --- TraceRunner ---------------------------------------------------------------------------
 
     def run(self, target: Path, seed_offset: int = 0) -> PipelineTrace:
+        if self._root is not None:
+            # The trace had the target's own folder on sys.path too, so a class it defined
+            # may be pickled under a module name relative to that folder.
+            folder = target.resolve().parent.relative_to(self._root.resolve()).as_posix()
+            for analyst in self._analysts:
+                analyst.code_dirs = (folder,)
         if self._chosen is not None:
             return self._tracers[self._chosen].run(target, seed_offset)
         first = self._tracers[0].run(target, seed_offset)

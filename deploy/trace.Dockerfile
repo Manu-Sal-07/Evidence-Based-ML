@@ -172,4 +172,6 @@ RUN mkdir /kaggle \
 
 USER 65534:65534
 WORKDIR /input
-ENTRYPOINT ["python", "-m", "app.audit.trace.container_entry"]
+# -P (3.11+): `-m` would otherwise put the working directory first on sys.path, and a
+# repository with its own `app/` folder (ADR-033 mounts it) would shadow edml's package.
+ENTRYPOINT ["python", "-P", "-m", "app.audit.trace.container_entry"]

@@ -181,3 +181,21 @@ data"; deny-list vs allow-list in security filters; bounded copying against reso
    pre-registered ADR.
 3. Decide entry-point mode separately: how to find `train.py` in an agent repo without guessing.
    It is the only path to measuring agent-written pipelines.
+
+## Amendment, 2026-12-20: two gaps ADR-034's first run found
+
+ADR-034's frozen run was stopped after 17 of 120 audits (kept in `results_prefix/`), because two
+edml gaps, not the repositories, decided results:
+
+1. **A repository's own `app/` shadowed edml.** `python -m` puts the working directory first on
+   `sys.path`, before `PYTHONPATH`, so the ordering above did not cover it; 3 of 17 repos (a Flask
+   or FastAPI `app/`) failed before the tracer started. Now `python -P` for the entry point and
+   the script runner, and the kernel imports edml with the notebook's folder off `sys.path`.
+2. **The analysis container could not import the repository's classes.** A captured estimator
+   defined in the repository (`src/models.py`) is pickled by reference; unpickling it in the
+   analysis container raised `ModuleNotFoundError`. It now gets a code-only copy (`.py` files,
+   the same deny-list) read-only at `/repo`, with the target's folder, after `/app`.
+
+Neither change widens what the sandbox allows: the copy is smaller than the trace's, and both
+containers keep every limit. Tests: `test_a_repository_with_its_own_app_package_still_traces`,
+`test_a_repository_defined_estimator_is_replayed` (both module layouts).

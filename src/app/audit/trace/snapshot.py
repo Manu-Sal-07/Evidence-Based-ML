@@ -54,9 +54,17 @@ def _denied(name: str) -> bool:
 
 
 def snapshot(
-    root: Path, out: Path, *, max_bytes: int = MAX_BYTES, max_files: int = MAX_FILES
+    root: Path,
+    out: Path,
+    *,
+    max_bytes: int = MAX_BYTES,
+    max_files: int = MAX_FILES,
+    code_only: bool = False,
 ) -> SnapshotReport:
-    """Copy `root` into the new directory `out`, filtered. Raises `SnapshotTooLarge`."""
+    """Copy `root` into the new directory `out`, filtered. Raises `SnapshotTooLarge`.
+
+    `code_only` keeps just `.py` files: the analysis container imports the repository's
+    classes to unpickle a capture, and never reads its data."""
     root, out = root.resolve(), out.resolve()
     if out == root or root in out.parents:
         raise ValueError("the snapshot must not be written inside the repository")
@@ -77,7 +85,7 @@ def snapshot(
             if src.is_symlink():
                 report.skipped_links.append((rel_base / name).as_posix())
                 continue
-            if _denied(name) or not src.is_file():
+            if _denied(name) or not src.is_file() or (code_only and src.suffix != ".py"):
                 continue
             report.files += 1
             report.bytes += src.stat().st_size

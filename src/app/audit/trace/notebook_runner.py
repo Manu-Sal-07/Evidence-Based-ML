@@ -58,12 +58,19 @@ def _setup_cell_source(trace_out: Path, seed_offset: int = 0) -> str:
         # A style cannot move a metric, and without this a notebook older than our pin
         # dies on `plt.style.use("seaborn-whitegrid")` before it reaches its model.
         # See app/audit/trace/compat.py for why this is not rewriting user code.
+        # The kernel puts the notebook's folder on sys.path; a folder holding its own `app/`
+        # would shadow edml's package, so it is taken off for these imports and put back.
+        "import sys as _edml_sys\n"
+        "_edml_path = list(_edml_sys.path)\n"
+        "_edml_sys.path[:] = [p for p in _edml_path if p not in ('', '.', os.getcwd())]\n"
         "from app.audit.trace import compat as _edml_compat\n"
         "_edml_compat.install_matplotlib_style_aliases()\n"
         "del _edml_compat\n"
         "from app.audit.trace import hooks as _edml_hooks\n"
         f"_edml_hooks.install({str(trace_out)!r}, seed_offset={int(seed_offset)})\n"
         "del _edml_hooks\n"
+        "_edml_sys.path[:] = _edml_path\n"
+        "del _edml_sys, _edml_path\n"
     )
 
 
