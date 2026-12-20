@@ -55,10 +55,40 @@ def _runners(
     return environments, environments
 
 
+def _entry_point(folder: Path, root: Path | None, docker: bool) -> tuple[Path, Path]:
+    """A repository folder: the file that runs its pipeline, by ADR-035's fixed rule."""
+    from app.audit.entry_points import find_entry_points, repository_files
+
+    if not docker:
+        typer.echo("error: auditing a folder needs --docker (ADR-033)", err=True)
+        raise typer.Exit(AUDIT_ERROR_EXIT)
+    root = root or folder
+    entries = find_entry_points(repository_files(folder))
+    if not entries:
+        typer.echo(
+            f"error: no file in {folder} runs a training pipeline when run on its own: the "
+            "training is only called from a web endpoint, or from nothing. Name a file instead.",
+            err=True,
+        )
+        raise typer.Exit(AUDIT_ERROR_EXIT)
+    chosen, others = entries[0], [e.path for e in entries[1:]]
+    typer.echo(
+        f"auditing {chosen.path} ({chosen.trains_via}; reaches {len(chosen.reaches)} file(s))"
+        + (f"; other entry points: {', '.join(others[:5])}" if others else ""),
+        err=True,
+    )
+    return root, folder / chosen.path
+
+
 @app.command()
 def audit(
     path: Annotated[
-        Path, typer.Argument(exists=True, dir_okay=False, readable=True, help=".ipynb or .py")
+        Path,
+        typer.Argument(
+            exists=True,
+            readable=True,
+            help=".ipynb or .py; or a repository folder, whose entry point is found (ADR-035)",
+        ),
     ],
     docker: Annotated[
         bool, typer.Option("--docker", help="Run in containers (for code you did not write)")
@@ -94,6 +124,8 @@ def audit(
     ] = None,
 ) -> None:
     """Trace the notebook, rerun with each suspected problem fixed, report the change."""
+    if path.is_dir():
+        root, path = _entry_point(path, root, docker)
     if path.suffix not in (".ipynb", ".py"):
         typer.echo(f"error: expected a .ipynb or .py file, got {path.name}", err=True)
         raise typer.Exit(AUDIT_ERROR_EXIT)

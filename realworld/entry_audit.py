@@ -221,11 +221,11 @@ def audit_case(record: dict[str, Any], repeats: int) -> dict[str, Any]:
     return data
 
 
-def run(workers: int, repeats: int) -> None:
-    records = json.loads((OUT / "cases.json").read_text(encoding="utf-8"))
+def run(workers: int, repeats: int, out: Path = OUT) -> None:
+    records = json.loads((out / "cases.json").read_text(encoding="utf-8"))
     git = ["git", "rev-parse", "--short", "HEAD"]
     commit = subprocess.run(git, capture_output=True, text=True, check=True).stdout.strip()  # noqa: S603, S607
-    results = OUT / "results"
+    results = out / "results"
     results.mkdir(parents=True, exist_ok=True)
     todo = [
         r for r in records if "excluded" not in r and not (results / f"{r['id']}.json").exists()

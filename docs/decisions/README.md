@@ -43,3 +43,4 @@ A decision without a documented trigger for reconsidering it becomes dogma.
 | [032](032-audit-github-ml-code-with-its-own-data.md) | Audit GitHub ML code with the data committed beside it | Accepted · pre-registered |
 | [033](033-mount-the-whole-repository-into-the-trace-sandbox.md) | Mount the whole repository into the trace sandbox, as a filtered snapshot | Accepted |
 | [034](034-audit-the-entry-point-of-agent-written-repositories.md) | Audit the entry point of agent-written repositories, with the whole repository mounted | Accepted · pre-registered |
+| [035](035-follow-the-caller-to-audit-models-trained-inside-functions.md) | Follow the caller, to audit models trained inside functions | Accepted · pre-registered |

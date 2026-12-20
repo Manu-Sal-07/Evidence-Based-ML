@@ -1,0 +1,83 @@
+# ADR-035: Follow the caller, to audit models trained inside functions
+
+**Status:** Accepted · 2026-12-20 · Pre-registered: written and committed before any repository was
+re-screened or audited for it. Sri, 2026-12-20: "our edml should check not only the pipeline,
+we also need to check the models, because they are also one type of pipeline". Chosen option:
+**follow callers**. Calling functions directly and scoring saved models were rejected for now.
+
+## Context
+
+ADR-034 required the whole pipeline in one file: it reads data, splits, fits and scores. That
+rule missed how agent-written repositories are built.
+
+- **Most of the excluded agent repositories train inside functions.** ADR-034 excluded 149 of
+  220 agent repositories as having no candidate. In 107 of them, the file ADR-030 sampled fits
+  a model inside a function or method: 61 of those also split and score there, and 46 fit only.
+  The matching numbers are 74 of 115 for recent human repositories and 17 of 58 for 2019–22.
+- **The rule also picked library modules that never train.** Among the 11 audited cases with
+  "no claimed score", 7 entry points were library modules with no `__main__`, so running them
+  trained nothing. Five of the seven are called from a notebook, a `__main__` script or a
+  module chain in the same repository.
+- **The other 3 of the 11 printed only `classification_report`.** That has been fixed separately
+  in the hooks, which now record its accuracy row as `accuracy_score`.
+
+## Decision
+
+**The entry rule is replaced by `app.audit.entry_points.find_entry_points`.** It works
+statically, with `ast` over the repository's own files, and imports or executes nothing.
+
+- **Runnable files.** A file is runnable if it is a notebook, or a `.py` file with code outside
+  imports, definitions and docstrings (a `__main__` block counts). Files under tests and virtual
+  environments are skipped.
+- **Reach.** A runnable file's reach is itself plus the repository files it imports, followed
+  transitively. Imports are resolved from the root, from parent folders (for `src/` layouts) and
+  relatively. A file beside the importer wins over one elsewhere.
+- **Trains.** The file's own top-level code must either call `.fit` or call a name that trains.
+  A name trains if it is a function, method or class in the reach whose body calls `.fit`, or
+  calls another name that trains (followed to a fixpoint). Names are matched bare: a heuristic,
+  stated here so it cannot be tuned later.
+- **Evaluates on data.** The reach's code must contain an ML import, a split or CV call, a
+  supervised metric (including `classification_report`) and a data read.
+- **Order.** Entry points are ordered by ADR-034's rule: name prefix `train`, `main`,
+  `pipeline`, `run`, `model`; then the shortest path; then alphabetical. The first is audited.
+- **Endpoint-only training does not qualify.** If training is reached only from a web endpoint,
+  or from nothing, the repository has no entry point. That count is reported.
+
+**Population and draw:**
+- The same repositories at the same commits as ADR-034 (220 A, 225 B, 219 C).
+- Code files: every `.py` and `.ipynb` file of at most 2 MB, outside the snapshot's deny-list,
+  up to 300 per repository (ADR-034's download cap).
+- Eligibility is ADR-034's, applied to the entry point's **whole reach**:
+  - the repository is at most 200 MB after the deny-list;
+  - no third-party module missing from the images (the repository's own modules are not
+    missing);
+  - no network.
+- 40 per group are drawn at random from the eligible repositories (seed 35).
+
+**Run:**
+- Fetch each repository at its commit and audit it with `--root`: 5 repeats, the real-notebook
+  limits, 4 cases in parallel.
+- The code is frozen at `HEAD` when the first audit starts.
+- **This time no fix is made mid-run, and the run is never stopped for one.** ADR-034 broke that
+  rule, and this ADR keeps it. Bugs are fixed afterwards, and the affected cases are re-run and
+  reported separately.
+
+**Verification:** every CONFIRMED finding and every TRUSTWORTHY verdict is checked by hand, as
+in ADR-034.
+
+**Report:**
+- Per group: the counts of repositories with an entry point and of endpoint-only training, the
+  eligible, drawn and audited counts, the verdicts, and the UNVERIFIABLE reasons.
+- Every verified finding.
+- How many entry points differ from ADR-034's.
+- A vs B remains descriptive.
+
+## Consequences
+
+- `edml audit REPO_FOLDER --docker` now finds the entry point itself and says which file it
+  chose, why, and which others exist. Users get the same rule the benchmark uses.
+- Bare-name matching can follow a wrong name: a top-level `app.run()` matches a training method
+  called `run`. The audit then finds no claimed score, which is UNVERIFIABLE, never a wrong
+  verdict.
+- Training only reachable from a web endpoint stays out of reach. Calling it would mean edml
+  invents the call (arguments, order), which ADR-014 forbids. Sri chose not to do that for now.
