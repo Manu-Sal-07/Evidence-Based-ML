@@ -153,3 +153,56 @@ it. It does not. The leaks that remain are the ones that need running the code a
 data, which is what `edml audit` measures and a static scan cannot. An agent experiment is still
 possible, but it should target those leaks (time order, post-outcome features, group overlap),
 not the textbook ones measured here.
+
+---
+
+## ADR-031: four non-textbook patterns, same 900 files (2026-12-20)
+
+[ADR-031](../decisions/031-the-leaks-a-textbook-scan-misses.md) was pre-registered at `f688005`,
+before the patterns ran. The files are cached locally, so the rescan took 37 seconds; the
+original collection took 4 hours. I read 51 flags blind, with the group hidden, and saved the
+judgments before opening the key. The pre-registered rule: a pattern is not interpreted if its
+precision is below 0.7 in any group with 5 or more flags. If a group has 10 or fewer flags, every
+one is checked and the verified count is reported.
+
+| Pattern | Flags A / B / C | Real A / B / C | Interpreted? | Why flags were false |
+| --- | --- | --- | --- | --- |
+| FIT_ON_TEST | 5 / 1 / 9 | 1 / 0 / 6 | no (A 0.20) | PCA fit on test only for a plot; `PolynomialFeatures` (learns nothing); an unlabeled Kaggle test set; teaching code showing the wrong way on purpose |
+| RANDOM_SPLIT_ON_TIME_DATA | 5 / 9 / 10 | 0 / 4 / 3 | no (A 0.00, B 0.44, C 0.30) | a date used as a feature on independent records is not a temporal leak |
+| SELECT_ON_TEST | 1 / 1 / 3 | 1 / 1 / 3 | every flag checked | — |
+| THRESHOLD_ON_TEST | 2 / 1 / 4 | 1 / 0 / 0 | every flag checked; 1 of 7 real | PR and ROC curves only plotted; `argmax` used for something else |
+
+**Verified leaks of the four kinds, per 300 files: agent 3, recent human 5, pre-ChatGPT 12.** The
+real random-split cases are clustered: B's 4 come from 2 repositories (3 are near-copies in one
+fraud project), and C's 3 come from 1 repository of drone telemetry.
+
+The real cases do show what the textbook scan missed:
+- a model **fit on the test set** and scored there;
+- **consecutive sensor readings** split at random, so near-identical neighbours sit on both
+  sides;
+- **per-client rolling-history features** followed by a random split;
+- the model, the feature subset or the decision threshold **chosen by its test score**.
+
+None of these is more common in agent code.
+
+**Where this leaves the static approach.** Across nine patterns, agent-marked code is never
+measurably leakier than recent human code. Code from 2019–22 is leakier on almost every pattern.
+The patterns that would matter most, temporal leakage above all, have low precision by text
+alone: whether a random split leaks depends on what the rows *are*, which only the data and a
+run can show. A static scan cannot tell those apart. The next measurement of what is common has
+to run code: `edml audit` on real repositories with their data, or an agent experiment whose
+output is audited.
+
+Verified-leak rows (public code, recorded so the sample can be re-pulled):
+
+| Group | Pattern | Repository | Commit | Path |
+| --- | --- | --- | --- | --- |
+| A | FIT_ON_TEST | adithyasn1797/mlops-study | 5aa0eff1ca | backup/Untitled.ipynb |
+| A | SELECT_ON_TEST | babyish23/AIoT-DIC2- | 4c56658e63 | mlr_workflow.py |
+| A | THRESHOLD_ON_TEST | frederick-douglas-pearce/sportswear-esg-news-classifier | 4783a583a8 | notebooks/fp2_model_selection_tuning.ipynb |
+| B | RANDOM_SPLIT_ON_TIME_DATA | bhagyalaxmitm203-code/ExcelR-Data-Science-Project | e4ef54781f | 1.PROJECT,P716- Bike Rental.ipynb |
+| B | RANDOM_SPLIT_ON_TIME_DATA (×3) | KR00000/raud-detection-in-financial-transactions-using-metaheuristic-methods-for-highly-imbalanced-datasets | 42909340c1 | notebooks/GA/RF/GA/*_RandomForest_feature_1_GA.ipynb |
+| B | SELECT_ON_TEST | dvmanassrujan/Student_AI_Study_Multi_Assistant_Testing1-main | 37c12df375 | machine_learning/train_models.py |
+| C | FIT_ON_TEST (×6) | ThummalaDedipya/TechnoHacktober-2022 (×2), Meiwei1988/Random_Forest_for_RHEAs, Genet-Abay/real-estate-price-prediction, led156/2022-2, new-superuser-alt9193/DeepLearning | — | see `realworld/results/agent_scan/C.jsonl` |
+| C | RANDOM_SPLIT_ON_TIME_DATA (×3) | twolf190/Valkyrie | 61a2898058 | ML/XGBoost/ML_XGBoost_{Hover,QuickStop,Surface}.ipynb |
+| C | SELECT_ON_TEST (×3) | qnbhd/cmn-sim (×2), NoirCade/MS-AI-School | — | see `C.jsonl` |

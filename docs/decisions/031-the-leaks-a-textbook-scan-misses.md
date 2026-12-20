@@ -2,6 +2,9 @@
 
 **Status:** Accepted · 2026-12-20 · Pre-registered: written and committed before the new patterns
 were run on any collected file.
+**Result (2026-12-20):** verified leaks of these four kinds per 300 files: agent 3, recent human 5,
+pre-ChatGPT 12. FIT_ON_TEST and RANDOM_SPLIT_ON_TIME_DATA fail the precision bar. See
+[agent-code-scan.md](../benchmark/agent-code-scan.md#adr-031-four-non-textbook-patterns-same-900-files-2026-12-20).
 
 ## Context
 
