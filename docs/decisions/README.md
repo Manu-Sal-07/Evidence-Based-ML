@@ -40,3 +40,4 @@ A decision without a documented trigger for reconsidering it becomes dogma.
 | [029](029-a-fresh-sample-of-recent-notebooks-with-frozen-code.md) | A fresh sample of recent notebooks, audited with frozen code | Accepted · pre-registered replication of 026 |
 | [030](030-a-static-scan-of-agent-written-ml-code.md) | A static scan of agent-written ML code on GitHub, against human-written code | Accepted · pre-registered |
 | [031](031-the-leaks-a-textbook-scan-misses.md) | The leaks a textbook scan misses, on the same GitHub sample | Accepted · pre-registered |
+| [032](032-audit-github-ml-code-with-its-own-data.md) | Audit GitHub ML code with the data committed beside it | Accepted · pre-registered |
