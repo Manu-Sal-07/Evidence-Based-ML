@@ -61,8 +61,8 @@ KAGGLE_WORKING_DIR = Path("/tmp/kaggle-working")  # noqa: S108 - the sandbox's o
 KAGGLE_RELATIVE_INPUT = KAGGLE_WORKING_DIR.parent / "input"
 #: Data directories beside a notebook that staging must not copy: the OpenML cache is staged by
 #: `_stage_sklearn_data`, and Kaggle data is read in place. Copying them would spend
-#: `MAX_STAGE_BYTES` on data before the notebook itself, and staging stops at the first file
-#: over budget -- dotted names sort first, so the notebook would be the file left behind.
+#: `MAX_STAGE_BYTES` on data before the notebook itself -- dotted names sort first, so the
+#: notebook would be the file linked rather than copied.
 DATA_DIRNAMES = frozenset({SKLEARN_DATA_DIRNAME, KAGGLE_INPUT_DIRNAME})
 OUTPUT_DIR = Path("/output")
 RESULT_NAME = "result.json"
@@ -130,10 +130,14 @@ def _stage_input(target: Path) -> Path:
             if not src.is_file():
                 continue
             size = src.stat().st_size
-            if size > budget:
-                break
-            budget -= size
             (WORK_DIR / rel).parent.mkdir(parents=True, exist_ok=True)
+            if size > budget:
+                # Linked, not skipped: stopping here ran a script without the train.csv beside
+                # it (ADR-032). The link reads the read-only original and costs no tmpfs.
+                with contextlib.suppress(OSError):
+                    (WORK_DIR / rel).symlink_to(src)
+                continue
+            budget -= size
             shutil.copy2(src, WORK_DIR / rel)
         staged = WORK_DIR / target.relative_to(INPUT_DIR)
         return staged if staged.is_file() else target

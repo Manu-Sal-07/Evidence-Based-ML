@@ -184,8 +184,20 @@ def _time_order(x: pd.DataFrame, folds: list[tuple[np.ndarray, np.ndarray]]) -> 
     )
 
 
+def _can_tell_rows_apart(x: pd.DataFrame) -> bool:
+    """Whether the columns have more possible value combinations than there are rows. If not,
+    rows match by chance -- one 7-level feature over 26k customers "duplicated" every row
+    (ADR-032) -- and a match is no evidence that a record was copied."""
+    combinations = 1
+    for column in x.columns:
+        combinations *= max(int(x[column].nunique(dropna=False)), 1)
+        if combinations >= len(x):
+            return True
+    return False
+
+
 def _duplicates(x: pd.DataFrame, folds: list[tuple[np.ndarray, np.ndarray]]) -> DataFinding | None:
-    if not folds:
+    if not folds or not _can_tell_rows_apart(x):
         return None
     keys = pd.util.hash_pandas_object(x.reset_index(drop=True), index=False).to_numpy()
     shares = [float(np.isin(keys[val], keys[train]).mean()) for train, val in folds]

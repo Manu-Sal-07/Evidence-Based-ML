@@ -81,7 +81,25 @@ def test_staging_is_bounded(staged: tuple[Path, Path], monkeypatch: pytest.Monke
     ce._stage_input(src / "nb.ipynb")
 
     assert (work / "nb.ipynb").exists()
-    assert not (work / "zzz-big.bin").exists()
+    # Over budget: linked to the read-only original, so it is readable but not copied.
+    assert (work / "zzz-big.bin").is_symlink()
+    assert (work / "zzz-big.bin").read_bytes() == b"x" * 5000
+
+
+def test_a_data_file_after_an_oversized_one_is_still_staged(
+    staged: tuple[Path, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """ADR-032: test.csv fit, train.csv did not, and staging stopped -- the script then ran
+    without train.csv beside it."""
+    src, work = staged
+    monkeypatch.setattr(ce, "MAX_STAGE_BYTES", 100)
+    (src / "nb.py").write_text("x", encoding="utf-8")
+    (src / "test.csv").write_bytes(b"t" * 50)
+    (src / "train.csv").write_bytes(b"r" * 500)
+
+    assert ce._stage_input(src / "nb.py") == work / "nb.py"
+    assert (work / "test.csv").read_bytes() == b"t" * 50
+    assert (work / "train.csv").read_bytes() == b"r" * 500
 
 
 def test_a_failure_to_stage_falls_back_to_the_read_only_path(

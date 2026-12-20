@@ -112,3 +112,28 @@ def test_a_column_that_restates_the_outcome_is_flagged_but_a_merely_strong_one_i
         f for f in run_data_checks(proxy, y, folds).findings if f.kind == "TARGET_PROXY_COLUMN"
     ]
     assert finding.columns == ["post"] and finding.intervention == "DROP_COLUMN"
+
+
+def test_rows_that_match_only_because_the_columns_cannot_tell_them_apart_are_not_copies() -> None:
+    """ADR-032: one 7-level feature over 2000 customers. Every row "matches" another by chance,
+    so dropping the matches left a handful of rows and reported a 0.48 drop that meant nothing."""
+    rng = np.random.default_rng(5)
+    x = pd.DataFrame({"education": rng.integers(0, 7, 2000)})
+    y = pd.Series(rng.integers(0, 2, len(x)))
+
+    result = run_data_checks(x, y, _folds(KFold(5, shuffle=True, random_state=0), x))
+
+    assert "CROSS_SPLIT_DUPLICATES" not in _kinds(result)
+
+
+def test_copies_are_still_found_when_low_cardinality_columns_sit_beside_a_continuous_one() -> None:
+    """heart.csv: 302 patients repeated to 1025 rows, mostly categorical columns plus vitals."""
+    rng = np.random.default_rng(6)
+    base = pd.DataFrame({"sex": rng.integers(0, 2, 300), "cp": rng.integers(0, 4, 300),
+                         "chol": rng.normal(240, 40, 300)})  # fmt: skip
+    x = pd.concat([base] * 3, ignore_index=True)
+    y = pd.Series(rng.integers(0, 2, len(x)))
+
+    result = run_data_checks(x, y, _folds(KFold(5, shuffle=True, random_state=0), x))
+
+    assert "CROSS_SPLIT_DUPLICATES" in _kinds(result)
