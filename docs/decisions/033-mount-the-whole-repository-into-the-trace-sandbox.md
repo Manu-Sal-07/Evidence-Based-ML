@@ -1,8 +1,10 @@
 # ADR-033: Mount the whole repository into the trace sandbox, as a filtered snapshot
 
-**Status:** **Proposed** · 2026-12-20 · Awaiting Sri's decision. This changes the sandbox's input
-boundary (ADR-005), so CLAUDE.md §4.1 requires his approval before any implementation. Nothing in
-this ADR is built yet.
+**Status:** **Accepted** · 2026-12-20 · Proposed, then approved by Sri the same day ("build ADR-033
+as written"). Built as written: `app/audit/trace/snapshot.py`, `DockerTraceRunner(root=...)`,
+`container_entry.py --repository`, `edml audit --root`. One addition found while building:
+`PYTHONPATH` puts the repository **after** the image's `/app`, so a repository with its own `app/`
+package cannot shadow edml's hooks. The cost is that such a project cannot import its `app`.
 
 ## Problem
 

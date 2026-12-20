@@ -20,7 +20,7 @@ import os
 import shutil
 import subprocess
 import sys
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 from app.audit.trace.notebook_runner import run_notebook
 
@@ -174,9 +174,14 @@ def _stage_sklearn_data() -> None:
         return
 
 
-def _safe_name(raw: str) -> str:
-    if raw != Path(raw).name or raw in ("", ".", ".."):
+def _safe_name(raw: str, *, repository: bool = False) -> str:
+    """A bare filename, or with `--repository` (ADR-033) a relative path that stays inside
+    /input: no absolute path, no `..` component."""
+    path = PurePosixPath(raw)  # the container is Linux, whatever the host is
+    if not repository and raw != path.name:
         raise SystemExit(f"target must be a bare filename, got {raw!r}")
+    if raw in ("", ".", "..") or path.is_absolute() or ".." in path.parts or "\\" in raw:
+        raise SystemExit(f"target must stay inside the input, got {raw!r}")
     return raw
 
 
@@ -206,20 +211,41 @@ def _kaggle_cwd() -> Path | None:
     return KAGGLE_WORKING_DIR
 
 
+def _repository_root(staged: Path, relative: str) -> Path:
+    """The staged (or, if staging fell back, the read-only) copy of the repository root."""
+    root = staged
+    for _ in Path(relative).parts:
+        root = root.parent
+    return root
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m app.audit.trace.container_entry")
     parser.add_argument("--target", required=True)
     parser.add_argument("--total-timeout", type=int, default=1800)
     parser.add_argument("--cell-timeout", type=int, default=600)
     parser.add_argument("--seed-offset", type=int, default=0)
+    parser.add_argument("--repository", action="store_true", help="input is a repo (ADR-033)")
     args = parser.parse_args(argv)
 
     _make_cache_dirs()
     with contextlib.suppress(OSError):  # a notebook that needs it fails on its own terms
         KAGGLE_WORKING_DIR.mkdir(parents=True, exist_ok=True)
     _stage_sklearn_data()
-    target = _stage_input(INPUT_DIR / _safe_name(args.target))
+    target = _stage_input(INPUT_DIR / _safe_name(args.target, repository=args.repository))
     cwd = _kaggle_cwd() or target.parent
+    if args.repository:
+        # The repository's packages import from its root; a script runs from there, as
+        # `python train.py` does, and a notebook from its own folder, as Jupyter does.
+        repo = _repository_root(target, args.target)
+        # After the image's own entry (/app): a repository with its own `app/` package must
+        # not shadow edml's hooks. shortcut: such a project cannot import its `app`; rename
+        # edml's package if one appears in a sample.
+        os.environ["PYTHONPATH"] = os.pathsep.join(
+            p for p in (os.environ.get("PYTHONPATH", ""), str(repo)) if p
+        )
+        if target.suffix == ".py":
+            cwd = repo
     trace = OUTPUT_DIR / TRACE_NAME
     if target.suffix == ".ipynb":
         outcome = run_notebook(

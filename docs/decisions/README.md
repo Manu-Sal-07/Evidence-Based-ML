@@ -41,4 +41,4 @@ A decision without a documented trigger for reconsidering it becomes dogma.
 | [030](030-a-static-scan-of-agent-written-ml-code.md) | A static scan of agent-written ML code on GitHub, against human-written code | Accepted · pre-registered |
 | [031](031-the-leaks-a-textbook-scan-misses.md) | The leaks a textbook scan misses, on the same GitHub sample | Accepted · pre-registered |
 | [032](032-audit-github-ml-code-with-its-own-data.md) | Audit GitHub ML code with the data committed beside it | Accepted · pre-registered |
-| [033](033-mount-the-whole-repository-into-the-trace-sandbox.md) | Mount the whole repository into the trace sandbox, as a filtered snapshot | **Proposed** — awaiting Sri |
+| [033](033-mount-the-whole-repository-into-the-trace-sandbox.md) | Mount the whole repository into the trace sandbox, as a filtered snapshot | Accepted |

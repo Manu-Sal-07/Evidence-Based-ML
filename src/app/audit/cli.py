@@ -43,13 +43,15 @@ def _root() -> None:
     """Keeps `audit` a named subcommand even while it is the only one."""
 
 
-def _runners(docker: bool) -> tuple[TraceRunner | None, AnalysisRunner | None]:
+def _runners(
+    docker: bool, root: Path | None = None
+) -> tuple[TraceRunner | None, AnalysisRunner | None]:
     if not docker:
         return None, None
     from app.audit.environments import DockerEnvironments
 
     # One object, both roles: the analysis must run in the image the trace ran in (ADR-027).
-    environments = DockerEnvironments()
+    environments = DockerEnvironments(root=root)
     return environments, environments
 
 
@@ -74,6 +76,15 @@ def audit(
     llm_budget: Annotated[
         int, typer.Option(min=1000, help="Token budget for the whole audit with --llm")
     ] = DEFAULT_LLM_BUDGET,
+    root: Annotated[
+        Path | None,
+        typer.Option(
+            "--root",
+            exists=True,
+            file_okay=False,
+            help="Repository root; the sandbox sees a filtered copy (ADR-033, needs --docker)",
+        ),
+    ] = None,
     ask: Annotated[
         bool | None,
         typer.Option(
@@ -86,7 +97,15 @@ def audit(
     if path.suffix not in (".ipynb", ".py"):
         typer.echo(f"error: expected a .ipynb or .py file, got {path.name}", err=True)
         raise typer.Exit(AUDIT_ERROR_EXIT)
-    tracer, analyst = _runners(docker)
+    if root is not None and not docker:
+        typer.echo(
+            "error: --root needs --docker: a repository is only mounted in the sandbox", err=True
+        )
+        raise typer.Exit(AUDIT_ERROR_EXIT)
+    if root is not None and root.resolve() not in path.resolve().parents:
+        typer.echo(f"error: {path} is not inside --root {root}", err=True)
+        raise typer.Exit(AUDIT_ERROR_EXIT)
+    tracer, analyst = _runners(docker, root)
     model: LLMPort | None = None
     if llm:
         if LLM_FACTORY is None:

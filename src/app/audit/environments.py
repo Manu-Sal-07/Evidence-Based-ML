@@ -64,13 +64,14 @@ class DockerEnvironments:
         available: Callable[[str], bool] = image_exists,
         tracers: Sequence[DockerTraceRunner] | None = None,
         analysts: Sequence[DockerAnalysisRunner] | None = None,
+        root: Path | None = None,
     ) -> None:
         if not images:
             raise ValueError("at least one trace image is needed")
         self._images = tuple(images)
         self._available = available
         self._tracers = tuple(
-            tracers or [DockerTraceRunner(image=i, limits=limits) for i in self._images]
+            tracers or [DockerTraceRunner(image=i, limits=limits, root=root) for i in self._images]
         )
         self._analysts = tuple(
             analysts

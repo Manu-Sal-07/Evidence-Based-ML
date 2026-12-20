@@ -14,6 +14,7 @@ and nothing is unpickled (ADR-015, Rule 1).
 from __future__ import annotations
 
 import json
+import shutil
 import subprocess
 import tempfile
 import time
@@ -29,6 +30,7 @@ from app.audit.trace.model import (
     load_capture_index,
     load_events,
 )
+from app.audit.trace.snapshot import SnapshotTooLarge, snapshot
 
 DEFAULT_IMAGE = "evidence-driven-ml-trace:dev"
 #: Anything bigger is a notebook trying to exhaust the parent, not a trace.
@@ -65,8 +67,11 @@ class DockerTraceRunner:
         image: str = DEFAULT_IMAGE,
         limits: TraceLimits | None = None,
         work_dir: Path | None = None,
+        root: Path | None = None,
     ) -> None:
         self._work_dir = work_dir
+        #: ADR-033: mount a filtered snapshot of this repository, not just the target's folder.
+        self._root = root.resolve() if root is not None else None
         self._image = image
         self._limits = limits or TraceLimits()
 
@@ -80,7 +85,23 @@ class DockerTraceRunner:
         out = Path(out_dir)
         # The container runs as uid 65534 and must be able to write here.
         out.chmod(0o777)
-        outcome = self._run_container(name, target, out, seed_offset)
+        source, target_arg = target.parent, target.name
+        snap: Path | None = None
+        if self._root is not None:
+            if self._root not in target.parents:
+                raise ValueError(f"{target} is not inside the repository root {self._root}")
+            snap = Path(tempfile.mkdtemp(prefix="edml-snap-", dir=self._work_dir)) / "repo"
+            try:
+                snapshot(self._root, snap)
+            except SnapshotTooLarge as exc:
+                shutil.rmtree(snap.parent, ignore_errors=True)
+                return self._refused(out_dir, f"repository snapshot refused: {exc}", started)
+            source, target_arg = snap, target.relative_to(self._root).as_posix()
+        try:
+            outcome = self._run_container(name, source, target_arg, out, seed_offset)
+        finally:
+            if snap is not None:
+                shutil.rmtree(snap.parent, ignore_errors=True)
         trace_file = out / "trace.jsonl"
         events = (
             load_events(trace_file)
@@ -101,7 +122,17 @@ class DockerTraceRunner:
             capture=load_capture_index(out),
         )
 
-    def _command(self, name: str, target: Path, out: Path, seed_offset: int) -> list[str]:
+    @staticmethod
+    def _refused(out_dir: str, reason: str, started: float) -> PipelineTrace:
+        return PipelineTrace(
+            runner="docker", ok=False, timed_out=False, error=reason,
+            duration_seconds=round(time.perf_counter() - started, 2), events=[], stdout="",
+            claimed_score=None, artifact_dir=out_dir, capture=None,
+        )  # fmt: skip
+
+    def _command(
+        self, name: str, source: Path, target: str, out: Path, seed_offset: int
+    ) -> list[str]:
         lim = self._limits
         return [
             "docker", "run", "--rm", "--name", name,
@@ -115,24 +146,25 @@ class DockerTraceRunner:
             "--cpus", str(lim.cpus),
             "--pids-limit", str(lim.pids_limit),
             "--tmpfs", f"/tmp:rw,nosuid,size={lim.tmpfs_mb}m",  # noqa: S108
-            "--mount", f"type=bind,source={target.parent},target=/input,readonly",
+            "--mount", f"type=bind,source={source},target=/input,readonly",
             "--mount", f"type=bind,source={out},target=/output",
             self._image,
-            "--target", target.name,
+            "--target", target,
+            *(["--repository"] if self._root is not None else []),
             "--total-timeout", str(lim.total_timeout),
             "--cell-timeout", str(lim.cell_timeout),
             "--seed-offset", str(seed_offset),
         ]  # fmt: skip
 
     def _run_container(
-        self, name: str, target: Path, out: Path, seed_offset: int
+        self, name: str, source: Path, target: str, out: Path, seed_offset: int
     ) -> _ContainerResult | None:
         """Run it. Returns a synthetic result only when the container was killed
         from outside or could not start; otherwise None (read `result.json`)."""
         deadline = self._limits.total_timeout + self._limits.kill_grace_seconds
         try:
             done = subprocess.run(  # noqa: S603 - fixed argv, no shell
-                self._command(name, target, out, seed_offset),
+                self._command(name, source, target, out, seed_offset),
                 capture_output=True,
                 text=True,
                 timeout=deadline,
