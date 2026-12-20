@@ -47,6 +47,10 @@ class EntryPoint:
     reaches: tuple[str, ...]
     #: Why it qualifies: the called name that trains, or "fits at top level".
     trains_via: str
+    #: Command-line arguments it cannot run without (argparse positionals, `required=True`,
+    #: `click.argument`, `sys.argv[n]`). edml never invents them (ADR-014), so such a file is
+    #: ranked last and never chosen to run.
+    needs_arguments: tuple[str, ...] = ()
 
 
 @dataclass
@@ -206,6 +210,39 @@ def _trains_via(tree: ast.Module, trainers: set[str]) -> str | None:
     return f"calls {hits[0]}()" if hits else None
 
 
+def _required_arguments(tree: ast.Module) -> tuple[str, ...]:
+    """The arguments a file cannot run without, read from its own argument parsing."""
+    needed: list[str] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Subscript) and ast.unparse(node.value) == "sys.argv":
+            index = node.slice
+            if isinstance(index, ast.Constant) and isinstance(index.value, int) and index.value:
+                needed.append(f"sys.argv[{index.value}]")
+        if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)):
+            continue
+        keywords = {k.arg: k.value for k in node.keywords if k.arg}
+        first = node.args[0] if node.args else None
+        name = (
+            first.value if isinstance(first, ast.Constant) and isinstance(first.value, str) else ""
+        )
+        if node.func.attr == "add_argument" and name:
+            nargs = keywords.get("nargs")
+            optional_nargs = isinstance(nargs, ast.Constant) and nargs.value in ("?", "*")
+            required = keywords.get("required")
+            if name.startswith("-"):
+                if isinstance(required, ast.Constant) and required.value is True:
+                    needed.append(name)
+            elif not optional_nargs and "default" not in keywords:
+                needed.append(name)
+        elif node.func.attr == "argument" and ast.unparse(node.func.value) == "click" and name:
+            if "default" not in keywords and not (
+                isinstance(keywords.get("required"), ast.Constant)
+                and keywords["required"].value is False  # type: ignore[attr-defined]
+            ):
+                needed.append(name)
+    return tuple(dict.fromkeys(needed))
+
+
 def _skipped(path: str) -> bool:
     parts = path.lower().split("/")
     return any(p in _SKIP_DIRS or p.startswith("test_") for p in parts) or parts[-1].startswith(
@@ -213,17 +250,18 @@ def _skipped(path: str) -> bool:
     )
 
 
-def _rank(entry: EntryPoint) -> tuple[int, int, str]:
+def _rank(entry: EntryPoint) -> tuple[bool, int, int, str]:
     name = posixpath.basename(entry.path).lower()
     prefix = next((i for i, p in enumerate(NAME_ORDER) if name.startswith(p)), len(NAME_ORDER))
-    return prefix, len(entry.path), entry.path
+    return bool(entry.needs_arguments), prefix, len(entry.path), entry.path
 
 
 def find_entry_points(files: Mapping[str, str]) -> list[EntryPoint]:
     """Every file that, run as its author would run it, trains and evaluates a model on data.
 
     `files` maps a repository-relative POSIX path (`.py` or `.ipynb`) to its raw text. Returned
-    in ADR-034's order: preferred name prefix, then shortest path, then alphabetical.
+    in ADR-034's order (preferred name prefix, then shortest path, then alphabetical), except
+    that every entry point needing command-line arguments comes after every one that does not.
     """
     modules: dict[str, _Module] = {}
     for path, raw in files.items():
@@ -247,7 +285,7 @@ def find_entry_points(files: Mapping[str, str]) -> list[EntryPoint]:
             continue
         code = "\n".join(modules[p].code for p in reach)
         if all(p.search(code) for p in (_ML_IMPORT, _SPLIT, _METRIC, _READ)):
-            found.append(EntryPoint(path, tuple(reach), via))
+            found.append(EntryPoint(path, tuple(reach), via, _required_arguments(module.tree)))
     return sorted(found, key=_rank)
 
 

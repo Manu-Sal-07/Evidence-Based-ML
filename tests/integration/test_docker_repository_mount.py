@@ -171,3 +171,51 @@ def test_a_repository_defined_estimator_is_replayed(
     result = run_audit(script, repeats=2, trace_runner=environments, analysis_runner=environments)
 
     assert result.replay.status == "reproduced", result.replay.reason
+
+
+# --- a repository's own `app` package, and the optional pandas formats (ADR-035 follow-ups) --
+
+
+def test_a_repositorys_own_app_package_is_imported_traced_and_replayed(tmp_path: Path) -> None:
+    from app.audit.api import run_audit
+    from app.audit.environments import DockerEnvironments
+
+    root = _classification_repo(tmp_path)
+    ml = root / "app" / "ml"
+    ml.mkdir(parents=True)
+    (root / "app" / "__init__.py").write_text("", encoding="utf-8")
+    (ml / "__init__.py").write_text("CATEGORIES = ['a', 'b']\n", encoding="utf-8")
+    (ml / "models.py").write_text(_WRAPPED, encoding="utf-8")
+    script = root / "train.py"
+    script.write_text(
+        "from app.ml import CATEGORIES\nassert CATEGORIES == ['a', 'b']\n"
+        + _TRAIN.format(module="app.ml.models"),
+        encoding="utf-8",
+    )
+    environments = DockerEnvironments(limits=TraceLimits(total_timeout=180), root=root)
+
+    result = run_audit(script, repeats=2, trace_runner=environments, analysis_runner=environments)
+
+    assert result.replay.status == "reproduced", result.replay.reason
+
+
+def test_excel_parquet_and_markdown_work_in_both_images(tmp_path: Path) -> None:
+    root = _repo(tmp_path)
+    (root / "train.py").write_text(
+        "import pandas as pd\n"
+        "df = pd.DataFrame({'a': [1, 2], 'b': [3, 4]})\n"
+        "df.to_excel('/tmp/x.xlsx', index=False)\n"
+        "df.to_parquet('/tmp/x.parquet', engine='fastparquet')\n"
+        "print('XLSX', pd.read_excel('/tmp/x.xlsx').shape)\n"
+        "print('PARQUET', pd.read_parquet('/tmp/x.parquet', engine='fastparquet').shape)\n"
+        "print(df.to_markdown())\n",
+        encoding="utf-8",
+    )
+    for image in ("evidence-driven-ml-trace:dev", "evidence-driven-ml-trace:legacy"):
+        trace = DockerTraceRunner(
+            image=image, root=root, limits=TraceLimits(total_timeout=120)
+        ).run(root / "train.py")
+
+        assert trace.ok, (image, trace.error)
+        assert "XLSX (2, 2)" in trace.stdout and "PARQUET (2, 2)" in trace.stdout, image
+        assert "|   a |" in trace.stdout, image

@@ -244,6 +244,7 @@ def main(argv: list[str] | None = None) -> int:
         os.environ["PYTHONPATH"] = os.pathsep.join(
             p for p in (os.environ.get("PYTHONPATH", ""), str(repo)) if p
         )
+        os.environ["EDML_REPOSITORY_ROOT"] = str(repo)  # read by repository_app, in user code
         if target.suffix == ".py":
             cwd = repo
     trace = OUTPUT_DIR / TRACE_NAME

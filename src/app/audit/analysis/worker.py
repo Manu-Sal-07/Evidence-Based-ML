@@ -20,6 +20,10 @@ from app.audit.reconstruct.replay import replay
 
 
 def main(argv: list[str] | None = None) -> int:
+    # A capture may pickle a class from the repository's own `app` package (ADR-035 follow-up).
+    from app.audit.trace.repository_app import merge_repository_app
+
+    merge_repository_app()
     parser = argparse.ArgumentParser(prog="python -m app.audit.analysis.worker")
     parser.add_argument("--op", choices=["replay", "intervene", "describe"], default="replay")
     parser.add_argument("--dir", type=Path, required=True, help="directory holding capture.pkl")

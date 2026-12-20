@@ -677,3 +677,8 @@ def install(out: str | os.PathLike[str] | None = None, seed_offset: int = 0) -> 
     _emit(
         {"seq": -1, "depth": 0, "call": "install", "pid": os.getpid(), "seed_offset": seed_offset}
     )
+    # A repository with its own `app` package shares the name with edml's (ADR-035 follow-up).
+    from app.audit.trace.repository_app import merge_repository_app
+
+    with contextlib.suppress(Exception):  # never break the user's run; their import fails alone
+        merge_repository_app()

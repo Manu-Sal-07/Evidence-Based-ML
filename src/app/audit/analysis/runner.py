@@ -222,6 +222,7 @@ class DockerAnalysisRunner:
             code = [
                 "--mount", f"type=bind,source={repo},target=/repo,readonly",
                 "--env", "PYTHONPATH=" + ":".join(["/app", *dirs]),
+                "--env", "EDML_REPOSITORY_ROOT=/repo",
             ]  # fmt: skip
         return [
             "docker", "run", "--rm", "--name", name,

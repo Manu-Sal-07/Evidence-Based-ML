@@ -172,3 +172,57 @@ def test_a_folder_audits_the_entry_point_with_the_folder_as_root(tmp_path, monke
 
     assert seen == {"root": folder, "path": folder / "train.py"}, result.output
     assert "auditing train.py (calls train_model()" in result.output
+
+
+# --- entry points that cannot run without command-line arguments (ADR-035 follow-up) ------
+
+_ARGS = {
+    "argparse positional": "ap.add_argument('csv')",
+    "argparse required option": "ap.add_argument('--features', required=True)",
+    "click argument": "@click.argument('data')",
+    "sys.argv": "path = sys.argv[1]",
+}
+
+
+def test_each_way_of_needing_an_argument_is_detected() -> None:
+    runner = "from src.model import train_model, load\n{line}\nprint(train_model(load('x.csv')))\n"
+    for label, line in _ARGS.items():
+        line = line if not line.startswith("@") else "import click\n" + line + "\ndef f(): pass"
+        entries = find_entry_points({"src/model.py": LIB, "train.py": runner.format(line=line)})
+        assert entries and entries[0].needs_arguments, label
+
+
+def test_optional_arguments_do_not_count() -> None:
+    runner = (
+        "import argparse\nfrom src.model import train_model, load\nap = argparse.ArgumentParser()\n"
+        "ap.add_argument('--data', default='x.csv')\nap.add_argument('csv', nargs='?')\n"
+        "print(train_model(load(ap.parse_args().data)))\n"
+    )
+
+    entries = find_entry_points({"src/model.py": LIB, "train.py": runner})
+
+    assert entries[0].needs_arguments == ()
+
+
+def test_an_entry_point_that_needs_arguments_is_ranked_after_one_that_does_not() -> None:
+    plain = "from src.model import train_model, load\nprint(train_model(load('x.csv')))\n"
+    needy = "import sys\n" + plain.replace("'x.csv'", "sys.argv[1]")
+    files = {"src/model.py": LIB, "train.py": needy, "zz_run.py": plain}
+
+    assert _paths(files) == ["zz_run.py", "train.py"]
+
+
+def test_the_cli_refuses_when_every_entry_point_needs_arguments(tmp_path) -> None:  # type: ignore[no-untyped-def]
+    from typer.testing import CliRunner
+
+    from app.audit.cli import app
+
+    folder = _folder(
+        tmp_path,
+        "import sys\nfrom src.model import train_model, load\n"
+        "print(train_model(load(sys.argv[1])))\n",
+    )
+
+    result = CliRunner().invoke(app, ["audit", str(folder), "--docker"])
+
+    assert result.exit_code != 0 and "train.py needs sys.argv[1]" in result.output

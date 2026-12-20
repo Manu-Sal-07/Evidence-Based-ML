@@ -71,7 +71,16 @@ def _entry_point(folder: Path, root: Path | None, docker: bool) -> tuple[Path, P
             err=True,
         )
         raise typer.Exit(AUDIT_ERROR_EXIT)
-    chosen, others = entries[0], [e.path for e in entries[1:]]
+    runnable = [e for e in entries if not e.needs_arguments]
+    if not runnable:
+        needs = "; ".join(f"{e.path} needs {', '.join(e.needs_arguments)}" for e in entries[:3])
+        typer.echo(
+            f"error: every entry point in {folder} needs command-line arguments ({needs}); "
+            "edml never invents them. Name a file that runs on its own instead.",
+            err=True,
+        )
+        raise typer.Exit(AUDIT_ERROR_EXIT)
+    chosen, others = runnable[0], [e.path for e in entries if e is not runnable[0]]
     typer.echo(
         f"auditing {chosen.path} ({chosen.trains_via}; reaches {len(chosen.reaches)} file(s))"
         + (f"; other entry points: {', '.join(others[:5])}" if others else ""),

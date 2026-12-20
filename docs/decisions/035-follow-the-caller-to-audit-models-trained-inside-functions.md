@@ -100,3 +100,19 @@ Full tables are in `docs/benchmark/caller-audit.md`.
   - 3 entry points need command-line arguments;
   - 5 use the network in ways the screen missed;
   - 3 need optional libraries the image lacks (`tabulate`, `openpyxl`, `fastparquet`).
+
+## Amendment, 2026-12-20: three follow-ups fixed after the run
+
+These were fixed after the run, so none of them changes the result above:
+
+1. **Entry points that need command-line arguments** (3 cases). `EntryPoint.needs_arguments` is
+   read from argparse positionals, `required=True` options, `click.argument` and `sys.argv[n]`.
+   Such files are ranked after every file that runs on its own, and `edml audit FOLDER` never
+   picks one. Among the 3 cases, `Sairam7010` now resolves to `rebuild.py`; the other two are
+   refused with the missing arguments named.
+2. **Optional pandas formats** (3 cases). `tabulate`, `openpyxl` and `fastparquet` are now pinned
+   in both trace images.
+3. **A repository's own `app` package** (1 case). `trace/repository_app.py` merges it with edml's
+   instead of letting edml's win. For each edml package the repository also has (`app`,
+   `app.ml`), the repository's folder goes first on `__path__`, and its `__init__.py` runs on
+   first use. `app.audit` (the hooks) is never merged. This replaces ADR-033's recorded shortcut.

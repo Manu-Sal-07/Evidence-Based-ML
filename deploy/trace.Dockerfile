@@ -91,6 +91,9 @@ RUN --mount=type=cache,target=/root/.cache/pip \
 # Own layer: CatBoost's wheel alone is ~96 MB, so a pin change elsewhere must not re-pull it.
 RUN --mount=type=cache,target=/root/.cache/pip \
       install-pinned "catboost" "jinja2"
+# Optional pandas formats (ADR-035): small, their own layer so a change never re-pulls CatBoost.
+RUN --mount=type=cache,target=/root/.cache/pip \
+      install-pinned "tabulate" "openpyxl" "fastparquet"
 # PIP_CONSTRAINT points at a build-time path; unset it so it cannot confuse anything
 # that shells out to pip at run time (nothing should, but the file is not in the image).
 ENV PIP_CONSTRAINT=""
