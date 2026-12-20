@@ -70,3 +70,21 @@ comparison of interest.** With at most 40 per group it is descriptive, not a tes
   itself a finding about how auditable agent projects are.
 - Only code that the repository's owner committed runs, inside the sandbox, as with any user's
   code (ADR-016).
+
+## Result (2026-12-20, edml `8e7da85`)
+
+Full tables: `docs/benchmark/entry-audit.md`.
+
+- **Eligible:** A 44 of 220 repositories, B 76 of 225, C 89 of 219. **68% of agent-marked
+  repositories hold no file that reads data, splits, fits and scores** (B 51%, C 26%).
+- **Verdicts, 40 per group:** INFLATED A 1, B 0, C 0. TRUSTWORTHY A 2, B 7, C 4. The rest are
+  UNVERIFIABLE.
+- **The one INFLATED is verified:** `lnbn1996/cns_nc`, hotel bookings, with duplicate records
+  across a random split. ROC AUC 0.852 → 0.781 (interval 0.065–0.079). It is the same dataset as
+  ADR-032's agent case.
+- **All 13 TRUSTWORTHY verdicts are verified correct.** One of them scales the data before the
+  split, and edml measured that it moves nothing.
+- **No agent excess in leakage.** Agent repositories are less often auditable at all.
+- **Deviation:** the frozen run was stopped after 17 cases for two edml gaps (ADR-033
+  amendment), then all 120 were re-run on the fix. The pre-fix results are kept; one verdict
+  changed (UNVERIFIABLE → TRUSTWORTHY).

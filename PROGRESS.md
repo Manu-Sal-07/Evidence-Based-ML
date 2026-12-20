@@ -3511,3 +3511,21 @@ Regression at `3980195`: unit 695, golden 23, Docker 29 (both images), benchmark
 - Not done: the GPU was asked for; none of this is GPU work (GitHub API limits, text scans, and
   scikit-learn, which has no GPU path; a GPU run would also fail the 0.005 replay check).
 
+
+## 2026-12-20 — ADR-033 and ADR-034: the whole repository in the sandbox, and agent repositories' entry points
+
+- `0113ad7` ADR-033 built: `edml audit X --docker --root DIR` mounts a filtered snapshot of the
+  repository (`trace/snapshot.py`: no `.git`, `.env*`, keys, symlinks; 200 MB / 20,000-file caps,
+  refused rather than partial; deleted after each run). Scripts run from the root and notebooks
+  from their own folder, with the repository after `/app` on `PYTHONPATH`.
+- `682d24b` ADR-034 pre-registered, with its harness `realworld/entry_audit.py`. `acfc688` fixed a
+  build crash on a path over Windows' 260-character limit; the build now resumes.
+- `8e7da85` fixed two gaps the first 17 audits exposed:
+  - `python -m` put a repository's own `app/` ahead of edml's; it now runs with `-P`, and the
+    kernel imports edml with the notebook folder off `sys.path`;
+  - the analysis container gets a code-only, read-only copy of the repository, so classes the
+    repository defines can be unpickled.
+  Regression: 872 + 23 + 35 passed; benchmark identical except timing.
+- Result, 40 per group: verified INFLATED A 1, B 0, C 0, which is duplicate hotel bookings
+  (0.852→0.781). 13 TRUSTWORTHY, all verified. 68% of agent-marked repositories hold no
+  runnable pipeline (B 51%, C 26%). `docs/benchmark/entry-audit.md`.
