@@ -103,6 +103,27 @@ def _make_cache_dirs() -> None:
             continue
 
 
+def _input_files() -> list[Path]:
+    """Files under /input to stage, never descending into a virtual environment, `.git`,
+    `node_modules` or a credentials folder (the snapshot's `DENY_DIRS`): an audit run from a
+    project folder with a `.venv` spent over 10 minutes copying 5,582 of its files."""
+    from app.audit.trace.snapshot import DENY_DIRS
+
+    found: list[Path] = []
+    for here, dirs, files in os.walk(INPUT_DIR, followlinks=False):
+        base = Path(here)
+        top = base == INPUT_DIR
+        dirs[:] = sorted(
+            d for d in dirs
+            if d not in DENY_DIRS and not (base / d).is_symlink()
+            and not (top and d in DATA_DIRNAMES)
+        )  # fmt: skip
+        for d in dirs:
+            (WORK_DIR / (base / d).relative_to(INPUT_DIR)).mkdir(parents=True, exist_ok=True)
+        found += [base / f for f in sorted(files) if not (base / f).is_symlink()]
+    return found
+
+
 def _stage_input(target: Path) -> Path:
     """Copy the input directory into the writable tmpfs and return the staged target.
 
@@ -118,15 +139,8 @@ def _stage_input(target: Path) -> Path:
     try:
         WORK_DIR.mkdir(parents=True, exist_ok=True)
         budget = MAX_STAGE_BYTES
-        for src in sorted(INPUT_DIR.rglob("*")):
-            if src.is_symlink():
-                continue
+        for src in _input_files():
             rel = src.relative_to(INPUT_DIR)
-            if rel.parts[0] in DATA_DIRNAMES:
-                continue
-            if src.is_dir():
-                (WORK_DIR / rel).mkdir(parents=True, exist_ok=True)
-                continue
             if not src.is_file():
                 continue
             size = src.stat().st_size

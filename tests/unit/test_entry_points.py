@@ -226,3 +226,38 @@ def test_the_cli_refuses_when_every_entry_point_needs_arguments(tmp_path) -> Non
     result = CliRunner().invoke(app, ["audit", str(folder), "--docker"])
 
     assert result.exit_code != 0 and "train.py needs sys.argv[1]" in result.output
+
+
+# --- `--docker` without a usable image fails before running anything (serving) -----------
+
+
+def test_a_missing_sandbox_image_is_an_error_not_a_verdict(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    from typer.testing import CliRunner
+
+    from app.audit import cli, environments
+
+    monkeypatch.setattr(environments, "image_exists", lambda image: False)
+    nb = tmp_path / "nb.ipynb"
+    nb.write_text("{}", encoding="utf-8")
+
+    result = CliRunner().invoke(cli.app, ["audit", str(nb), "--docker", "--no-ask"])
+
+    assert result.exit_code != 0
+    assert "docker build -f deploy/trace.Dockerfile" in result.output
+
+
+def test_no_docker_command_is_an_error(tmp_path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    from typer.testing import CliRunner
+
+    from app.audit import cli, environments
+
+    def missing(image: str) -> bool:
+        raise FileNotFoundError("docker")
+
+    monkeypatch.setattr(environments, "image_exists", missing)
+    nb = tmp_path / "nb.ipynb"
+    nb.write_text("{}", encoding="utf-8")
+
+    result = CliRunner().invoke(cli.app, ["audit", str(nb), "--docker", "--no-ask"])
+
+    assert result.exit_code != 0 and "`docker` command was not found" in result.output

@@ -35,6 +35,11 @@ being worked on now. Each one names where it came from.
 - **A repository with its own `app/audit`.** It still collides with edml's hooks. No case has
   been seen; renaming edml's top-level package is the real fix if one appears.
 
+- **Flaky Docker test.** `test_a_notebook_over_budget_is_stopped_and_the_container_is_gone`
+  checks that no `edml-trace-*` container exists anywhere, so another test's container still being
+  removed can fail it. It failed once in the full run on 2026-12-20, then passed alone and in a full
+  Docker rerun. Filter on the run's own container name instead.
+
 ## Set aside: benchmark
 
 - Reruns of the 7 ADR-035 cases these fixes address, to measure their effect. This is a

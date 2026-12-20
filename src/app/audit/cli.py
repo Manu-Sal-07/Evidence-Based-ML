@@ -48,8 +48,23 @@ def _runners(
 ) -> tuple[TraceRunner | None, AnalysisRunner | None]:
     if not docker:
         return None, None
-    from app.audit.environments import DockerEnvironments
+    from app.audit.environments import DEFAULT_IMAGE, DockerEnvironments, image_exists
 
+    # Fail before running anything: a missing image used to surface as an UNVERIFIABLE verdict
+    # that blamed the notebook ("container failed: Run 'docker run --help'").
+    try:
+        ready = image_exists(DEFAULT_IMAGE)
+    except FileNotFoundError:
+        typer.echo("error: --docker needs Docker, and the `docker` command was not found", err=True)
+        raise typer.Exit(AUDIT_ERROR_EXIT) from None
+    if not ready:
+        typer.echo(
+            f"error: the sandbox image {DEFAULT_IMAGE} is not available (Docker is not running, "
+            "or the image was never built). Build it from the edml repository with:\n"
+            f"  docker build -f deploy/trace.Dockerfile -t {DEFAULT_IMAGE} .",
+            err=True,
+        )
+        raise typer.Exit(AUDIT_ERROR_EXIT)
     # One object, both roles: the analysis must run in the image the trace ran in (ADR-027).
     environments = DockerEnvironments(root=root)
     return environments, environments

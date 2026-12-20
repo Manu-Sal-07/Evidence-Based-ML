@@ -126,3 +126,22 @@ def test_a_missing_target_is_returned_unchanged(staged: tuple[Path, Path]) -> No
     src, _ = staged
 
     assert ce._stage_input(src / "absent.ipynb") == src / "absent.ipynb"
+
+
+@pytest.mark.parametrize("dirname", [".venv", "venv", ".git", "node_modules", "__pycache__"])
+def test_environments_and_vcs_folders_are_never_staged(
+    staged: tuple[Path, Path], dirname: str
+) -> None:
+    """Running edml from a project folder with a `.venv` stalled for 10+ minutes staging it."""
+    src, work = staged
+    (src / dirname / "lib").mkdir(parents=True)
+    (src / dirname / "lib" / "big.py").write_text("x", encoding="utf-8")
+    (src / "pkg" / dirname).mkdir(parents=True)
+    (src / "pkg" / dirname / "y.py").write_text("y", encoding="utf-8")
+    (src / "pkg" / "kept.py").write_text("k", encoding="utf-8")
+    (src / "nb.ipynb").write_text("{}", encoding="utf-8")
+
+    ce._stage_input(src / "nb.ipynb")
+
+    assert not (work / dirname).exists() and not (work / "pkg" / dirname).exists()
+    assert (work / "pkg" / "kept.py").read_text(encoding="utf-8") == "k"

@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from langgraph.checkpoint.memory import MemorySaver
+from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import interrupt
@@ -367,7 +368,35 @@ def build_audit_graph(
     graph.add_edge("intervene", "judge")
     graph.add_conditional_edges("judge", after_judge, ["explain", END])
     graph.add_edge("explain", END)
-    return graph.compile(checkpointer=MemorySaver())
+    return graph.compile(checkpointer=MemorySaver(serde=_serde()))
+
+
+#: Modules whose types the audit state holds. Every checkpoint read warned once per type
+#: ("Deserializing unregistered type ..."), flooding `edml audit`'s terminal before the verdict.
+_STATE_MODULES = (
+    "app.audit.graph.state",
+    "app.audit.judge.verdict",
+    "app.audit.analysis.models",
+    "app.audit.trace.model",
+    "app.audit.reconstruct.plan",
+)
+
+
+def _serde() -> JsonPlusSerializer:
+    """Allow exactly edml's own state types (Pydantic models and enums) to be read back."""
+    import enum
+    import importlib
+    import inspect
+
+    from pydantic import BaseModel
+
+    allowed = [
+        obj
+        for name in _STATE_MODULES
+        for _, obj in inspect.getmembers(importlib.import_module(name), inspect.isclass)
+        if obj.__module__ == name and issubclass(obj, BaseModel | enum.Enum)
+    ]
+    return JsonPlusSerializer(allowed_msgpack_modules=allowed)
 
 
 def _corrected(
