@@ -47,7 +47,7 @@ _REALWORLD_TOTAL_TIMEOUT = 3600
 _REALWORLD_CELL_TIMEOUT = 1800
 
 
-def _runners() -> dict[str, Any]:
+def _runners(root: Path | None = None) -> dict[str, Any]:
     """Docker runners only. Imported late so `--help` works without Docker installed.
 
     A fresh `DockerEnvironments` per case: it remembers the image the first trace chose
@@ -63,6 +63,7 @@ def _runners() -> dict[str, Any]:
             cell_timeout=_REALWORLD_CELL_TIMEOUT,
         ),
         analysis_memory_mb=_REALWORLD_MEMORY_MB,
+        root=root,  # ADR-033: a repository snapshot instead of the file's folder
     )
     return {"trace_runner": environments, "analysis_runner": environments}
 
