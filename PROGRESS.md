@@ -3498,3 +3498,16 @@ Regression at `3980195`: unit 695, golden 23, Docker 29 (both images), benchmark
   both. The raw 4.0% vs 1.0% (p = 0.033) was a scanner artifact: precision on agent flags was
   4/12, because agents write scalers inside classes and Pipelines.
 
+## 2026-12-20 — ADR-031 and ADR-032: beyond textbook leaks, and audits with real data
+
+- `f688005` ADR-031 pre-registered four patterns; `ff66890` results: verified per 300 files, agent 3,
+  recent human 5, pre-ChatGPT 12. The collector now caches files (rescan 37 s vs a 4 h collection).
+- `d29f7ab` ADR-032 pre-registered; `2ae84e8` amended before any audit (`__future__` was "missing" in
+  `available.json`'s probe; repo-local modules are now copied).
+- 31 GitHub cases audited, 4 in parallel (36 min vs 104 min sequential). Two verified INFLATED, both
+  duplicate rows across the split. Two edml bugs fixed after the run: `_can_tell_rows_apart` in
+  `analysis/data_checks.py`, and staging links files over budget instead of stopping
+  (`trace/container_entry.py`). Regression: 825 + 23 + 29 passed; benchmark identical except timing.
+- Not done: the GPU was asked for; none of this is GPU work (GitHub API limits, text scans, and
+  scikit-learn, which has no GPU path; a GPU run would also fail the 0.005 replay check).
+

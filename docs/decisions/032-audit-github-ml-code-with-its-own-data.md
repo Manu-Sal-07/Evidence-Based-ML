@@ -2,6 +2,9 @@
 
 **Status:** Accepted · 2026-12-20 · Pre-registered: written and committed before any case was built
 or audited.
+**Result (2026-12-20):** 31 audited (A 3, B 6, C 22). Two verified INFLATED, both duplicate rows
+across the split (A hotel bookings 0.851 → 0.799; B heart disease 1.00 → 0.81); C's one INFLATED
+was an edml false positive, fixed. See [github-audit.md](../benchmark/github-audit.md).
 
 ## Context
 
