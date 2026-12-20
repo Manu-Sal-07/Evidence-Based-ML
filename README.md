@@ -280,9 +280,38 @@ registry, LLM-generated code. Each was considered, and each has a recorded reaso
 
 ---
 
-<div align="center">
+## 📄 License
 
-**MIT licensed** · Redis 7.4+ is source-available rather than OSI open source, and an audit doesn't need it ([Valkey](https://valkey.io) is a drop-in replacement)
+edml is released under the **[MIT License](LICENSE)**. © 2026 Manohara Sal.
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+**✅ You can**
+- use it, privately or commercially
+- copy it, change it and build on it
+- share it or sell what you build with it
+
+</td>
+<td width="50%" valign="top">
+
+**📌 You must**
+- keep the copyright and license notice in copies of the code
+
+**⚠️ No warranty**: it comes as-is, and the authors aren't liable for what it does.
+
+</td>
+</tr>
+</table>
+
+<sub>This is a summary for convenience. The [LICENSE](LICENSE) file is the actual terms.
+On dependencies: Redis 7.4+ is source-available, not OSI open source. An audit doesn't need it,
+and [Valkey](https://valkey.io) is a drop-in replacement.</sub>
+
+---
+
+<div align="center">
 
 <sub>Built to answer one question honestly: <i>should this ML result be trusted?</i></sub>
 
