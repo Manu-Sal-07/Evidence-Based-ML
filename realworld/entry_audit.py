@@ -103,6 +103,17 @@ def case_id(group: str, repo: str, sha: str) -> str:
 
 
 def screen_repo(group: str, repo: str, sha: str) -> dict[str, Any]:
+    """Screen once; the result is kept, so an interrupted build resumes where it stopped."""
+    done = OUT / "screened" / f"{case_id(group, repo, sha)}.json"
+    if done.exists():
+        return dict(json.loads(done.read_text(encoding="utf-8")))
+    record = _screen(group, repo, sha)
+    done.parent.mkdir(parents=True, exist_ok=True)
+    done.write_text(json.dumps(record), encoding="utf-8")
+    return record
+
+
+def _screen(group: str, repo: str, sha: str) -> dict[str, Any]:
     record: dict[str, Any] = {
         "group": group,
         "repo": repo,
@@ -126,8 +137,10 @@ def screen_repo(group: str, repo: str, sha: str) -> dict[str, Any]:
             code = code_of(raw, notebook=path.endswith(".ipynb"))
             if is_candidate(code):
                 candidates[path] = code
-                (code_dir / path).parent.mkdir(parents=True, exist_ok=True)
-                (code_dir / path).write_text(raw, encoding="utf-8")
+                # a hashed name: a repository path can pass Windows' 260-character limit
+                code_dir.mkdir(parents=True, exist_ok=True)
+                name = sha256(path.encode()).hexdigest()[:16] + posixpath.splitext(path)[1]
+                (code_dir / name).write_text(raw, encoding="utf-8")
     record["candidates"] = sorted(candidates)
     entry = choose(sorted(candidates))
     if entry is None:
@@ -151,6 +164,7 @@ def _clone(record: dict[str, Any]) -> str | None:
     url = f"https://github.com/{record['repo']}.git"
     steps = [
         ["git", "init", "-q"],
+        ["git", "config", "core.longpaths", "true"],
         ["git", "fetch", "-q", "--depth", "1", url, record["sha"]],
         ["git", "-c", "advice.detachedHead=false", "checkout", "-q", "FETCH_HEAD"],
     ]
