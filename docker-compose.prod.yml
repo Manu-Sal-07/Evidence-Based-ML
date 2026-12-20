@@ -45,7 +45,10 @@ services:
       retries: 10
 
   minio:
-    image: minio/minio:latest
+    # minio/minio is no longer pullable; Chainguard's build of the same server.
+    # Its uid 65532 cannot write the root-owned volume, hence user 0.
+    image: chainguard/minio:latest
+    user: "0"
     restart: unless-stopped
     command: server /data --console-address ":9001"
     environment:

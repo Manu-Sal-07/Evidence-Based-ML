@@ -35,6 +35,7 @@ from app.config import Settings, get_settings
 ALEMBIC_INI = Path(__file__).parents[1] / "alembic.ini"
 
 JWT_SECRET = "integration-test-signing-key-at-least-32-chars"
+MINIO_IMAGE = "chainguard/minio:latest"
 PASSWORD = "correct-horse-battery-staple"
 S3_BUCKET = "test-datasets"
 
@@ -190,7 +191,12 @@ def minio_endpoint() -> Iterator[str]:
     construction and therefore never test.
     """
     container = (
-        DockerContainer("minio/minio:latest")
+        # minio/minio stopped being pullable (Docker Hub: "repository does not exist";
+        # quay.io: 401), so this is Chainguard's build of the same server. Its default
+        # uid 65532 cannot initialise a data dir in the container fs; root is harmless
+        # in a throwaway test container.
+        DockerContainer(MINIO_IMAGE)
+        .with_kwargs(user="0")
         .with_env("MINIO_ROOT_USER", "minioadmin")
         .with_env("MINIO_ROOT_PASSWORD", "minioadmin")
         .with_command("server /data")
