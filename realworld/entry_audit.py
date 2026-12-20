@@ -16,6 +16,7 @@ import json
 import posixpath
 import random
 import subprocess
+import sys
 import time
 import traceback
 import urllib.parse
@@ -245,6 +246,8 @@ def run(workers: int, repeats: int) -> None:
 
 
 def main() -> int:
+    # A repository path may hold any character; Windows' console codepage cannot print them all.
+    sys.stdout.reconfigure(errors="replace")  # type: ignore[union-attr]
     parser = argparse.ArgumentParser()
     parser.add_argument("command", choices=["build", "run"])
     parser.add_argument("--workers", type=int, default=4)
